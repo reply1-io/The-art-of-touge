@@ -369,7 +369,11 @@ export const TUNABLE_DEFAULTS = {
   flames: false, // flames with the pops (tuned ECU)
   tire: 'street',
   diff: 'lsd',
-  rideHeight: 0, // mm from stock (negative = lowered)
+  rideHeight: 0, // (old: one ride height for both ends; now added to each end's own)
+  rideHeightFront: 0, // mm from stock at the front (negative = lowered), coilovers only
+  rideHeightRear: 0, // ...and at the rear
+  tireWidthFront: 0, // mm wider (or narrower) than the rim's usual tyre, front axle
+  tireWidthRear: 0, // ...rear axle
   brakeBias: 0.68, // share of braking on the front axle
   grip: 1.0, // overall grip multiplier (dev panel)
   springFront: 32000, // N/m per wheel
@@ -580,6 +584,13 @@ function camberLateral(deg) {
 }
 
 // Everything the physics needs from the wheel, tyre and chassis setup.
+// Ride height at each end, in metres from stock (coilovers only; -0.2 to +0.05).
+export function rideHeights(t) {
+  if (!t?.coilovers) return { front: 0, rear: 0 };
+  const lim = (v) => clamp(v / 1000, -0.2, 0.05);
+  return { front: lim((t.rideHeightFront || 0) + (t.rideHeight || 0)), rear: lim((t.rideHeightRear || 0) + (t.rideHeight || 0)) };
+}
+
 export function wheelSetup(t) {
   const rim = RIM_SIZES.includes(t.rim) ? t.rim : 14;
   // Stretched tyres (stance): a tyre two sizes narrower than the rim, pulled over it so the
@@ -596,9 +607,18 @@ export function wheelSetup(t) {
   const brace = (on) => (on ? 1 : 0);
   const cf = clamp(t.camberFront ?? 1, 0, 6);
   const cr = clamp(t.camberRear ?? 0.5, 0, 6);
+  // Each axle's tyre width: the rim's usual size, made wider or narrower in the shop. A wider
+  // tyre puts more rubber on the road: more grip at that end (and a narrower one, less).
+  const widthFront = clamp(width + (t.tireWidthFront || 0), 155, 295);
+  const widthRear = clamp(width + (t.tireWidthRear || 0), 155, 295);
+  const gripOf = (w) => (1 + ((w - 195) / 195) * 0.35) * (stretched ? 0.93 : 1);
   return {
     rim,
     width,
+    widthFront,
+    widthRear,
+    gripFront: gripOf(widthFront),
+    gripRear: gripOf(widthRear),
     rimWidth,
     stretched,
     profile,

@@ -903,14 +903,14 @@ export class CarModel {
     this.#applyLooks(tune);
     if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
     const ws = wheelSetup(tune);
-    const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}`;
+    const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;
     for (const w of this.wheels) {
       if (this.wheelKey !== key) {
         if (w.spin) {
           w.camber.remove(w.spin);
           w.spin.traverse((o) => o.geometry?.dispose());
         }
-        w.spin = makeWheel(ws, tune.wheel, this.tyreMat, this.wallMat, tune.wheelColor);
+        w.spin = makeWheel({ ...ws, width: w.front ? ws.widthFront : ws.widthRear }, tune.wheel, this.tyreMat, this.wallMat, tune.wheelColor);
         if (w.side < 0) w.spin.scale.x = -1; // right-hand wheels: rim faces outward
         w.camber.add(w.spin);
       }
@@ -1065,7 +1065,7 @@ export class CarModel {
     for (let i = 0; i < 4; i++) {
       const w = vehicle.wheels[i];
       const m = this.wheels[i];
-      m.steer.position.set(w.x, (vehicle.mountY ?? s.wheelMountY) - s.suspensionRest + w.compression, w.z);
+      m.steer.position.set(w.x, (w.mountY ?? vehicle.mountY ?? s.wheelMountY) - s.suspensionRest + w.compression, w.z);
       m.steer.rotation.set(0, w.steer, 0);
       m.spin.rotation.x = w.angle;
     }

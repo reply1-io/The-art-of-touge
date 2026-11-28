@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {
   CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, WHEELS, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
-  RIM_WIDTH_IN, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX,
+  RIM_WIDTH_IN, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
@@ -38,7 +38,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -871,17 +871,18 @@ function fakeWheels(spec) {
 function seatCar(model, spec, t, fake, lifted = false) {
   const ws = wheelSetup(t);
   model.applySetup(t);
-  const rh = t.coilovers ? Math.max(-0.2, Math.min(0.05, (t.rideHeight || 0) / 1000)) : 0;
-  const mountY = spec.wheelMountY - rh;
+  const heights = rideHeights(t);
+  const mountY = spec.wheelMountY - (heights.front + heights.rear) / 2;
   fake.mountY = mountY;
   const g = (spec.mass * 9.81) / 4;
   for (const w of fake.wheels) {
     w.baseX ??= w.x;
     w.x = w.baseX + Math.sign(w.baseX) * (w.front ? ws.pokeFront : ws.pokeRear);
+    w.mountY = spec.wheelMountY - (w.front ? heights.front : heights.rear);
     w.compression = Math.min(spec.suspensionRest, (g * (w.front ? 1.04 : 0.96)) / (t.coilovers ? (w.front ? t.springFront : t.springRear) : w.front ? TUNABLE_DEFAULTS.springFront : TUNABLE_DEFAULTS.springRear));
   }
-  const yF = mountY - spec.suspensionRest + fake.wheels[0].compression;
-  const yR = mountY - spec.suspensionRest + fake.wheels[2].compression;
+  const yF = fake.wheels[0].mountY - spec.suspensionRest + fake.wheels[0].compression;
+  const yR = fake.wheels[2].mountY - spec.suspensionRest + fake.wheels[2].compression;
   // Body origin height so the tyres sit on the floor, with the rake from the springs.
   model.root.position.y = 0.08 + ws.radius - (yF + yR) / 2;
   model.root.rotation.x = lifted ? 0 : Math.atan2(yF - yR, spec.frontAxleZ - spec.rearAxleZ);
@@ -1193,6 +1194,8 @@ export class Shop {
         this.#section(
           'Tyres',
           this.#cards(TIRES, 'tire'),
+          this.#slider('tireWidthFront', 'Front tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthFront: v }).widthFront} mm${v > 0 ? ' · more front grip' : v < 0 ? ' · less front grip' : ''}`),
+          this.#slider('tireWidthRear', 'Rear tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthRear: v }).widthRear} mm${v > 0 ? ' · more rear grip' : v < 0 ? ' · less rear grip' : ''}`),
           this.#slider('profile', 'Sidewall', 30, 75, 5, (v) => `${v}% · ${v <= 40 ? 'Stretched thin' : v <= 50 ? 'Low profile' : v <= 60 ? 'Sporty' : 'Tall & soft'}`),
           ...(t.tire !== 'semi'
             ? [this.#chips('Tyre fit', 'stretch', [[false, 'Normal'], [true, 'Stretched']])]
@@ -1248,7 +1251,8 @@ export class Shop {
         this.#chips('Suspension', 'coilovers', [[false, 'Stock'], [true, 'Coilovers']]),
         ...(t.coilovers
           ? [
-              this.#slider('rideHeight', 'Ride height', -200, 30, 5, (v) => (v === 0 ? 'Stock' : `${v > 0 ? '+' : ''}${v} mm`)),
+              this.#slider('rideHeightFront', 'Front ride height', -200, 30, 5, (v) => (v === 0 ? 'Stock' : `${v > 0 ? '+' : ''}${v} mm`)),
+              this.#slider('rideHeightRear', 'Rear ride height', -200, 30, 5, (v) => (v === 0 ? 'Stock' : `${v > 0 ? '+' : ''}${v} mm`)),
               this.#slider('springFront', 'Front stiffness', 18000, 90000, 1000, stiffness),
               this.#slider('springRear', 'Rear stiffness', 18000, 90000, 1000, stiffness),
             ]

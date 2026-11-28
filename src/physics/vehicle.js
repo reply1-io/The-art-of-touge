@@ -10,7 +10,7 @@
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Engine, RAD_TO_RPM } from './engine.js';
-import { TIRES, wheelSetup, partsSetup } from '../config.js';
+import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
 import { Transmission } from './transmission.js';
 
 const G = 9.81;
@@ -240,14 +240,19 @@ export class Vehicle {
       w.x = w.baseX + Math.sign(w.baseX) * (w.front ? ws.pokeFront : ws.pokeRear);
     }
     // Only coilovers can be adjusted; stock suspension always runs the factory height and springs.
-    const rh = t.coilovers ? clamp((t.rideHeight || 0) / 1000, -0.2, 0.05) : 0;
-    this.mountY = s.wheelMountY - rh;
-    // Lowering eats bump travel, down to a short minimum on a slammed car.
-    const travel = Math.max(0.1, s.suspensionTravel + rh);
+    // Each end has its own ride height: lowering one end rakes the car and eats that end's bump
+    // travel, down to a short minimum on a slammed car.
+    const heights = rideHeights(t);
+    this.mountY = s.wheelMountY - (heights.front + heights.rear) / 2;
+    for (const w of this.wheels) {
+      w.rh = w.front ? heights.front : heights.rear;
+      w.mountY = s.wheelMountY - w.rh;
+      w.travel = Math.max(0.1, s.suspensionTravel + w.rh);
+    }
     const reach = s.suspensionRest + ws.radius;
     const down = scale(axisY, -1);
     for (const w of this.wheels) {
-      const mount = add(pos, rotate(q, [w.x, this.mountY, w.z]));
+      const mount = add(pos, rotate(q, [w.x, w.mountY, w.z]));
       // The tyre has a footprint: probe just ahead of and behind the axle too and ride on the
       // highest point, so the wheel rolls over a sharp edge instead of dropping into it.
       let hit = null;
@@ -290,8 +295,8 @@ export class Vehicle {
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
       let f = k * w.compression + c * clamp(vel, -1.2, 1.2);
-      if (w.compression > travel) {
-        const into = w.compression - travel;
+      if (w.compression > w.travel) {
+        const into = w.compression - w.travel;
         f += 60000 * into + 900000 * into * into;
       }
       // Never pull the car down harder than the spring could (no sticky suspension), and never push
@@ -307,8 +312,8 @@ export class Vehicle {
       }
       const k = springOf(w);
       const settle = (s.mass * G) / 4 / k;
-      const sill = 0.21 + rh - (w.compression - settle);
-      w.scrape = Math.max(0, w.compression - travel - 0.025, -sill);
+      const sill = 0.21 + w.rh - (w.compression - settle);
+      w.scrape = Math.max(0, w.compression - w.travel - 0.025, -sill);
     }
     for (const [l, r, kArb] of [
       [this.wheels[0], this.wheels[1], t.antiRollFront],
@@ -336,7 +341,7 @@ export class Vehicle {
       // their grip wanders from moment to moment.
       const tyre = TIRES[t.tire] || TIRES.street;
       // weatherGrip: less grip on a wet road.
-      let mu = tyre.mu * (t.grip ?? 1) * ws.gripScale * (this.weatherGrip ?? 1);
+      let mu = tyre.mu * (t.grip ?? 1) * (w.front ? ws.gripFront : ws.gripRear) * (this.weatherGrip ?? 1);
       if (w.surface === 'gravel') mu *= tyre.gravel;
       if (w.surface === 'grass') {
         w.grassJitter = clamp((w.grassJitter ?? 0) * 0.9 + (Math.random() - 0.5) * 0.5, -1, 1);
