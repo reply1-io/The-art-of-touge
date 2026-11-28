@@ -223,18 +223,21 @@ const K24_VERSIONS = {
 };
 for (const [k, v] of Object.entries(K24_VERSIONS)) ENGINES[k] = { ...ENGINES.k24, ...v };
 
-// Honda D16A6 1.6 SOHC (EF Civic Si): the Honda four's voice, smaller, softer and without VTEC.
-ENGINES.d16 = { ...ENGINES.k24, label: 'Honda D16A6 1.6 inline-four (SOHC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
-  rpmEq: [[620, 1.1, 1.5, 3500, 6500], [230, 1.0, -5, 3500, 6500]],
-  vtec: null, zing: { ...ENGINES.k24.zing, vtec: false, from: 3000, to: 6500, base: 0.35, level: 0.22 },
-  level: 0.95 };
-
 // Honda K20A 2.0 (Integra / Civic Type R): the K24's voice, smaller and higher strung. It idles at
 // 800, the high cam comes in at 5,800 and it revs to 8,600, so the VTEC howl lives higher up.
 ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTEC)', idleRpm: 800, redline: 8400, crankFlare: 1800,
   rpmEq: [[640, 1.1, 2, 4500, 7500], [230, 1.0, -5, 4500, 7500]],
   vtec: { ...ENGINES.k24.vtec, on: 5800, off: 5500 },
   zing: { ...ENGINES.k24.zing, from: 3200, to: 6800, base: 0.45 } };
+
+// Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the K20's voice with the D16's own character. A
+// smaller, softer four: no VTEC (the howl never switches over, it just builds), a shorter rev
+// range to 7,200, a raspier, thinner top end and a lazier idle at 750.
+ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
+  rpmEq: [[700, 1.2, 1.5, 3500, 6500], [230, 1.0, -6, 3500, 6500], [1900, 1.0, 1.5, 4500, 7000]],
+  vtec: null,
+  zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5, level: 0.26 },
+  rasp: [1500, 0.06, 15], level: 0.95 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180

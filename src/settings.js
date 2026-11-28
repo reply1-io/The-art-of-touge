@@ -90,7 +90,7 @@ export function loadTuning() {
   }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
-  return { ...TUNABLE_DEFAULTS, ...(t || {}) };
+  return { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
 }
 
 export function saveTuning(t) {

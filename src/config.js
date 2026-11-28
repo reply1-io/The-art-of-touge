@@ -75,16 +75,19 @@ const E30 = {
 
 // Honda Civic Si hatchback (EF, 1988-91): D16A6 1.6 SOHC 16-valve, 108 hp at 6,000 rpm, about
 // 950 kg. Light, short and eager, with a revvy four and short gearing. (The real car drives its
-// front wheels; here, like every car in the game, it drives the rears.)
+// front wheels, like here.)
 const CIVIC = {
   ...E30,
   id: 'civic',
   shape: 'civic',
   name: 'Honda Civic Si (EF)',
-  blurb: '1.6 SOHC four, 108 hp, 7,000 rpm. Featherweight and short: darty, eager, easy to throw about.',
+  drive: 'fwd', // front-wheel drive
+  // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
+  tuneDefaults: { diff: 'open', brakeBias: 0.74 },
+  blurb: '1.6 SOHC four, 108 hp, front-wheel drive. Featherweight and darty: pulls itself through corners, tucks in when you lift.',
   mass: 980,
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
-  centerOfMass: { x: 0, y: -0.18, z: 0.18 }, // nose-heavy, with the engine over the front wheels
+  centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
   inertia: { x: 1150, y: 1400, z: 380 },
   dragArea: 0.62, // Cd 0.35 x 1.77 m2
   wheelbase: 2.5,
@@ -357,6 +360,11 @@ export const DIFFS = {
   open: { name: 'Open', blurb: 'Power goes to the wheel with least grip: the inside rear spins up out of tight corners.' },
   lsd: { name: 'LSD', blurb: 'Clutch-type limited slip (the 325i had one). Keeps both rears driving; predictable slides.' },
   welded: { name: 'Welded', blurb: 'Both rears locked together. Snaps into slides and holds them; scrubs and hops in tight turns.' },
+};
+// The same choice on a front-wheel-drive car (no welded front: it would barely steer).
+export const DIFFS_FWD = {
+  open: { name: 'Open', blurb: 'As it came: the inside front spins up out of tight corners and the nose pushes wide on the gas.' },
+  lsd: { name: 'Helical LSD', blurb: 'A Quaife-style front diff: both fronts pull, so it claws out of hairpins and holds a tighter line on the throttle. Tugs the wheel a little.' },
 };
 
 // Live-tunable values (tuning shop and dev panel). Defaults chosen for a planted but slidable street car.

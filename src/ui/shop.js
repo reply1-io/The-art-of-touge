@@ -3,7 +3,7 @@
 // height are all visible), applies to the physics, and is saved on the device.
 import * as THREE from 'three';
 import {
-  CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, WHEELS, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
+  CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, DIFFS_FWD, WHEELS, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
   RIM_WIDTH_IN, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
@@ -1213,6 +1213,7 @@ export class Shop {
         this.#section('Internals', this.#cards(INTERNALS, 'internals')),
         this.#section('Turbo', this.#turbos()),
         this.#section('Exhaust', this.#cards(EXHAUSTS, 'exhaust')),
+        this.#section('Differential', this.#cards(CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS, 'diff')),
       ];
     }
     if (this.tab === 'ecu') {
@@ -1606,7 +1607,7 @@ export class Shop {
       if (slot) {
         const t = slot.tune || {};
         const ws = wheelSetup({ ...TUNABLE_DEFAULTS, ...t });
-        info.textContent = `${(WHEELS[t.wheel] || WHEELS.bbs).name} ${ws.rim}" · ${(TIRES[t.tire] || TIRES.street).name} · ${(DIFFS[t.diff] || DIFFS.lsd).name} · ${(EXHAUSTS[t.exhaust] || EXHAUSTS.stock).name} exhaust`;
+        info.textContent = `${(WHEELS[t.wheel] || WHEELS.bbs).name} ${ws.rim}" · ${(TIRES[t.tire] || TIRES.street).name} · ${((CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS)[t.diff] || DIFFS.lsd).name} · ${(EXHAUSTS[t.exhaust] || EXHAUSTS.stock).name} exhaust`;
       } else info.textContent = 'Empty slot';
       const save = document.createElement('button');
       save.type = 'button';

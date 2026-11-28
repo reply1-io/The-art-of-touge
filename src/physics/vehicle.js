@@ -356,8 +356,13 @@ export class Vehicle {
     // ---- Drivetrain: wheels, engine, clutch, gearbox and LSD, sub-stepped ----
     const tr = this.trans;
     const ratio = tr.ratio();
-    const rearOmega = (this.wheels[2].omega + this.wheels[3].omega) / 2;
-    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: rearOmega * ratio * RAD_TO_RPM });
+    // The driven pair: the rears, or the fronts on a front-wheel-drive car (which then both steer
+    // and pull: power at the front scrubs away its cornering grip, so it pushes wide on the
+    // throttle and tucks in when you lift).
+    const fwd = s.drive === 'fwd';
+    const [WL, WR] = fwd ? [this.wheels[0], this.wheels[1]] : [this.wheels[2], this.wheels[3]];
+    const drivenOmega = (WL.omega + WR.omega) / 2;
+    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM });
     this.engine.torqueScale = t.torque;
     this.engine.updateBoost(dt, tr.throttleCut ? 0 : this.throttlePedal);
     const h = dt / SUBSTEPS;
@@ -371,7 +376,6 @@ export class Vehicle {
     const throttle = tr.throttleCut ? 0 : this.throttlePedal;
     const brake = this.brakePedal;
     const hand = clamp(input.handbrake, 0, 1);
-    const [WL, WR] = [this.wheels[2], this.wheels[3]];
     for (const w of this.wheels) {
       w.fxSum = 0;
       w.fySum = 0;
@@ -437,8 +441,8 @@ export class Vehicle {
       } else {
         diffTorque = 0;
       }
-      // Differential. Open: the rears turn freely against each other. LSD: a speed difference is
-      // resisted by preload plus a share of the drive torque. Welded: the rears are one axle.
+      // Differential (on the driven axle). Open: the two wheels turn freely against each other. LSD:
+      // a speed difference is resisted by preload plus a share of the drive torque. Welded: one axle.
       if (t.diff === 'welded') {
         const avg = (WL.omega + WR.omega) / 2;
         WL.omega = avg;
