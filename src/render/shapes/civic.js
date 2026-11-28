@@ -12,8 +12,8 @@ export const FRONT_AXLE = 1.25;
 export const REAR_AXLE = -1.25;
 const WHEEL_R = 0.29;
 const ARCH_R = 0.355;
-export const NOSE = 2.08; // a front-driver's longer front overhang
-export const TAIL = -1.89; // and a short, chopped tail
+export const NOSE = 1.97;
+export const TAIL = -1.82; // a short, chopped tail
 const RED = [0.85, 0.08, 0.08];
 const DARK_RED = [0.42, 0.04, 0.05];
 const LENS = [0.86, 0.88, 0.9];
@@ -21,44 +21,46 @@ const INK = [0.012, 0.012, 0.014];
 
 // Half width: square, slab sides, rounded off only at the very corners.
 const HALF_WIDTH = [
-  [2.08, 0.78],
-  [2.05, 0.81],
-  [1.95, 0.83],
+  [1.97, 0.78],
+  [1.94, 0.81],
+  [1.85, 0.83],
   [1.6, 0.835],
-  [-1.6, 0.835],
-  [-1.82, 0.83],
-  [-1.89, 0.8],
+  [-1.55, 0.835],
+  [-1.76, 0.83],
+  [-1.82, 0.8],
 ];
+// Both ends tuck up underneath: the chin and the tail rise off the ground ahead of and behind
+// the wheels.
 const BOTTOM = [
-  [2.08, 0.42],
-  [2.06, 0.26],
-  [1.9, 0.2],
-  [-1.7, 0.2],
-  [-1.85, 0.27],
-  [-1.89, 0.4],
+  [1.97, 0.4],
+  [1.92, 0.3],
+  [1.7, 0.21],
+  [-1.55, 0.21],
+  [-1.72, 0.3],
+  [-1.82, 0.42],
 ];
-// Shoulder: low at the nose, climbing slowly all the way back (the EF's gentle wedge).
+// Shoulder: a high, straight window line, climbing a little towards the back; the wings run
+// almost level out to the nose.
 const BELT = [
-  [2.08, 0.66],
-  [2.0, 0.685],
-  [1.3, 0.72],
-  [0.88, 0.75],
-  [0.0, 0.775],
-  [-1.0, 0.8],
-  [-1.75, 0.82],
-  [-1.85, 0.82],
-  [-1.89, 0.79],
+  [1.97, 0.68],
+  [1.9, 0.7],
+  [1.3, 0.75],
+  [0.86, 0.78],
+  [0.0, 0.825],
+  [-1.0, 0.845],
+  [-1.7, 0.855],
+  [-1.78, 0.85],
+  [-1.82, 0.82],
 ];
-// Centreline: a long, flat, gently sloping bonnet; under the glass, the hatch's short deck.
 const TOP = [
-  [2.08, 0.67],
-  [2.0, 0.7],
-  [1.3, 0.745],
-  [0.88, 0.775],
-  [0.0, 0.8],
-  [-1.75, 0.84],
-  [-1.85, 0.845],
-  [-1.89, 0.81],
+  [1.97, 0.69],
+  [1.9, 0.715],
+  [1.3, 0.77],
+  [0.86, 0.8],
+  [0.0, 0.83],
+  [-1.7, 0.865],
+  [-1.78, 0.86],
+  [-1.82, 0.83],
 ];
 
 export function section(z) {
@@ -108,13 +110,13 @@ function shellPolys() {
     // Wide black rubbing strip along the doors and wings (the EF's is broad and low).
     const s0 = section(stations[i]);
     const s1 = section(stations[i + 1]);
-    if (s0.bottom < 0.4 && s1.bottom < 0.4) {
+    if (s0.bottom < 0.44 && s1.bottom < 0.44) {
       for (const p of both({
         pts: [
-          [s0.hw + 0.006, 0.4, stations[i]],
-          [s0.hw + 0.006, 0.47, stations[i]],
-          [s1.hw + 0.006, 0.47, stations[i + 1]],
-          [s1.hw + 0.006, 0.4, stations[i + 1]],
+          [s0.hw + 0.006, 0.45, stations[i]],
+          [s0.hw + 0.006, 0.52, stations[i]],
+          [s1.hw + 0.006, 0.52, stations[i + 1]],
+          [s1.hw + 0.006, 0.45, stations[i + 1]],
         ],
         color: TRIM,
         molding: true,
@@ -140,19 +142,37 @@ function shellPolys() {
     }
     pts.push([0, 0.15, zc - ARCH_R], [0, 0.15, zc + ARCH_R]);
     for (const side of [1, -1]) trim.push({ pts: pts.map((p) => [side * 0.6, p[1], p[2]]), color: UNDER, out: [side, 0, 0] });
+    // Body-colour lip round each arch, standing a little proud of the side.
+    const lipW = 0.05;
+    for (let k = 0; k < 12; k++) {
+      const a0 = (Math.PI * k) / 12;
+      const a1 = (Math.PI * (k + 1)) / 12;
+      const at = (an, r) => [WHEEL_R + Math.sin(an) * r, zc + Math.cos(an) * r];
+      const [y0i, z0i] = at(a0, ARCH_R);
+      const [y1i, z1i] = at(a1, ARCH_R);
+      const [y0o, z0o] = at(a0, ARCH_R + lipW);
+      const [y1o, z1o] = at(a1, ARCH_R + lipW);
+      const x0 = section(z0o).hw + 0.014;
+      const x1 = section(z1o).hw + 0.014;
+      for (const side of [1, -1]) {
+        paint.push({ pts: [[side * x0, y0i, z0i], [side * x0, y0o, z0o], [side * x1, y1o, z1o], [side * x1, y1i, z1i]], out: [side, 0, 0] });
+        // the lip's edge, facing the tyre
+        paint.push({ pts: [[side * (x0 - 0.02), y0i, z0i], [side * x0, y0i, z0i], [side * x1, y1i, z1i], [side * (x1 - 0.02), y1i, z1i]], out: [0, -Math.sin((a0 + a1) / 2), -Math.cos((a0 + a1) / 2)] });
+      }
+    }
   }
   return { paint, trim, cabinTop };
 }
 
 // ---------- Greenhouse: big glass, thin pillars, long flat roof, upright glass hatch ----------
-const SCREEN_BASE_Z = 0.88;
-const SCREEN_TOP_Z = 0.02;
-const ROOF_REAR_Z = -1.3;
-const HATCH_BASE_Z = -1.78;
+const SCREEN_BASE_Z = 0.86;
+const SCREEN_TOP_Z = 0.0;
+const ROOF_REAR_Z = -1.42; // a long roof, then the near-upright hatch
+const HATCH_BASE_Z = -1.76;
 const ROOF_Y = 1.33;
 const ROOF_HW = 0.61;
-const B_PILLAR = [-0.36, -0.42];
-const C_PILLAR = [-1.0, -1.12]; // black trim between the rear quarter glass and the hatch
+const B_PILLAR = [-0.43, -0.57]; // a broad black B-pillar
+const FRAME = 0.035; // black frame round the side glass
 
 function cabinTop(z) {
   if (z >= SCREEN_TOP_Z) {
@@ -171,7 +191,7 @@ function greenhousePolys() {
   const paint = [];
   const glass = [];
   const trim = [];
-  const zs = [0.88, 0.6, 0.3, 0.02, -0.36, -0.42, -0.7, -1.0, -1.12, -1.3, -1.55, -1.78];
+  const zs = [0.86, 0.6, 0.3, 0.0, -0.43, -0.57, -0.8, -1.1, -1.42, -1.6, -1.76];
   const rings = zs.map((z) => {
     const s = section(z);
     const t = cabinTop(z);
@@ -185,24 +205,51 @@ function greenhousePolys() {
     const screen = mid > SCREEN_TOP_Z;
     const hatch = mid < ROOF_REAR_Z;
     const bPillar = mid < B_PILLAR[0] && mid > B_PILLAR[1];
-    const cPillar = mid < C_PILLAR[0] && mid > C_PILLAR[1];
     // Behind the C-pillar the sides close in body colour round the top of the hatch.
     const sail = hatch;
-    const pillar = bPillar || cPillar;
+    const pillar = bPillar;
     for (const p of both({ pts: [a.lb, a.lt, b.lt, b.lb], color: pillar ? BLACK : sail ? WHITE : GLASS })) (pillar ? trim : sail ? paint : glass).push(p);
     const top = { pts: [a.lt, mirror(a.lt), mirror(b.lt), b.lt], color: screen || hatch ? GLASS : WHITE, out: [0, 1, screen ? 0.8 : hatch ? -1.2 : 0] };
     (screen || hatch ? glass : paint).push(top);
-    // Body-colour gutter along the roof edge and A-pillars; black seals round the glass hatch.
-    for (const p of both({ pts: [a.lt, b.lt, off(b.lt, 0.005, -0.03), off(a.lt, 0.005, -0.03)], out: [1, 0.3, 0] })) paint.push(p);
+    // A broad body-colour band along the roof edge and down the A-pillars, then a black frame
+    // round the side glass inside it.
+    // (Points on the side glass, d metres down from its top edge, standing just proud of it.)
+    const down = (g, d) => {
+      const L = Math.hypot(g.lb[0] - g.lt[0], g.lb[1] - g.lt[1]);
+      const t = Math.min(1, d / L);
+      return [g.lt[0] + (g.lb[0] - g.lt[0]) * t + 0.006, g.lt[1] + (g.lb[1] - g.lt[1]) * t, g.z];
+    };
+    for (const p of both({ pts: [off(a.lt, 0.006), off(b.lt, 0.006), down(b, 0.065), down(a, 0.065)], out: [1, 0.3, 0] })) paint.push(p);
+    if (!sail) for (const p of both({ pts: [down(a, 0.065), down(b, 0.065), down(b, 0.065 + FRAME), down(a, 0.065 + FRAME)], color: BLACK, out: [1, 0.2, 0] })) trim.push(p);
     if (screen) for (const p of both({ pts: [off(a.lt, 0, 0.004), off(b.lt, 0, 0.004), off(b.lt, -0.055, 0.004), off(a.lt, -0.055, 0.004)], out: [0, 1, 0.8] })) paint.push(p);
     if (hatch) for (const p of both({ pts: [off(a.lt, 0, 0.004), off(b.lt, 0, 0.004), off(b.lt, -0.05, 0.004), off(a.lt, -0.05, 0.004)], color: BLACK, out: [0, 1, -1.2] })) trim.push(p);
     // Black window seal along the shoulder.
-    if (!sail) for (const p of both({ pts: [a.lb, off(a.lb, -0.01, 0.02), off(b.lb, -0.01, 0.02), b.lb], color: BLACK, out: [1, 0.2, 0] })) trim.push(p);
+    const up = (g, d) => {
+      const L = Math.hypot(g.lb[0] - g.lt[0], g.lb[1] - g.lt[1]);
+      const t = Math.min(1, d / L);
+      return [g.lb[0] + (g.lt[0] - g.lb[0]) * t + 0.006, g.lb[1] + (g.lt[1] - g.lb[1]) * t, g.z];
+    };
+    if (!sail) for (const p of both({ pts: [off(a.lb, 0.006), up(a, FRAME), up(b, FRAME), off(b.lb, 0.006)], color: BLACK, out: [1, 0.2, 0] })) trim.push(p);
+  }
+  // Black frame up the back edge of the rear side window, and the thick body-colour pillar
+  // behind it running down to the tail.
+  {
+    const g = rings.find((q) => q.z === ROOF_REAR_Z);
+    const h = rings[rings.indexOf(g) - 1];
+    const k = (FRAME + 0.01) / (h.z - g.z);
+    const at = (q, t) => [q[0] + 0.008, q[1], q[2] + t];
+    const mixTop = [g.lt[0] + (h.lt[0] - g.lt[0]) * k + 0.008, g.lt[1] + (h.lt[1] - g.lt[1]) * k, g.z + FRAME + 0.01];
+    const mixBot = [g.lb[0] + (h.lb[0] - g.lb[0]) * k + 0.008, g.lb[1] + (h.lb[1] - g.lb[1]) * k, g.z + FRAME + 0.01];
+    for (const p of both({ pts: [at(g.lt, 0), at(g.lb, 0), mixBot, mixTop], color: BLACK, out: [1, 0, 0] })) trim.push(p);
   }
   // A small roof spoiler lip over the top of the hatch glass (the Si's).
   const r = rings.find((g) => g.z === ROOF_REAR_Z);
-  const lz = ROOF_REAR_Z - 0.09;
-  paint.push({ pts: [r.lt, mirror(r.lt), [-(r.lt[0] - 0.02), ROOF_Y + 0.012, lz], [r.lt[0] - 0.02, ROOF_Y + 0.012, lz]], out: [0, 1, -0.2] });
+  const lz = ROOF_REAR_Z - 0.13;
+  const tip = [r.lt[0] - 0.01, ROOF_Y + 0.015, lz];
+  paint.push({ pts: [r.lt, mirror(r.lt), mirror(tip), tip], out: [0, 1, -0.2] });
+  const under = [r.lt[0] - 0.01, ROOF_Y - 0.06, ROOF_REAR_Z - 0.05];
+  paint.push({ pts: [tip, mirror(tip), mirror(under), under], out: [0, -0.3, -1] });
+  for (const sd of [1, -1]) paint.push({ pts: [[sd * r.lt[0], r.lt[1], r.lt[2]], [sd * tip[0], tip[1], tip[2]], [sd * under[0], under[1], under[2]]], out: [sd, 0, 0] });
   return { paint, glass, trim };
 }
 
@@ -243,12 +290,14 @@ function detailPolys() {
     face([[hw, y0, z0], [hw, y1, z0], [hw, y1, z1], [hw, y0, z1]], [1, 0, 0]);
     face([[-hw, y0, z0], [-hw, y1, z0], [-hw, y1, z1], [-hw, y0, z1]], [-1, 0, 0]);
     trim.push({ pts: [[hw, y1 - 0.075, z1 + d * 0.004], [hw, y1 - 0.025, z1 + d * 0.004], [-hw, y1 - 0.025, z1 + d * 0.004], [-hw, y1 - 0.075, z1 + d * 0.004]], color: TRIM, out: [0, 0, d], molding: true });
+    // ...and round the corners on to the sides, lined up with the strip down the doors.
+    for (const sd of [1, -1]) trim.push({ pts: [[sd * (hw + 0.004), 0.45, z0], [sd * (hw + 0.004), 0.52, z0], [sd * (hw + 0.004), 0.52, z1], [sd * (hw + 0.004), 0.45, z1]], color: TRIM, out: [sd, 0, 0], molding: true });
   };
-  bumper(NOSE - 0.1, NOSE + 0.05, 0.25, 0.55, 0.83);
-  bumper(TAIL + 0.1, TAIL - 0.06, 0.26, 0.52, 0.83);
+  bumper(NOSE - 0.24, NOSE + 0.04, 0.3, 0.54, 0.83);
+  bumper(TAIL + 0.22, TAIL - 0.04, 0.36, 0.53, 0.83);
   // Under the front bumper: a wide black intake and a lip.
-  front(0.55, -0.55, 0.3, 0.38, INK, trim, NOSE + 0.054);
-  front(0.78, -0.78, 0.25, 0.27, BLACK, trim, NOSE + 0.056);
+  front(0.55, -0.55, 0.34, 0.41, INK, trim, NOSE + 0.044);
+  front(0.78, -0.78, 0.3, 0.32, BLACK, trim, NOSE + 0.046);
   // Tail: a full-width band of lamps across the bottom of the hatch. Red outer lamps with
   // amber and clear sections, and a dark red reflector panel across the middle.
   const zt = TAIL - 0.006;
@@ -260,12 +309,16 @@ function detailPolys() {
     rear(side * 0.6, side * 0.46, 0.59, 0.635, LENS);
     rear(side * 0.46, side * 0.36, 0.59, 0.635, RED, tail);
     // The lamps wrap a little round the corners.
-    tail.push({ pts: [[side * 0.81, 0.6, TAIL + 0.03], [side * 0.81, 0.76, TAIL + 0.03], [side * 0.82, 0.76, TAIL + 0.12], [side * 0.82, 0.6, TAIL + 0.12]], color: RED, out: [side, 0, -0.3] });
+    // The tail lamps wrap round on to the rear quarters.
+    const xq = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.004);
+    tail.push({ pts: [[xq(TAIL + 0.03), 0.62, TAIL + 0.03], [xq(TAIL + 0.03), 0.73, TAIL + 0.03], [xq(TAIL + 0.21), 0.73, TAIL + 0.21], [xq(TAIL + 0.21), 0.62, TAIL + 0.21]], color: RED, out: [side, 0, -0.2] });
   }
   rear(0.34, -0.34, 0.6, 0.75, DARK_RED, trim, zt - 0.002);
   // Side markers, door handles, mirrors.
   for (const side of [1, -1]) {
-    trim.push({ pts: [[side * 0.836, 0.53, 1.95], [side * 0.836, 0.57, 1.95], [side * 0.836, 0.57, 1.83], [side * 0.836, 0.53, 1.83]], color: AMBER, out: [side, 0, 0] });
+    // Corner lamp wrapping round from the nose on to the front wing.
+    const xf = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.004);
+    trim.push({ pts: [[xf(1.92), 0.5, 1.92], [xf(1.92), 0.585, 1.92], [xf(1.68), 0.585, 1.68], [xf(1.68), 0.5, 1.68]], color: AMBER, out: [side, 0, 0.2] });
     trim.push({ pts: [[side * 0.834, 0.69, -0.05], [side * 0.834, 0.71, -0.05], [side * 0.834, 0.71, -0.2], [side * 0.834, 0.69, -0.2]], color: BLACK, out: [side, 0, 0] });
     // Black door mirrors at the front corner of the door glass.
     const x0 = side * 0.76;
@@ -291,7 +344,7 @@ export const CIVIC_SHAPE = {
   section,
   nose: NOSE,
   tail: TAIL,
-  plate: { y: 0.395, z: TAIL - 0.068 }, // on the rear bumper, under the lamps
+  plate: { y: 0.45, z: TAIL - 0.052 }, // on the rear bumper, under the lamps
   pipe: [-0.5, 0.24, TAIL + 0.1],
   door: -0.1,
 };
