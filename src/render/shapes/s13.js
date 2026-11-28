@@ -6,15 +6,15 @@
 // a deep body-colour bumper with a wide intake and the indicators in its corners; a steep screen,
 // a short roof and a long sloping rear window down to a short, high boot with a lip spoiler; and
 // broad tail lamps either side of a dark garnish panel.
-import { WHITE, BLACK, TRIM, GLASS, CHROME, UNDER, AMBER, mirror, both, lerpTable } from './poly.js';
+import { WHITE, BLACK, TRIM, CHROME, UNDER, AMBER, mirror, both, lerpTable } from './poly.js';
 
 export const FRONT_AXLE = 1.22;
 export const REAR_AXLE = -1.255;
 const WHEEL_R = 0.3;
 const ARCH_R = 0.36;
-export const NOSE = 2.08; // bottom of the front face (the bumper)
-const FACE_BASE_Y = 0.5;
-const RAKE = Math.tan((30 * Math.PI) / 180); // the thin lamp band above the bumper leans back a little
+export const NOSE = 2.0; // bottom of the front face (the bumper)
+const FACE_BASE_Y = 0.46;
+const RAKE = Math.tan((14 * Math.PI) / 180); // the thin lamp band above the bumper leans back a little
 export const faceZ = (y) => NOSE - Math.max(0, y - FACE_BASE_Y) * RAKE;
 export const TAIL = -2.37;
 const RED = [0.85, 0.08, 0.08];
@@ -22,14 +22,16 @@ const DARK_RED = [0.3, 0.04, 0.05];
 const LENS = [0.86, 0.88, 0.9];
 const INK = [0.012, 0.012, 0.014];
 const SMOKE = [0.1, 0.1, 0.11];
+const GLASS = [0.06, 0.07, 0.09]; // dark tinted glass
+const SCREEN = [0.42, 0.42, 0.41]; // the windscreen catches the light
+const HOUSING = [0.5, 0.52, 0.55]; // light grey headlamp housings
 
 // Rounded corners in plan: the bumper and lamps wrap round on to the wings.
 const HALF_WIDTH = [
-  [2.08, 0.7],
-  [2.06, 0.76],
-  [2.02, 0.8],
-  [1.95, 0.83],
-  [1.8, 0.842],
+  [2.0, 0.77],
+  [1.98, 0.815],
+  [1.94, 0.835],
+  [1.9, 0.843],
   [1.5, 0.845],
   [-1.8, 0.845],
   [-2.2, 0.835],
@@ -37,16 +39,17 @@ const HALF_WIDTH = [
   [-2.37, 0.79],
 ];
 const BOTTOM = [
-  [2.08, 0.24],
-  [1.95, 0.2],
-  [1.85, 0.19],
+  [2.0, 0.14],
+  [1.89, 0.135],
+  [1.8, 0.18],
+  [1.6, 0.19],
   [-2.1, 0.2],
   [-2.37, 0.26],
 ];
 // Shoulder: low and level along the bonnet, a gentle rise to the high boot.
 const BELT = [
-  [2.08, 0.6],
-  [1.95, 0.63],
+  [2.0, 0.63],
+  [1.89, 0.655],
   [1.2, 0.74],
   [0.62, 0.82],
   [0.0, 0.85],
@@ -57,8 +60,8 @@ const BELT = [
 ];
 // Centreline: the low, flat bonnet; under the glass; the boot lid.
 const TOP = [
-  [2.08, 0.61],
-  [1.95, 0.65],
+  [2.0, 0.64],
+  [1.89, 0.67],
   [1.2, 0.765],
   [0.62, 0.835],
   [0.0, 0.86],
@@ -154,32 +157,32 @@ function shellPolys() {
 
 // ---------- Greenhouse: low, long and airy, a steep raked screen, a short roof, a long sloping
 // rear window down to the boot, and a body-colour C-pillar sail beside it ----------
-const SCREEN_BASE_Z = 0.62;
-const SCREEN_TOP_Z = -0.32;
-const ROOF_REAR_Z = -0.98;
-const REAR_BASE_Z = -1.62; // the rear window meets the boot lid here
-const ROOF_Y = 1.29;
-const ROOF_HW = 0.6;
-const B_PILLAR = [-0.5, -0.56]; // a thin black B-pillar (frameless door glass ahead of it)
+const SCREEN_BASE_Z = 0.74;
+const SCREEN_TOP_Z = -0.12;
+const ROOF_REAR_Z = -1.12;
+const REAR_BASE_Z = -1.78; // the rear window meets the boot lid here
+const ROOF_Y = 1.31;
+const ROOF_HW = 0.68;
+const B_PILLAR = [-0.52, -0.58]; // a thin black B-pillar (frameless door glass ahead of it)
 const FRAME = 0.03;
 
 function cabinTop(z) {
   if (z >= SCREEN_TOP_Z) {
     const t = (SCREEN_BASE_Z - z) / (SCREEN_BASE_Z - SCREEN_TOP_Z);
     const base = section(SCREEN_BASE_Z).belt;
-    return { y: base + (ROOF_Y - base) * (1 - (1 - t) ** 1.35), hw: 0.74 + (ROOF_HW - 0.74) * t };
+    return { y: base + (ROOF_Y - base) * (1 - (1 - t) ** 1.35), hw: 0.76 + (ROOF_HW - 0.76) * t };
   }
   if (z >= ROOF_REAR_Z) return { y: ROOF_Y - 0.012 * ((z - (SCREEN_TOP_Z + ROOF_REAR_Z) / 2) / ((SCREEN_TOP_Z - ROOF_REAR_Z) / 2)) ** 2, hw: ROOF_HW };
   const t = (ROOF_REAR_Z - z) / (ROOF_REAR_Z - REAR_BASE_Z);
   const base = section(REAR_BASE_Z).top + 0.005;
-  return { y: ROOF_Y - 0.012 - (ROOF_Y - 0.012 - base) * t ** 1.3, hw: ROOF_HW + (0.68 - ROOF_HW) * t };
+  return { y: ROOF_Y - 0.012 - (ROOF_Y - 0.012 - base) * t ** 1.3, hw: ROOF_HW + (0.74 - ROOF_HW) * t };
 }
 
 function greenhousePolys() {
   const paint = [];
   const glass = [];
   const trim = [];
-  const zs = [0.62, 0.4, 0.15, -0.1, -0.32, -0.5, -0.56, -0.8, -0.98, -1.2, -1.42, -1.62];
+  const zs = [0.74, 0.5, 0.25, 0.05, -0.12, -0.35, -0.52, -0.58, -0.85, -1.12, -1.35, -1.57, -1.78];
   const rings = zs.map((z) => {
     const s = section(z);
     const t = cabinTop(z);
@@ -197,7 +200,7 @@ function greenhousePolys() {
     const sail = hatch;
     const pillar = bPillar;
     for (const p of both({ pts: [a.lb, a.lt, b.lt, b.lb], color: pillar ? BLACK : sail ? WHITE : GLASS })) (pillar ? trim : sail ? paint : glass).push(p);
-    const top = { pts: [a.lt, mirror(a.lt), mirror(b.lt), b.lt], color: screen || hatch ? GLASS : WHITE, out: [0, 1, screen ? 0.8 : hatch ? -1.2 : 0] };
+    const top = { pts: [a.lt, mirror(a.lt), mirror(b.lt), b.lt], color: screen ? SCREEN : hatch ? GLASS : WHITE, out: [0, 1, screen ? 0.8 : hatch ? -1.2 : 0] };
     (screen || hatch ? glass : paint).push(top);
     // A broad body-colour band along the roof edge and down the A-pillars, then a black frame
     // round the side glass inside it.
@@ -266,14 +269,14 @@ function detailPolys() {
   // Lamp band across the top of the nose, under the bonnet's edge: a smoked housing either side,
   // each with a clear outer lamp and two round projectors toward the middle, and the amber
   // indicators wrapping round the corners. Black grille between the lamps.
-  const LY = [0.5, 0.602];
-  front(0.27, -0.27, LY[0], LY[1] - 0.006, INK, trim, 0.006);
+  const LY = [0.465, 0.588];
+  front(0.33, -0.33, LY[0], LY[1] - 0.006, INK, trim, 0.006);
   for (const side of [1, -1]) {
-    front(side * 0.27, side * 0.79, LY[0], LY[1] - 0.004, SMOKE, trim, 0.006);
-    front(side * 0.6, side * 0.77, LY[0] + 0.01, LY[1] - 0.014, LENS, head, 0.009);
+    front(side * 0.33, side * 0.79, LY[0], LY[1] - 0.004, HOUSING, trim, 0.006);
+    front(side * 0.66, side * 0.78, LY[0] + 0.012, LY[1] - 0.016, LENS, head, 0.009);
     front(side * 0.79, side * 0.836, LY[0], LY[1] - 0.004, AMBER, trim, 0.006);
-    for (const cx of [0.37, 0.49]) {
-      const r = 0.026;
+    for (const cx of [0.47, 0.58]) {
+      const r = 0.03;
       const cy = (LY[0] + LY[1]) / 2 - 0.003;
       const pts = [];
       for (let k = 0; k < 12; k++) {
@@ -287,11 +290,11 @@ function detailPolys() {
   }
   // The body-colour bumper below: a wide low intake, square vents in the corners, small amber
   // reflectors at the top corners and a thin black lip.
-  front(0.43, -0.43, 0.27, 0.355, INK);
-  for (const y of [0.3, 0.325]) front(0.42, -0.42, y, y + 0.007, TRIM, trim, 0.009);
+  front(0.5, -0.5, 0.26, 0.35, INK);
+  for (const y of [0.29, 0.315]) front(0.49, -0.49, y, y + 0.007, TRIM, trim, 0.009);
   for (const side of [1, -1]) {
-    front(side * 0.55, side * 0.75, 0.28, 0.37, INK);
-    front(side * 0.69, side * 0.79, 0.445, 0.47, AMBER);
+    front(side * 0.58, side * 0.77, 0.27, 0.37, INK);
+    front(side * 0.66, side * 0.76, 0.405, 0.425, AMBER);
   }
   front(0.82, -0.82, 0.235, 0.25, BLACK);
   // Deep body-colour rear bumper.
@@ -319,17 +322,6 @@ function detailPolys() {
   }
   rear(0.35, -0.35, 0.67, 0.81, DARK_RED, trim, zt - 0.001);
   for (let y = 0.685; y < 0.8; y += 0.025) rear(0.35, -0.35, y, y + 0.006, [0.12, 0.02, 0.03], trim, zt - 0.002);
-  // Boot lip spoiler (the K's S-pack).
-  {
-    const y = section(TAIL + 0.05).top;
-    const z0 = TAIL + 0.12;
-    const z1 = TAIL - 0.01;
-    for (const pts of [
-      [[0.72, y, z0], [-0.72, y, z0], [-0.72, y + 0.045, z1], [0.72, y + 0.045, z1]],
-      [[0.72, y + 0.045, z1], [-0.72, y + 0.045, z1], [-0.72, y - 0.01, z1], [0.72, y - 0.01, z1]],
-    ])
-      dam.push({ pts, out: [0, 0.6, -0.4] });
-  }
   // Side indicators, door handles, mirrors.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.848, 0.74, -0.2], [side * 0.848, 0.76, -0.2], [side * 0.848, 0.76, -0.34], [side * 0.848, 0.74, -0.34]], color: BLACK, out: [side, 0, 0] });
