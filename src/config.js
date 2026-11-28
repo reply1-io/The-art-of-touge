@@ -138,7 +138,70 @@ const CIVIC = {
   sound: 'd16',
 };
 
-export const CARS = { e30: E30, civic: CIVIC };
+// Nissan Silvia K's (S13, 1991-93): SR20DET 2.0 turbo, 205 PS at 6,000 rpm and 275 N m at
+// 4,000, 1,170 kg, rear-drive with a viscous LSD. Long, low and balanced: the drift car.
+const S13 = {
+  ...E30,
+  id: 's13',
+  shape: 's13',
+  name: "Nissan Silvia K's (S13)",
+  blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  mass: 1240, // with driver and fuel
+  halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
+  centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
+  inertia: { x: 1550, y: 1900, z: 430 },
+  dragArea: 0.57, // Cd 0.33 x 1.73 m2
+  wheelbase: 2.475,
+  trackFront: 1.465,
+  trackRear: 1.46,
+  frontAxleZ: 1.22,
+  rearAxleZ: -1.255,
+  wheelRadius: 0.3, // 195/60 R15
+  wheelWidth: 0.195,
+  maxSteer: (37 * Math.PI) / 180,
+  engine: {
+    idleRpm: 845, // settles about 45 below: an 800 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 7000,
+    limiterRpm: 7500,
+    limiterResumeRpm: 7250,
+    stallRpm: 450,
+    inertia: 0.15,
+    // rpm -> N m at full throttle, factory boost included: soft until the turbo spools around
+    // 3,000, then a strong mid-range (275 N m at 4,000) that tapers past 6,000.
+    torqueCurve: [
+      [0, 100],
+      [800, 135],
+      [1500, 158],
+      [2500, 200],
+      [3000, 240],
+      [3500, 265],
+      [4000, 275],
+      [5000, 270],
+      [6000, 244],
+      [6500, 228],
+      [7000, 205],
+      [7500, 178],
+      [8000, 150],
+    ],
+    frictionTorque: 18,
+    frictionPerRpm: 0.007,
+  },
+  gears: [3.321, 1.902, 1.308, 1.0, 0.759],
+  reverse: 3.382,
+  finalDrive: 4.083,
+  clutchTorque: 330,
+  brakeTorqueFront: 1700,
+  brakeTorqueRear: 900,
+  handbrakeTorque: 1900,
+  paint: 0xe9e9e4, // white
+  engineName: 'SR20DET',
+  engineKg: 155,
+  sound: 'sr20',
+};
+
+export const CARS = { e30: E30, civic: CIVIC, s13: S13 };
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {

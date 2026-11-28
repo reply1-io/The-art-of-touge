@@ -230,6 +230,13 @@ ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTE
   vtec: { ...ENGINES.k24.vtec, on: 5800, off: 5500 },
   zing: { ...ENGINES.k24.zing, from: 3200, to: 6800, base: 0.45 } };
 
+// Nissan SR20DET 2.0 turbo (S13 Silvia): an even-firing four like the Hondas, but a deeper,
+// rougher, more mechanical note with no VTEC, and the factory turbo on top: a light spool and the
+// soft 'poof' of the factory blow-off.
+ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', idleRpm: 800, redline: 7000, crankFlare: 1500,
+  rpmEq: [[460, 1.1, 2.5, 3000, 6000], [1500, 1.0, -3, 3000, 6000]],
+  vtec: null, zing: null, factoryTurbo: 'factory', level: 1.05 };
+
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the K20's voice with the D16's own character. A
 // smaller, softer four: no VTEC (the howl never switches over, it just builds), a shorter rev
 // range to 7,200, a raspier, thinner top end and a lazier idle at 750.
