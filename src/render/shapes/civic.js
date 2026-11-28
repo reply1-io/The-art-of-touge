@@ -12,7 +12,12 @@ export const FRONT_AXLE = 1.25;
 export const REAR_AXLE = -1.25;
 const WHEEL_R = 0.29;
 const ARCH_R = 0.355;
-export const NOSE = 1.88; // the body's front face; the bumper stands out ahead of it
+export const NOSE = 1.93; // the bottom of the body's front face, just behind the bumper
+// Above the bumper the front face leans back at 35 degrees (from upright) up to the bonnet edge:
+// the headlamps and grille are set into the slope.
+const FACE_BASE_Y = 0.52;
+const RAKE = Math.tan((35 * Math.PI) / 180);
+export const faceZ = (y) => NOSE - Math.max(0, y - FACE_BASE_Y) * RAKE;
 export const TAIL = -1.82; // a short, chopped tail
 const RED = [0.85, 0.08, 0.08];
 const DARK_RED = [0.42, 0.04, 0.05];
@@ -21,7 +26,7 @@ const INK = [0.012, 0.012, 0.014];
 
 // Half width: square, slab sides, rounded off only at the very corners.
 const HALF_WIDTH = [
-  [1.88, 0.79],
+  [1.93, 0.79],
   [1.85, 0.815],
   [1.75, 0.83],
   [1.6, 0.835],
@@ -31,7 +36,7 @@ const HALF_WIDTH = [
 ];
 // A low, straight sill from end to end: the bumpers come right down at both ends.
 const BOTTOM = [
-  [1.88, 0.25],
+  [1.93, 0.25],
   [1.8, 0.22],
   [-1.7, 0.22],
   [-1.82, 0.27],
@@ -39,7 +44,7 @@ const BOTTOM = [
 // Shoulder: a high, straight window line, climbing a little towards the back; the wings run
 // almost level out to the nose.
 const BELT = [
-  [1.88, 0.69],
+  [1.93, 0.69],
   [1.8, 0.71],
   [1.3, 0.765],
   [0.86, 0.795],
@@ -50,7 +55,7 @@ const BELT = [
   [-1.82, 0.82],
 ];
 const TOP = [
-  [1.88, 0.7],
+  [1.93, 0.7],
   [1.8, 0.722],
   [1.3, 0.78],
   [0.86, 0.81],
@@ -93,8 +98,9 @@ function shellPolys() {
   for (let z = NOSE; z > TAIL; z -= 0.12) zs.add(+z.toFixed(3));
   for (const zc of [FRONT_AXLE, REAR_AXLE]) for (let k = 0; k <= 12; k++) zs.add(+(zc - ARCH_R + (2 * ARCH_R * k) / 12).toFixed(3));
   const stations = [...zs].filter((z) => z <= NOSE && z >= TAIL).sort((a, b) => b - a);
+  // (Every point is held behind the raked front face.)
   const rings = stations.map((z) => {
-    const l = ring(z);
+    const l = ring(z).map(([x, y, zz]) => [x, y, Math.min(zz, faceZ(y))]);
     return [...l, ...l.slice(0, 5).reverse().map(mirror)];
   });
   for (let i = 0; i < rings.length - 1; i++) {
@@ -263,7 +269,11 @@ function detailPolys() {
   const head = [];
   const grille = []; // textured with slats
   const zn = NOSE + 0.006;
-  const front = (x0, x1, y0, y1, color, list = trim, z = zn) => list.push({ pts: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, out: [0, 0, 1] });
+  // A panel on the nose: on the raked face (z is how far it stands proud, as an offset from NOSE).
+  const front = (x0, x1, y0, y1, color, list = trim, z = zn) => {
+    const d = z - NOSE;
+    list.push({ pts: [[x0, y0, faceZ(y0) + d], [x1, y0, faceZ(y0) + d], [x1, y1, faceZ(y1) + d], [x0, y1, faceZ(y1) + d]], color, out: [0, RAKE, 1] });
+  };
   // A black band across the nose, with the lamps and the slot grille set into it.
   front(0.8, -0.8, 0.565, 0.665, BLACK, trim, zn - 0.001);
   for (const side of [1, -1]) {
@@ -271,12 +281,11 @@ function detailPolys() {
     // The lamp lens, with the amber corner lamp wrapping round the outer end.
     front(side * (xo - 0.1), side * xi, y0 + 0.006, y1 - 0.006, LENS, head, zn + 0.002);
     front(side * xo, side * (xo - 0.1), y0 + 0.006, y1 - 0.006, AMBER, trim, zn + 0.002);
-    trim.push({ pts: [[side * (xo + 0.016), y0 + 0.006, zn - 0.08], [side * (xo + 0.016), y1 - 0.006, zn - 0.08], [side * (xo + 0.006), y1 - 0.006, zn - 0.004], [side * (xo + 0.006), y0 + 0.006, zn - 0.004]], color: AMBER, out: [side, 0, 0.3] });
     // Lens ribs: a dark divider down each lamp.
     front(side * (xi + 0.17), side * (xi + 0.18), y0 + 0.006, y1 - 0.006, TRIM, trim, zn + 0.003);
   }
   // Slot grille between the lamps, and the badge.
-  grille.push({ pts: [[0.29, 0.585, zn + 0.002], [-0.29, 0.585, zn + 0.002], [-0.29, 0.645, zn + 0.002], [0.29, 0.645, zn + 0.002]], color: BLACK, out: [0, 0, 1] });
+  front(0.29, -0.29, 0.585, 0.645, BLACK, grille, zn + 0.002);
   front(0.035, -0.035, 0.595, 0.635, CHROME, chrome, zn + 0.004);
   // Body-colour bumpers with a broad black strip, wrapping round the corners.
   const dam = [];
@@ -292,11 +301,11 @@ function detailPolys() {
     // ...and round the corners on to the sides, lined up with the strip down the doors.
     for (const sd of [1, -1]) trim.push({ pts: [[sd * (hw + 0.004), 0.45, z0], [sd * (hw + 0.004), 0.52, z0], [sd * (hw + 0.004), 0.52, z1], [sd * (hw + 0.004), 0.45, z1]], color: TRIM, out: [sd, 0, 0], molding: true });
   };
-  bumper(NOSE - 0.2, NOSE + 0.07, 0.19, 0.52, 0.83); // deep, down to a low chin
+  bumper(NOSE - 0.2, NOSE + 0.025, 0.19, 0.52, 0.83); // deep, down to a low chin
   bumper(TAIL + 0.22, TAIL - 0.04, 0.27, 0.53, 0.83);
   // Under the front bumper: a wide black intake and a lip.
-  front(0.55, -0.55, 0.27, 0.35, INK, trim, NOSE + 0.074);
-  front(0.78, -0.78, 0.19, 0.21, BLACK, trim, NOSE + 0.076);
+  front(0.55, -0.55, 0.27, 0.35, INK, trim, NOSE + 0.029);
+  front(0.78, -0.78, 0.19, 0.21, BLACK, trim, NOSE + 0.031);
   // Tail: a full-width band of lamps across the bottom of the hatch. Red outer lamps with
   // amber and clear sections, and a dark red reflector panel across the middle.
   const zt = TAIL - 0.006;
@@ -317,7 +326,11 @@ function detailPolys() {
   for (const side of [1, -1]) {
     // The headlamp wraps round from the nose on to the front wing: a clear lens on the side.
     const xf = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.004);
-    head.push({ pts: [[xf(1.875), 0.545, 1.875], [xf(1.875), 0.65, 1.875], [xf(1.66), 0.65, 1.66], [xf(1.66), 0.545, 1.66]], color: LENS, out: [side, 0, 0.2] });
+    const [, , ly0, ly1] = LAMP;
+    const lo = ly0 + 0.006;
+    const hi = ly1 - 0.006;
+    const back = faceZ(hi) - 0.2;
+    head.push({ pts: [[xf(faceZ(lo)), lo, faceZ(lo) + 0.004], [xf(faceZ(hi)), hi, faceZ(hi) + 0.004], [xf(back), hi, back], [xf(back), lo, back]], color: LENS, out: [side, 0, 0.1] });
     trim.push({ pts: [[side * 0.834, 0.69, -0.05], [side * 0.834, 0.71, -0.05], [side * 0.834, 0.71, -0.2], [side * 0.834, 0.69, -0.2]], color: BLACK, out: [side, 0, 0] });
     // Black door mirrors at the front corner of the door glass.
     const x0 = side * 0.76;
