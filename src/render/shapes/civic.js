@@ -12,7 +12,7 @@ export const FRONT_AXLE = 1.25;
 export const REAR_AXLE = -1.25;
 const WHEEL_R = 0.29;
 const ARCH_R = 0.355;
-export const NOSE = 1.97;
+export const NOSE = 1.88; // the body's front face; the bumper stands out ahead of it
 export const TAIL = -1.82; // a short, chopped tail
 const RED = [0.85, 0.08, 0.08];
 const DARK_RED = [0.42, 0.04, 0.05];
@@ -21,43 +21,40 @@ const INK = [0.012, 0.012, 0.014];
 
 // Half width: square, slab sides, rounded off only at the very corners.
 const HALF_WIDTH = [
-  [1.97, 0.78],
-  [1.94, 0.81],
-  [1.85, 0.83],
+  [1.88, 0.79],
+  [1.85, 0.815],
+  [1.75, 0.83],
   [1.6, 0.835],
   [-1.55, 0.835],
   [-1.76, 0.83],
   [-1.82, 0.8],
 ];
-// Both ends tuck up underneath: the chin and the tail rise off the ground ahead of and behind
-// the wheels.
+// A low, straight sill from end to end: the bumpers come right down at both ends.
 const BOTTOM = [
-  [1.97, 0.4],
-  [1.92, 0.3],
-  [1.7, 0.21],
-  [-1.55, 0.21],
-  [-1.72, 0.3],
-  [-1.82, 0.42],
+  [1.88, 0.25],
+  [1.8, 0.22],
+  [-1.7, 0.22],
+  [-1.82, 0.27],
 ];
 // Shoulder: a high, straight window line, climbing a little towards the back; the wings run
 // almost level out to the nose.
 const BELT = [
-  [1.97, 0.68],
-  [1.9, 0.7],
-  [1.3, 0.75],
-  [0.86, 0.78],
-  [0.0, 0.825],
+  [1.88, 0.69],
+  [1.8, 0.71],
+  [1.3, 0.765],
+  [0.86, 0.795],
+  [0.0, 0.83],
   [-1.0, 0.845],
   [-1.7, 0.855],
   [-1.78, 0.85],
   [-1.82, 0.82],
 ];
 const TOP = [
-  [1.97, 0.69],
-  [1.9, 0.715],
-  [1.3, 0.77],
-  [0.86, 0.8],
-  [0.0, 0.83],
+  [1.88, 0.7],
+  [1.8, 0.722],
+  [1.3, 0.78],
+  [0.86, 0.81],
+  [0.0, 0.835],
   [-1.7, 0.865],
   [-1.78, 0.86],
   [-1.82, 0.83],
@@ -219,8 +216,10 @@ function greenhousePolys() {
       const t = Math.min(1, d / L);
       return [g.lt[0] + (g.lb[0] - g.lt[0]) * t + 0.006, g.lt[1] + (g.lb[1] - g.lt[1]) * t, g.z];
     };
-    for (const p of both({ pts: [off(a.lt, 0.006), off(b.lt, 0.006), down(b, 0.065), down(a, 0.065)], out: [1, 0.3, 0] })) paint.push(p);
-    if (!sail) for (const p of both({ pts: [down(a, 0.065), down(b, 0.065), down(b, 0.065 + FRAME), down(a, 0.065 + FRAME)], color: BLACK, out: [1, 0.2, 0] })) trim.push(p);
+    // (twice as broad down the A-pillars)
+    const band = () => 0.065;
+    for (const p of both({ pts: [off(a.lt, 0.006), off(b.lt, 0.006), down(b, band(b)), down(a, band(a))], out: [1, 0.3, 0] })) paint.push(p);
+    if (!sail) for (const p of both({ pts: [down(a, band(a)), down(b, band(b)), down(b, band(b) + FRAME), down(a, band(a) + FRAME)], color: BLACK, out: [1, 0.2, 0] })) trim.push(p);
     if (screen) for (const p of both({ pts: [off(a.lt, 0, 0.004), off(b.lt, 0, 0.004), off(b.lt, -0.055, 0.004), off(a.lt, -0.055, 0.004)], out: [0, 1, 0.8] })) paint.push(p);
     if (hatch) for (const p of both({ pts: [off(a.lt, 0, 0.004), off(b.lt, 0, 0.004), off(b.lt, -0.05, 0.004), off(a.lt, -0.05, 0.004)], color: BLACK, out: [0, 1, -1.2] })) trim.push(p);
     // Black window seal along the shoulder.
@@ -293,11 +292,11 @@ function detailPolys() {
     // ...and round the corners on to the sides, lined up with the strip down the doors.
     for (const sd of [1, -1]) trim.push({ pts: [[sd * (hw + 0.004), 0.45, z0], [sd * (hw + 0.004), 0.52, z0], [sd * (hw + 0.004), 0.52, z1], [sd * (hw + 0.004), 0.45, z1]], color: TRIM, out: [sd, 0, 0], molding: true });
   };
-  bumper(NOSE - 0.24, NOSE + 0.04, 0.3, 0.54, 0.83);
-  bumper(TAIL + 0.22, TAIL - 0.04, 0.36, 0.53, 0.83);
+  bumper(NOSE - 0.2, NOSE + 0.07, 0.19, 0.52, 0.83); // deep, down to a low chin
+  bumper(TAIL + 0.22, TAIL - 0.04, 0.27, 0.53, 0.83);
   // Under the front bumper: a wide black intake and a lip.
-  front(0.55, -0.55, 0.34, 0.41, INK, trim, NOSE + 0.044);
-  front(0.78, -0.78, 0.3, 0.32, BLACK, trim, NOSE + 0.046);
+  front(0.55, -0.55, 0.27, 0.35, INK, trim, NOSE + 0.074);
+  front(0.78, -0.78, 0.19, 0.21, BLACK, trim, NOSE + 0.076);
   // Tail: a full-width band of lamps across the bottom of the hatch. Red outer lamps with
   // amber and clear sections, and a dark red reflector panel across the middle.
   const zt = TAIL - 0.006;
@@ -316,9 +315,9 @@ function detailPolys() {
   rear(0.34, -0.34, 0.6, 0.75, DARK_RED, trim, zt - 0.002);
   // Side markers, door handles, mirrors.
   for (const side of [1, -1]) {
-    // Corner lamp wrapping round from the nose on to the front wing.
+    // The headlamp wraps round from the nose on to the front wing: a clear lens on the side.
     const xf = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.004);
-    trim.push({ pts: [[xf(1.92), 0.5, 1.92], [xf(1.92), 0.585, 1.92], [xf(1.68), 0.585, 1.68], [xf(1.68), 0.5, 1.68]], color: AMBER, out: [side, 0, 0.2] });
+    head.push({ pts: [[xf(1.875), 0.545, 1.875], [xf(1.875), 0.65, 1.875], [xf(1.66), 0.65, 1.66], [xf(1.66), 0.545, 1.66]], color: LENS, out: [side, 0, 0.2] });
     trim.push({ pts: [[side * 0.834, 0.69, -0.05], [side * 0.834, 0.71, -0.05], [side * 0.834, 0.71, -0.2], [side * 0.834, 0.69, -0.2]], color: BLACK, out: [side, 0, 0] });
     // Black door mirrors at the front corner of the door glass.
     const x0 = side * 0.76;
