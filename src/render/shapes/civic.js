@@ -272,6 +272,7 @@ function detailPolys() {
   const tail = [];
   const head = [];
   const grille = []; // textured with slats
+  const decals = []; // photo-textured panels (lamps, vents)
   const zn = NOSE + 0.006;
   // A panel on the nose: on the raked face (z is how far it stands proud, as an offset from NOSE).
   const front = (x0, x1, y0, y1, color, list = trim, z = zn) => {
@@ -287,8 +288,12 @@ function detailPolys() {
   // middle; the big clear lamps sit either side, each with a thin divider near its outer end.
   for (const side of [1, -1]) {
     const [xo, xi, y0, y1] = LAMP;
-    quad([[side * xo, y0], [side * (xi - LAMP_LEAN), y0], [side * xi, y1], [side * xo, y1]], LENS, head, zn + 0.002);
-    front(side * (xo - 0.07), side * (xo - 0.078), y0 + 0.004, y1 - 0.004, TRIM, trim, zn + 0.004);
+    // The photo of the real lamp: its slanted inner end on the left of the picture.
+    const pz = (y) => faceZ(y) + 0.008;
+    const inB = xi - LAMP_LEAN;
+    const u = (x) => (Math.abs(x) - inB) / (xo - inB);
+    const P = [[side * xo, y0], [side * inB, y0], [side * xi, y1], [side * xo, y1]];
+    decals.push({ tex: 'civic_head', lamp: 'head', pts: P.map(([x, y]) => [x, y, pz(y)]), uv: P.map(([x, y]) => [u(x), (y - y0) / (y1 - y0)]) });
   }
   // The "H" badge: an outlined box with the H inside.
   const bx = 0.042;
@@ -331,52 +336,32 @@ function detailPolys() {
   // Under the front bumper: a wide black intake and a lip.
   // In the bumper under the strip: a wide black intake, narrowing a little at the bottom, with a
   // grey-lensed lamp either side of it.
-  quad([[0.55, 0.4], [-0.55, 0.4], [-0.52, 0.27], [0.52, 0.27]], INK, trim, NOSE + 0.029);
-  for (const side of [1, -1]) front(side * 0.79, side * 0.56, 0.34, 0.395, [0.55, 0.57, 0.6], trim, NOSE + 0.03);
+  {
+    const zb = NOSE + 0.029;
+    const V = [[0.55, 0.4], [-0.55, 0.4], [-0.52, 0.27], [0.52, 0.27]];
+    decals.push({ tex: 'civic_vent', pts: V.map(([x, y]) => [x, y, zb]), uv: V.map(([x, y]) => [(0.55 - x) / 1.1, (y - 0.27) / 0.13]) });
+    // Amber-and-clear bumper lamps, the amber end outermost.
+    for (const side of [1, -1]) {
+      const C = [[side * 0.79, 0.34], [side * 0.56, 0.34], [side * 0.56, 0.395], [side * 0.79, 0.395]];
+      decals.push({ tex: 'civic_corner', pts: C.map(([x, y]) => [x, y, zb + 0.001]), uv: C.map(([x, y]) => [(0.79 - Math.abs(x)) / 0.23, (y - 0.34) / 0.055]) });
+    }
+  }
   // Tail: a band of lamps across the bottom of the hatch in a thin black surround. Each outer
   // lamp is red with a darker block in it and a clear reversing lamp at its inner end; between
   // them a bright red reflector panel with CIVIC across it.
   const zt = TAIL - 0.006;
   const rear = (x0, x1, y0, y1, color, list = trim, z = zt) => list.push({ pts: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, out: [0, 0, -1] });
-  rear(0.8, -0.8, 0.638, 0.782, BLACK, trim, zt + 0.001);
+  // The whole band is one photo of the real lamps and centre panel (CIVIC across the middle):
+  // from behind, the car's left (+x) is on the left of the picture.
+  {
+    const z = zt - 0.002;
+    const B = [[0.8, 0.638], [-0.8, 0.638], [-0.8, 0.782], [0.8, 0.782]];
+    decals.push({ tex: 'civic_tail', glow: 'civic_tail_glow', lamp: 'tail', pts: B.map(([x, y]) => [x, y, z]), uv: B.map(([x, y]) => [(0.8 - x) / 1.6, (y - 0.638) / 0.144]) });
+  }
   for (const side of [1, -1]) {
-    rear(side * 0.79, side * 0.47, 0.648, 0.772, RED, tail);
-    rear(side * 0.66, side * 0.5, 0.69, 0.745, DARK_RED, trim, zt - 0.001);
-    rear(side * 0.47, side * 0.42, 0.648, 0.772, [0.6, 0.55, 0.56]);
     // The lamps wrap round on to the rear quarters.
     const xq = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.006);
     tail.push({ pts: [[xq(TAIL + 0.03), 0.648, TAIL + 0.03], [xq(TAIL + 0.03), 0.772, TAIL + 0.03], [xq(TAIL + 0.21), 0.772, TAIL + 0.21], [xq(TAIL + 0.21), 0.648, TAIL + 0.21]], color: RED, out: [side, 0, -0.2] });
-  }
-  rear(0.41, -0.41, 0.648, 0.772, RED, trim, zt - 0.001);
-  // CIVIC in black block letters, about 22 cm across.
-  {
-    const z = zt - 0.003;
-    const L = (x0, x1, y0, y1) => rear(x0, x1, y0, y1, INK, trim, z);
-    const y0 = 0.695;
-    const h = 0.032;
-    const w = 0.032;
-    const st = 0.006;
-    const cLetter = (x) => {
-      L(x, x - st, y0, y0 + h);
-      L(x, x - w, y0 + h - st, y0 + h);
-      L(x, x - w, y0, y0 + st);
-    };
-    const iLetter = (x) => L(x, x - st, y0, y0 + h);
-    const vLetter = (x) => {
-      trim.push({ pts: [[x, y0 + h, z], [x - st, y0 + h, z], [x - w / 2, y0, z], [x - w / 2 + st, y0, z]], color: INK, out: [0, 0, -1] });
-      trim.push({ pts: [[x - w + st, y0 + h, z], [x - w, y0 + h, z], [x - w / 2 - st, y0, z], [x - w / 2, y0, z]], color: INK, out: [0, 0, -1] });
-    };
-    // (seen from behind, +x is on the left)
-    let x = 0.11;
-    cLetter(x);
-    x -= w + 0.012;
-    iLetter(x);
-    x -= st + 0.012;
-    vLetter(x);
-    x -= w + 0.012;
-    iLetter(x);
-    x -= st + 0.012;
-    cLetter(x);
   }
   // Side markers, door handles, mirrors.
   for (const side of [1, -1]) {
@@ -410,7 +395,7 @@ function detailPolys() {
     ];
     for (const pts of box) trim.push({ pts, color: BLACK });
   }
-  return { trim, chrome, tail, head, grille, paint: dam };
+  return { trim, chrome, tail, head, grille, decals, paint: dam };
 }
 
 export function build() {

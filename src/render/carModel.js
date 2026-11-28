@@ -774,6 +774,24 @@ export class CarModel {
       this.tailLensMat = new THREE.MeshLambertMaterial({ map: frontTexture('taillamp', false), emissiveMap: frontTexture('taillamp_glow', false), emissive: 0x000000 });
       body.add(new THREE.Mesh(g, this.tailLensMat));
     }
+    // Photo-textured panels (decals): each a flat four-cornered panel with its own picture, and
+    // lamp: 'head' | 'tail' if it lights up (its picture glows, through an optional glow map).
+    this.lampDecals = [];
+    for (const d of detail.decals || []) {
+      const [a, b, c, e] = d.pts;
+      const [ua, ub, uc, ue] = d.uv;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...e], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([...ua, ...ub, ...uc, ...ua, ...uc, ...ue], 2));
+      g.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ map: frontTexture(d.tex, false), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: frontTexture(d.glow || d.tex, false), emissive: 0x000000 } : {}) });
+      const mesh = new THREE.Mesh(g, mat);
+      if (d.lamp) {
+        mesh.userData.lamp = d.lamp;
+        this.lampDecals.push([mat, d.lamp]);
+      }
+      body.add(mesh);
+    }
     if (detail.kidney?.length) body.add(new THREE.Mesh(flatUV(detail.kidney, 0.145, -0.145, 0.572, 0.738), new THREE.MeshLambertMaterial({ map: frontTexture('kidney', false), flatShading: true })));
     if (detail.head?.length) body.add(new THREE.Mesh(polyGeometry(detail.head), this.headMat));
     // Body-colour parts that are not part of the shell mesh (pop-up lids).
@@ -929,6 +947,7 @@ export class CarModel {
     this.lensMat.emissive.setHex(on ? head : 0x000000);
     this.tailMat.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
     this.tailLensMat?.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
+    for (const [m, kind] of this.lampDecals || []) m.emissive.setHex(kind === 'head' ? (on ? 0xbfbcb0 : 0x000000) : braking ? 0xff3a2a : on ? 0x6a1010 : 0x000000);
     // A soft glow round each lamp.
     this.glows ??= this.#makeGlows();
     for (const g of this.glows.head) {
@@ -950,8 +969,8 @@ export class CarModel {
     const box = new THREE.Box3();
     this.root.updateMatrixWorld(true);
     this.root.traverse((o) => {
-      if (!o.isMesh || (o.material !== this.headMat && o.material !== this.lensMat && o.material !== this.tailMat && o.material !== this.tailLensMat)) return;
-      const tail = o.material === this.tailMat || o.material === this.tailLensMat;
+      if (!o.isMesh || (o.material !== this.headMat && o.material !== this.lensMat && o.material !== this.tailMat && o.material !== this.tailLensMat && !o.userData.lamp)) return;
+      const tail = o.material === this.tailMat || o.material === this.tailLensMat || o.userData.lamp === 'tail';
       o.geometry.computeBoundingBox();
       box.copy(o.geometry.boundingBox);
       const c = box.getCenter(new THREE.Vector3());
