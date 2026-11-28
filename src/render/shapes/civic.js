@@ -371,18 +371,23 @@ function detailPolys() {
     const lo = ly0 + 0.006;
     const hi = ly1 - 0.006;
     const back = faceZ(hi) - 0.2;
-    // In short pieces, each following the wing's own curve and standing clear of it, so no
-    // paint shows through. (The front piece is cut on the slope of the nose.)
+    // The same lens picture as the headlamp, in amber, in short pieces each following the
+    // wing's own curve and standing clear of it (the front piece cut on the slope of the nose).
     const wx = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.01);
+    const zFront = faceZ(hi);
+    const span = zFront - back;
+    const uOf = (z) => (zFront - z) / span; // 0 at the nose, 1 at the back end
+    const vOf = (y) => (y - lo) / (hi - lo);
     const steps = 6;
     for (let k = 0; k < steps; k++) {
-      const za = back + ((faceZ(hi) - back) * k) / steps;
-      const zb = back + ((faceZ(hi) - back) * (k + 1)) / steps;
-      head.push({ pts: [[wx(za), lo, za], [wx(za), hi, za], [wx(zb), hi, zb], [wx(zb), lo, zb]], color: LENS, out: [side, 0, 0] });
+      const za = back + (span * k) / steps;
+      const zb = back + (span * (k + 1)) / steps;
+      const P = [[wx(za), lo, za], [wx(za), hi, za], [wx(zb), hi, zb], [wx(zb), lo, zb]];
+      decals.push({ tex: 'civic_head_amber', lamp: 'head', pts: P, uv: P.map(([, y, z]) => [uOf(z), vOf(y)]) });
     }
-    const zt = faceZ(hi);
     const zl = faceZ(lo) + 0.004;
-    head.push({ pts: [[wx(zt), lo, zt], [wx(zt), hi, zt], [wx(zl), lo, zl]], color: LENS, out: [side, 0, 0.3] });
+    const T = [[wx(zFront), lo, zFront], [wx(zFront), hi, zFront], [wx(zl), lo, zl], [wx(zl), lo, zl]];
+    decals.push({ tex: 'civic_head_amber', lamp: 'head', pts: T, uv: T.map(([, y, z]) => [Math.max(0, uOf(z)), vOf(y)]) });
     trim.push({ pts: [[side * 0.834, 0.69, -0.05], [side * 0.834, 0.71, -0.05], [side * 0.834, 0.71, -0.2], [side * 0.834, 0.69, -0.2]], color: BLACK, out: [side, 0, 0] });
     // Black door mirrors at the front corner of the door glass.
     const x0 = side * 0.76;
