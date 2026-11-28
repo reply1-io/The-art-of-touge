@@ -45,7 +45,8 @@ export class MenuAudio {
       'click',
       (e) => {
         const b = e.target instanceof Element ? e.target.closest('button') : null;
-        if (b && !b.disabled) this.playClick();
+        // (Not the driving controls: gas, brake, steering, gears and the buttons along the top.)
+        if (b && !b.disabled && !b.closest('#controls, #topbar')) this.playClick();
       },
       { capture: true },
     );
