@@ -132,7 +132,8 @@ function shellPolys() {
     [rings[0], 1],
     [rings[rings.length - 1], -1],
   ]) {
-    const c = [0, r.reduce((sum, p) => sum + p[1] / r.length, 0), r[0][2]];
+    const cy = r.reduce((sum, p) => sum + p[1] / r.length, 0);
+    const c = [0, cy, dir > 0 ? faceZ(cy) : r[0][2]]; // (the nose cap lies on the raked face)
     const closed = [...r, r[0]];
     for (let k = 0; k < closed.length - 1; k++) paint.push({ pts: [c, closed[k], closed[k + 1]], out: [0, 0, dir] });
   }
@@ -260,7 +261,10 @@ function greenhousePolys() {
 
 // ---------- Details: nose, tail, bumpers, lamps, mirrors ----------
 // Flush headlamps: [x outer, x inner, y bottom, y top] each side of the grille.
-const LAMP = [0.79, 0.3, 0.575, 0.655];
+// Headlamps: [x outer, x inner (top), y bottom, y top]; the inner end leans out towards the top
+// (the lamp is a little wider along its bottom edge), by LAMP_LEAN.
+const LAMP = [0.8, 0.4, 0.555, 0.685];
+const LAMP_LEAN = 0.05;
 
 function detailPolys() {
   const trim = [];
@@ -274,19 +278,30 @@ function detailPolys() {
     const d = z - NOSE;
     list.push({ pts: [[x0, y0, faceZ(y0) + d], [x1, y0, faceZ(y0) + d], [x1, y1, faceZ(y1) + d], [x0, y1, faceZ(y1) + d]], color, out: [0, RAKE, 1] });
   };
-  // A black band across the nose, with the lamps and the slot grille set into it.
-  front(0.8, -0.8, 0.565, 0.665, BLACK, trim, zn - 0.001);
+  // Any four-cornered panel on the raked face: [[x, y], ...].
+  const quad = (xy, color, list = trim, z = zn) => {
+    const d = z - NOSE;
+    list.push({ pts: xy.map(([x, y]) => [x, y, faceZ(y) + d]), color, out: [0, RAKE, 1] });
+  };
+  // The nose between the lamps is plain body colour (no grille), with the Honda badge in the
+  // middle; the big clear lamps sit either side, each with a thin divider near its outer end.
   for (const side of [1, -1]) {
     const [xo, xi, y0, y1] = LAMP;
-    // The lamp lens, with the amber corner lamp wrapping round the outer end.
-    front(side * (xo - 0.1), side * xi, y0 + 0.006, y1 - 0.006, LENS, head, zn + 0.002);
-    front(side * xo, side * (xo - 0.1), y0 + 0.006, y1 - 0.006, AMBER, trim, zn + 0.002);
-    // Lens ribs: a dark divider down each lamp.
-    front(side * (xi + 0.17), side * (xi + 0.18), y0 + 0.006, y1 - 0.006, TRIM, trim, zn + 0.003);
+    quad([[side * xo, y0], [side * (xi - LAMP_LEAN), y0], [side * xi, y1], [side * xo, y1]], LENS, head, zn + 0.002);
+    front(side * (xo - 0.07), side * (xo - 0.078), y0 + 0.004, y1 - 0.004, TRIM, trim, zn + 0.004);
   }
-  // Slot grille between the lamps, and the badge.
-  front(0.29, -0.29, 0.585, 0.645, BLACK, grille, zn + 0.002);
-  front(0.035, -0.035, 0.595, 0.635, CHROME, chrome, zn + 0.004);
+  // The "H" badge: an outlined box with the H inside.
+  const bx = 0.042;
+  const by0 = 0.6;
+  const by1 = 0.655;
+  const t = 0.006;
+  front(bx, -bx, by0, by0 + t, CHROME, chrome, zn + 0.004);
+  front(bx, -bx, by1 - t, by1, CHROME, chrome, zn + 0.004);
+  front(bx, bx - t, by0, by1, CHROME, chrome, zn + 0.004);
+  front(-bx + t, -bx, by0, by1, CHROME, chrome, zn + 0.004);
+  front(0.022, 0.014, by0 + 0.012, by1 - 0.012, CHROME, chrome, zn + 0.005);
+  front(-0.014, -0.022, by0 + 0.012, by1 - 0.012, CHROME, chrome, zn + 0.005);
+  front(0.022, -0.022, (by0 + by1) / 2 - 0.003, (by0 + by1) / 2 + 0.003, CHROME, chrome, zn + 0.005);
   // Body-colour bumpers with a broad black strip, wrapping round the corners.
   const dam = [];
   const bumper = (z0, z1, y0, y1, hw) => {
@@ -304,8 +319,10 @@ function detailPolys() {
   bumper(NOSE - 0.2, NOSE + 0.025, 0.19, 0.52, 0.83); // deep, down to a low chin
   bumper(TAIL + 0.22, TAIL - 0.04, 0.27, 0.53, 0.83);
   // Under the front bumper: a wide black intake and a lip.
-  front(0.55, -0.55, 0.27, 0.35, INK, trim, NOSE + 0.029);
-  front(0.78, -0.78, 0.19, 0.21, BLACK, trim, NOSE + 0.031);
+  // In the bumper under the strip: a wide black intake, narrowing a little at the bottom, with a
+  // grey-lensed lamp either side of it.
+  quad([[0.55, 0.4], [-0.55, 0.4], [-0.52, 0.27], [0.52, 0.27]], INK, trim, NOSE + 0.029);
+  for (const side of [1, -1]) front(side * 0.79, side * 0.56, 0.34, 0.395, [0.55, 0.57, 0.6], trim, NOSE + 0.03);
   // Tail: a full-width band of lamps across the bottom of the hatch. Red outer lamps with
   // amber and clear sections, and a dark red reflector panel across the middle.
   const zt = TAIL - 0.006;
