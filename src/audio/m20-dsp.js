@@ -234,7 +234,7 @@ ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTE
 // smaller, softer four: no VTEC (the howl never switches over, it just builds), a shorter rev
 // range to 7,200, a raspier, thinner top end and a lazier idle at 750.
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
-  rpmEq: [[700, 1.2, 1.5, 3500, 6500], [230, 1.0, -6, 3500, 6500], [1900, 1.0, 1.5, 4500, 7000]],
+  rpmEq: [[700, 1.2, 1.5, 3500, 6500], [230, 1.0, -6, 3500, 6500]], // (the synth has two of these filters)
   vtec: null,
   zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5, level: 0.26 },
   rasp: [1500, 0.06, 15], level: 0.95 };
