@@ -228,7 +228,16 @@ for (const [k, v] of Object.entries(K24_VERSIONS)) ENGINES[k] = { ...ENGINES.k24
 ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTEC)', idleRpm: 800, redline: 8400, crankFlare: 1800,
   rpmEq: [[640, 1.1, 2, 4500, 7500], [230, 1.0, -5, 4500, 7500]],
   vtec: { ...ENGINES.k24.vtec, on: 5800, off: 5500 },
-  zing: { ...ENGINES.k24.zing, from: 3200, to: 6800, base: 0.45 } };
+  zing: { ...ENGINES.k24.zing, from: 3200, to: 6800, base: 0.45, harmonics: [[4, 1], [6, 0.85], [8, 0.6], [10, 0.35]], level: 0.4 },
+  // higher pitched and raspy (the firing note itself is fixed by the revs; the weight moves up to
+  // its higher multiples): sharper pulses, none of the K24's darkening, little low boom, an idle
+  // voiced on its upper harmonics, and a lot more rasp let through higher
+  width: [22, 6],
+  eq: [[90, 0.8, -5], [1700, 0.8, 3], [3600, 0.8, 3]],
+  stateEq: { ...ENGINES.k24.stateEq,
+    idle: [[40, 1.0, -8], [102, 3.0, 8], [250, 1.0, 17], [650, 0.9, 16], [1500, 0.9, 8], [3800, 0.9, -2], [9000, 0.6, -8]],
+    rev: [[100, 1.4, -8], [650, 1.1, 3], [1500, 0.9, 12], [3800, 0.9, 13], [9000, 0.6, -8]], revDb: -2.5, idleDb: -4 },
+  rasp: [1600, 0.06, 20], raspLp: 5000, raspFloor: 0.6, level: ENGINES.k24.level * 0.7, post: 0.75 };
 
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the K20's voice with the D16's own character. A
 // smaller, softer four: no VTEC (the howl never switches over, it just builds), a shorter rev
@@ -236,8 +245,8 @@ ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTE
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   rpmEq: [[700, 1.2, 1.5, 3500, 6500], [230, 1.0, -6, 3500, 6500]], // (the synth has two of these filters)
   vtec: null,
-  zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5, level: 0.26 },
-  rasp: [1500, 0.06, 15], level: 0.95 };
+  zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5, level: 0.34 },
+  rasp: [1800, 0.06, 22], level: 0.7 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
