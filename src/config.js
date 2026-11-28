@@ -73,7 +73,72 @@ const E30 = {
   sound: 'm20',
 };
 
-export const CARS = { e30: E30 };
+// Honda Civic Si hatchback (EF, 1988-91): D16A6 1.6 SOHC 16-valve, 108 hp at 6,000 rpm, about
+// 950 kg. Light, short and eager, with a revvy four and short gearing. (The real car drives its
+// front wheels, like here.)
+const CIVIC = {
+  ...E30,
+  id: 'civic',
+  shape: 'civic',
+  name: 'Honda Civic Si (EF)',
+  drive: 'fwd', // front-wheel drive
+  // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
+  tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
+  blurb: '1.6 SOHC four, 108 hp, front-wheel drive. Featherweight and darty: pulls itself through corners, tucks in when you lift.',
+  mass: 980,
+  halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
+  centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
+  inertia: { x: 1150, y: 1400, z: 380 },
+  dragArea: 0.62, // Cd 0.35 x 1.77 m2
+  wheelbase: 2.5,
+  trackFront: 1.45,
+  trackRear: 1.465,
+  frontAxleZ: 1.25,
+  rearAxleZ: -1.25,
+  wheelRadius: 0.289, // 185/60 R14
+  wheelWidth: 0.185,
+  wheelInertia: 0.85,
+  maxSteer: (37 * Math.PI) / 180,
+  engine: {
+    idleRpm: 795, // settles about 45 below: a 750 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 6800,
+    limiterRpm: 7200,
+    limiterResumeRpm: 6950,
+    stallRpm: 430,
+    inertia: 0.11, // a light little four: quick to rev
+    // rpm -> N m at full throttle (D16A6: 108 hp at 6,000, 136 N m at 5,000)
+    torqueCurve: [
+      [0, 70],
+      [800, 95],
+      [1500, 108],
+      [2500, 118],
+      [3500, 126],
+      [4500, 133],
+      [5000, 136],
+      [5800, 132],
+      [6300, 124],
+      [6800, 114],
+      [7200, 104],
+      [7600, 88],
+    ],
+    frictionTorque: 15,
+    frictionPerRpm: 0.006,
+  },
+  gears: [3.25, 1.894, 1.259, 0.937, 0.771],
+  reverse: 3.153,
+  finalDrive: 4.25,
+  clutchTorque: 230,
+  brakeTorqueFront: 1350,
+  brakeTorqueRear: 520,
+  handbrakeTorque: 1500,
+  paint: 0xb3262b, // Rio Red
+  engineName: 'D16A6',
+  engineKg: 120,
+  sound: 'd16',
+};
+
+export const CARS = { e30: E30, civic: CIVIC };
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {
@@ -146,21 +211,52 @@ export const ENGINE_SWAPS = {
     kg: 115,
     blurb: 'The Hachi-Roku\'s twin-cam four. Not much torque, but it loves to rev and weighs next to nothing.',
   },
-  k24: {
-    ready: false,
-    name: 'K24A2',
-    code: 'K24',
-    donor: 'Acura TSX / Honda Accord',
+  k20: {
+    ready: true,
+    name: 'K20A',
+    code: 'K20',
+    donor: 'Honda Integra Type R (DC5) / Civic Type R (EP3)',
     layout: 'Inline-4, DOHC i-VTEC',
-    displacement: '2.4 L',
+    displacement: '2.0 L',
     aspiration: 'Naturally aspirated',
-    hp: 205,
-    hpRpm: 7000,
-    nm: 224,
-    nmRpm: 4500,
-    redline: 7100,
-    kg: 150,
-    blurb: 'Light, rev-happy Honda four with a hard VTEC crossover.',
+    hp: 217,
+    hpRpm: 8000,
+    nm: 206,
+    nmRpm: 7000,
+    redline: 8400,
+    kg: 140,
+    blurb: 'The Type R four. Light and quiet low down, then VTEC hits at 5,800 and it screams to 8,600.',
+    sound: 'k20',
+    engine: {
+      idleRpm: 845, // settles about 45 below: an 800 rpm idle
+      idleMaxThrottle: 0.25,
+      redline: 8400,
+      limiterRpm: 8600,
+      limiterResumeRpm: 8350,
+      stallRpm: 450,
+      inertia: 0.13, // light crank and flywheel: it spins up fast
+      // rpm -> N m at full throttle (JDM K20A: 220 PS at 8,000, 206 N m at 7,000; the high cam
+      // takes over at 5,800)
+      torqueCurve: [
+        [0, 95],
+        [800, 130],
+        [1500, 148],
+        [2500, 163],
+        [3500, 173],
+        [4500, 178],
+        [5500, 179],
+        [5800, 186],
+        [6500, 199],
+        [7000, 206],
+        [7600, 202],
+        [8000, 194],
+        [8400, 182],
+        [8600, 174],
+        [9000, 150],
+      ],
+      frictionTorque: 18,
+      frictionPerRpm: 0.007,
+    },
   },
   m50: {
     ready: false,
@@ -265,6 +361,11 @@ export const DIFFS = {
   lsd: { name: 'LSD', blurb: 'Clutch-type limited slip (the 325i had one). Keeps both rears driving; predictable slides.' },
   welded: { name: 'Welded', blurb: 'Both rears locked together. Snaps into slides and holds them; scrubs and hops in tight turns.' },
 };
+// The same choice on a front-wheel-drive car (no welded front: it would barely steer).
+export const DIFFS_FWD = {
+  open: { name: 'Open', blurb: 'As it came: the inside front spins up out of tight corners and the nose pushes wide on the gas.' },
+  lsd: { name: 'Helical LSD', blurb: 'A Quaife-style front diff: both fronts pull, so it claws out of hairpins and holds a tighter line on the throttle. Tugs the wheel a little.' },
+};
 
 // Live-tunable values (tuning shop and dev panel). Defaults chosen for a planted but slidable street car.
 export const TUNABLE_DEFAULTS = {
@@ -276,7 +377,11 @@ export const TUNABLE_DEFAULTS = {
   flames: false, // flames with the pops (tuned ECU)
   tire: 'street',
   diff: 'lsd',
-  rideHeight: 0, // mm from stock (negative = lowered)
+  rideHeight: 0, // (old: one ride height for both ends; now added to each end's own)
+  rideHeightFront: 0, // mm from stock at the front (negative = lowered), coilovers only
+  rideHeightRear: 0, // ...and at the rear
+  tireWidthFront: 0, // mm wider (or narrower) than the rim's usual tyre, front axle
+  tireWidthRear: 0, // ...rear axle
   brakeBias: 0.68, // share of braking on the front axle
   grip: 1.0, // overall grip multiplier (dev panel)
   springFront: 32000, // N/m per wheel
@@ -405,7 +510,6 @@ export function cleanPlate(text) {
 
 export const SEATS = {
   stock: { name: 'Road seats', blurb: 'Comfy cloth seats. Your head moves with every corner and brake.' },
-  bucket: { name: 'Bucket seats', blurb: 'Fixed-back race buckets. They hold you tight: every camera stays locked to the car.' },
 };
 
 export const HEADLIGHTS = { white: ['White', 0xfff2d8], yellow: ['Yellow', 0xffc94a], blue: ['Cool blue', 0xcfe2ff] };
@@ -453,6 +557,7 @@ export const WHEELS = {
   bbs: { name: 'Style 5 Basket Weave', blurb: 'The factory BBS-made cross-spoke: a silver basket weave round a roundel cap.', face: '#c7c9cf', lip: '#d8dadf', dish: '#26272b', spokes: 'mesh', image: 'wheels/style5.png', colors: { silver: 'wheels/style5_silver.png', gold: 'wheels/style5_gold.png', bronze: 'wheels/style5_bronze.png', black: 'wheels/style5_black.png' } },
   bottlecap: { name: 'Factory Bottle Caps', blurb: 'The E30\'s standard 14-inch alloys: a flat silver face with a ring of slots and a metal centre cap.', face: '#c3c5ca', lip: '#c3c5ca', dish: '#2a2b2f', spokes: 'bottlecap', image: 'wheels/bottlecap.png', colors: { silver: 'wheels/bottlecap.png' } },
   watanabe: { name: 'Watanabe 8-Spoke', blurb: 'Eight slender spokes in gunmetal with a red centre cap. Old-school Japanese street racing.', face: '#6f716c', lip: '#7a7c78', dish: '#1a1b1c', spokes: 'watanabe', image: 'wheels/watanabe.png', colors: { gunmetal: 'wheels/watanabe_gunmetal.png', silver: 'wheels/watanabe_silver.png', gold: 'wheels/watanabe_gold.png', bronze: 'wheels/watanabe_bronze.png' } },
+  teardrop: { name: 'Honda teardrop', blurb: 'The EF Civic Si\'s own 14-inch alloys: eight teardrop holes round a flat silver face.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/teardrop.png', colors: { silver: 'wheels/teardrop.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
@@ -488,6 +593,13 @@ function camberLateral(deg) {
 }
 
 // Everything the physics needs from the wheel, tyre and chassis setup.
+// Ride height at each end, in metres from stock (coilovers only; -0.2 to +0.05).
+export function rideHeights(t) {
+  if (!t?.coilovers) return { front: 0, rear: 0 };
+  const lim = (v) => clamp(v / 1000, -0.2, 0.05);
+  return { front: lim((t.rideHeightFront || 0) + (t.rideHeight || 0)), rear: lim((t.rideHeightRear || 0) + (t.rideHeight || 0)) };
+}
+
 export function wheelSetup(t) {
   const rim = RIM_SIZES.includes(t.rim) ? t.rim : 14;
   // Stretched tyres (stance): a tyre two sizes narrower than the rim, pulled over it so the
@@ -504,9 +616,18 @@ export function wheelSetup(t) {
   const brace = (on) => (on ? 1 : 0);
   const cf = clamp(t.camberFront ?? 1, 0, 6);
   const cr = clamp(t.camberRear ?? 0.5, 0, 6);
+  // Each axle's tyre width: the rim's usual size, made wider or narrower in the shop. A wider
+  // tyre puts more rubber on the road: more grip at that end (and a narrower one, less).
+  const widthFront = clamp(width + (t.tireWidthFront || 0), 155, 295);
+  const widthRear = clamp(width + (t.tireWidthRear || 0), 155, 295);
+  const gripOf = (w) => (1 + ((w - 195) / 195) * 0.35) * (stretched ? 0.93 : 1);
   return {
     rim,
     width,
+    widthFront,
+    widthRear,
+    gripFront: gripOf(widthFront),
+    gripRear: gripOf(widthRear),
     rimWidth,
     stretched,
     profile,

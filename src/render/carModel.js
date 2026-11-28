@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
+import { CIVIC_SHAPE } from './shapes/civic.js';
 import { customShape, registerStockShapes } from './shapes/custom.js';
 import { loadDesigns } from '../builder/customStore.js';
 import { paintTexture, addPaintLayer } from './shapes/paintLayer.js';
@@ -605,7 +606,7 @@ const E30_SHAPE = {
   door: -0.3,
   lamps: HEADLAMPS,
 };
-export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE };
+export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE };
 registerStockShapes(SHAPES); // so a Car Builder design can start from either body
 
 // Real reflections: each car keeps a tiny cube map of what is around it (the garage, the road, the
@@ -773,6 +774,24 @@ export class CarModel {
       this.tailLensMat = new THREE.MeshLambertMaterial({ map: frontTexture('taillamp', false), emissiveMap: frontTexture('taillamp_glow', false), emissive: 0x000000 });
       body.add(new THREE.Mesh(g, this.tailLensMat));
     }
+    // Photo-textured panels (decals): each a flat four-cornered panel with its own picture, and
+    // lamp: 'head' | 'tail' if it lights up (its picture glows, through an optional glow map).
+    this.lampDecals = [];
+    for (const d of detail.decals || []) {
+      const [a, b, c, e] = d.pts;
+      const [ua, ub, uc, ue] = d.uv;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...e], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([...ua, ...ub, ...uc, ...ua, ...uc, ...ue], 2));
+      g.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ map: frontTexture(d.tex, false), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: frontTexture(d.glow || d.tex, false), emissive: 0x000000 } : {}) });
+      const mesh = new THREE.Mesh(g, mat);
+      if (d.lamp) {
+        mesh.userData.lamp = d.lamp;
+        this.lampDecals.push([mat, d.lamp]);
+      }
+      body.add(mesh);
+    }
     if (detail.kidney?.length) body.add(new THREE.Mesh(flatUV(detail.kidney, 0.145, -0.145, 0.572, 0.738), new THREE.MeshLambertMaterial({ map: frontTexture('kidney', false), flatShading: true })));
     if (detail.head?.length) body.add(new THREE.Mesh(polyGeometry(detail.head), this.headMat));
     // Body-colour parts that are not part of the shell mesh (pop-up lids).
@@ -902,14 +921,14 @@ export class CarModel {
     this.#applyLooks(tune);
     if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
     const ws = wheelSetup(tune);
-    const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}`;
+    const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;
     for (const w of this.wheels) {
       if (this.wheelKey !== key) {
         if (w.spin) {
           w.camber.remove(w.spin);
           w.spin.traverse((o) => o.geometry?.dispose());
         }
-        w.spin = makeWheel(ws, tune.wheel, this.tyreMat, this.wallMat, tune.wheelColor);
+        w.spin = makeWheel({ ...ws, width: w.front ? ws.widthFront : ws.widthRear }, tune.wheel, this.tyreMat, this.wallMat, tune.wheelColor);
         if (w.side < 0) w.spin.scale.x = -1; // right-hand wheels: rim faces outward
         w.camber.add(w.spin);
       }
@@ -928,6 +947,7 @@ export class CarModel {
     this.lensMat.emissive.setHex(on ? head : 0x000000);
     this.tailMat.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
     this.tailLensMat?.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
+    for (const [m, kind] of this.lampDecals || []) m.emissive.setHex(kind === 'head' ? (on ? 0xbfbcb0 : 0x000000) : braking ? 0xff3a2a : on ? 0x6a1010 : 0x000000);
     // A soft glow round each lamp.
     this.glows ??= this.#makeGlows();
     for (const g of this.glows.head) {
@@ -949,8 +969,8 @@ export class CarModel {
     const box = new THREE.Box3();
     this.root.updateMatrixWorld(true);
     this.root.traverse((o) => {
-      if (!o.isMesh || (o.material !== this.headMat && o.material !== this.lensMat && o.material !== this.tailMat && o.material !== this.tailLensMat)) return;
-      const tail = o.material === this.tailMat || o.material === this.tailLensMat;
+      if (!o.isMesh || (o.material !== this.headMat && o.material !== this.lensMat && o.material !== this.tailMat && o.material !== this.tailLensMat && !o.userData.lamp)) return;
+      const tail = o.material === this.tailMat || o.material === this.tailLensMat || o.userData.lamp === 'tail';
       o.geometry.computeBoundingBox();
       box.copy(o.geometry.boundingBox);
       const c = box.getCenter(new THREE.Vector3());
@@ -986,7 +1006,7 @@ export class CarModel {
 
   // ---------- Looks from the tuning shop: paint, body kit, light colours, number boards ----------
   #applyLooks(t) {
-    this.cockpit.setSeats(t.seats === 'bucket' ? 'bucket' : 'stock');
+    this.cockpit.setSeats('stock');
     this.paintMat.color.set(t.paint || '#efeee6');
     this.lidMat.color.set(t.paint || '#efeee6');
     this.headColor = 'white'; // (lamp colours are not customisable)
@@ -1064,7 +1084,7 @@ export class CarModel {
     for (let i = 0; i < 4; i++) {
       const w = vehicle.wheels[i];
       const m = this.wheels[i];
-      m.steer.position.set(w.x, (vehicle.mountY ?? s.wheelMountY) - s.suspensionRest + w.compression, w.z);
+      m.steer.position.set(w.x, (w.mountY ?? vehicle.mountY ?? s.wheelMountY) - s.suspensionRest + w.compression, w.z);
       m.steer.rotation.set(0, w.steer, 0);
       m.spin.rotation.x = w.angle;
     }

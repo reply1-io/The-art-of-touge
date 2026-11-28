@@ -41,6 +41,7 @@ import { Rain } from './render/rain.js';
 import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens } from './game/replay.js';
 import { medalTimes, medalFor } from './game/medals.js';
 import { loadSettings, saveSettings, loadTuning, saveTuning, CAM_DEFAULTS } from './settings.js';
+import { MenuAudio, DRIVE_MUSIC } from './audio/menuAudio.js';
 
 const DT = 1 / 60; // fixed physics step
 const MAX_STEPS = 5;
@@ -50,9 +51,11 @@ const settings = loadSettings();
 // Options no longer in the menu: always the default (camera stays on the CAMERA button).
 if (settings.mode === 'autoClutch') settings.mode = 'manual';
 Object.assign(settings, { picture: 'sharp', vhs: true, sound: true });
-// Night driving only.
-settings.time = 'night';
+// Day, sunset or night (the old rain setting goes back to night).
+if (!['day', 'sunset', 'night'].includes(settings.time)) settings.time = 'night';
 const tune = loadTuning();
+// Menu music and button clicks.
+const menuAudio = new MenuAudio(import.meta.env?.BASE_URL ?? './');
 
 // ---------- Rendering ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
@@ -283,7 +286,7 @@ function renderChoices() {
         : key === 'map'
           ? Object.entries(TRACKS).map(([id, t]) => [id, t.name])
           : key === 'time'
-          ? Object.entries(TIMES).map(([id, t]) => [id, t.name])
+          ? [['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]
           : key === 'picture'
           ? [['sharp', 'Sharp'], ['retro', 'Retro pixels']]
           : key === 'sound' || key === 'vhs'
@@ -294,6 +297,8 @@ function renderChoices() {
             ? [[-1, 'Full route'], ...(TRACKS[settings.map]?.stages || []).map((st, k) => [k, `${k + 1}. ${st.name}`])]
             : key === 'money'
             ? [['career', 'Earn it'], ['unlimited', 'Unlimited']]
+            : key === 'driveMusic'
+            ? DRIVE_MUSIC
             : key === 'shifter'
               ? [['drag', 'Drag knob'], ['tap', 'Tap gears']]
               : [['chase', 'Chase'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
@@ -341,6 +346,7 @@ function applySettings() {
   updateTitleSub();
   rig.mode = settings.camera;
   rig.adjust = settings.cams?.[rig.mode] || rig.adjust;
+  menuAudio?.setDriveSong(settings.driveMusic || 'song1');
   rig.userFov = rig.mode === 'chase' ? 60 : Math.max(50, Math.min(150, rig.adjust.fov ?? 60)); // (the chase camera's size keeps to 60; its own FOV is in adjust)
   audio.setMuted(!settings.sound);
   // The camcorder look: heavy while driving (a filmed run), off for a clean picture.
@@ -730,6 +736,16 @@ $('btn-cam').addEventListener('click', () => {
   renderChoices();
 });
 $('btn-tuning').addEventListener('click', () => tuning.toggle());
+// The music button while driving: Song 1, Song 2, the menu song, off (each fades into the next).
+$('btn-music').addEventListener('click', () => {
+  const ids = DRIVE_MUSIC.map(([id]) => id);
+  const next = ids[(ids.indexOf(settings.driveMusic) + 1) % ids.length];
+  settings.driveMusic = next;
+  saveSettings(settings);
+  applySettings();
+  renderChoices();
+  toast(`MUSIC: ${DRIVE_MUSIC.find(([id]) => id === next)[1].toUpperCase()}`);
+});
 const wallet = new Wallet(tune);
 const shop = new Shop($('shop'), tune, () => {
   saveTuning(tune);
@@ -1219,6 +1235,7 @@ shop.onEngine = () => {
 };
 shop.resize(window.innerWidth, window.innerHeight);
 $('btn-shop2').addEventListener('click', () => shop.open());
+$('btn-shop-home').addEventListener('click', () => shop.open());
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return; // typing a build name
   if (!running) {
@@ -1537,7 +1554,7 @@ function setupOnline() {
     });
   // The room decides the road and time for everyone in it.
   online.onRoom = (room) => {
-    if (room.time === 'night' && room.time !== settings.time && TIMES[room.time]) {
+    if (room.time && room.time !== settings.time && ['day', 'sunset', 'night'].includes(room.time)) {
       settings.time = room.time;
       saveSettings(settings);
       applySettings();
@@ -1803,6 +1820,7 @@ function updateOsd(dt) {
 let osdLast = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  menuAudio.update();
   updateOsd(Math.min(0.1, Math.max(0, (now - osdLast) / 1000)));
   osdLast = now;
   if (dronePause) return;
@@ -1884,7 +1902,7 @@ function frame(now) {
     lastGear = vehicle.trans.gear;
   }
   carModel.cockpit.update(dt, vehicle, controls.handbrake);
-  rig.headSway = tune.seats === 'bucket' ? 0.1 : 1;
+  rig.headSway = 1;
   audio.setInterior?.(running && rig.mode === 'cockpit');
   $('start').classList.toggle('hidden', vehicle.engine.running);
   $('clutch').style.setProperty('--engaged', `${Math.round((1 - vehicle.trans.coupling) * 100)}%`);
@@ -2058,7 +2076,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, THREE, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight };
+  window.__touge = { get smokeDbg() { return smoke; }, THREE, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

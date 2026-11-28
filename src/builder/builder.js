@@ -30,7 +30,9 @@ function stockPart(model) {
 }
 let design;
 try {
-  design = JSON.parse(localStorage.getItem(DRAFT)) || blank();
+  // car-builder.html?start=civic (or plain, e30) opens a fresh car of that kind.
+  const start = new URLSearchParams(location.search).get('start');
+  design = (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
 } catch {
   design = blank();
 }

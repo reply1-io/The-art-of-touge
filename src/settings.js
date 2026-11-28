@@ -28,6 +28,7 @@ const DEFAULTS = {
   money: 'unlimited', // 'career' | 'unlimited'
   fov: 60, // (old: one field of view for every camera; now per camera in cams)
   driveMode: 'free', // 'free' (Free Roam) | 'touge' (races)
+  driveMusic: 'song1', // music while driving: 'song1' | 'song2' | 'menu' | 'off'
   netName: '',
   netServer: '',
 };
@@ -78,10 +79,24 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
-  return { ...TUNABLE_DEFAULTS, ...(t || {}) };
+  // One ride height for both ends becomes the same height front and rear.
+  if (t && t.rideHeight && t.rideHeightFront == null && t.rideHeightRear == null) {
+    t.rideHeightFront = t.rideHeight;
+    t.rideHeightRear = t.rideHeight;
+    t.rideHeight = 0;
+  }
+  // The Civic now comes on its own teardrop alloys: a Civic still on the Style 5s it started
+  // with (before it had its own) gets them, once.
+  if (t && BASE_CAR.id === 'civic' && !t.teardropFitted) {
+    if (t.wheel === 'bbs') t.wheel = 'teardrop';
+    t.teardropFitted = true;
+  }
+  // Bucket seats (and their locked camera) are gone.
+  if (t?.seats === 'bucket') t.seats = 'stock';
+  return { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
 }
 
 export function saveTuning(t) {
