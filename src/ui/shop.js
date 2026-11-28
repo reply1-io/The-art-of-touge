@@ -1792,7 +1792,8 @@ export class Shop {
     reset.className = 'big ghost';
     reset.textContent = 'REFIT STOCK PARTS';
     reset.addEventListener('click', () => {
-      for (const k of SHOP_KEYS) this.tune[k] = TUNABLE_DEFAULTS[k];
+      const stock = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}) }; // (this car's own stock parts)
+      for (const k of SHOP_KEYS) this.tune[k] = stock[k];
       this.#applyCar();
       this.onChange();
       this.render();

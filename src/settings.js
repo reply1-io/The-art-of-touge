@@ -79,7 +79,7 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
@@ -87,6 +87,12 @@ export function loadTuning() {
     t.rideHeightFront = t.rideHeight;
     t.rideHeightRear = t.rideHeight;
     t.rideHeight = 0;
+  }
+  // The Civic now comes on its own teardrop alloys: a Civic still on the Style 5s it started
+  // with (before it had its own) gets them, once.
+  if (t && BASE_CAR.id === 'civic' && !t.teardropFitted) {
+    if (t.wheel === 'bbs') t.wheel = 'teardrop';
+    t.teardropFitted = true;
   }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
