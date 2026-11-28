@@ -304,7 +304,7 @@ function detailPolys() {
   front(0.022, -0.022, (by0 + by1) / 2 - 0.003, (by0 + by1) / 2 + 0.003, CHROME, chrome, zn + 0.005);
   // Body-colour bumpers with a broad black strip, wrapping round the corners.
   const dam = [];
-  const bumper = (z0, z1, y0, y1, hw) => {
+  const bumper = (z0, z1, y0, y1, hw, gap = 0) => {
     const d = Math.sign(z1);
     const face = (pts, out) => dam.push({ pts, out });
     face([[hw, y0, z1], [hw, y1, z1], [-hw, y1, z1], [-hw, y0, z1]], [0, 0, d]);
@@ -312,33 +312,72 @@ function detailPolys() {
     face([[hw, y0, z0], [hw, y0, z1], [-hw, y0, z1], [-hw, y0, z0]], [0, -1, 0]);
     face([[hw, y0, z0], [hw, y1, z0], [hw, y1, z1], [hw, y0, z1]], [1, 0, 0]);
     face([[-hw, y0, z0], [-hw, y1, z0], [-hw, y1, z1], [-hw, y0, z1]], [-1, 0, 0]);
-    trim.push({ pts: [[hw, y1 - 0.075, z1 + d * 0.004], [hw, y1 - 0.025, z1 + d * 0.004], [-hw, y1 - 0.025, z1 + d * 0.004], [-hw, y1 - 0.075, z1 + d * 0.004]], color: TRIM, out: [0, 0, d], molding: true });
+    // (gap: the strip stops either side of a plate recess in the middle)
+    for (const [xa, xb] of gap ? [[hw, gap], [-gap, -hw]] : [[hw, -hw]])
+      trim.push({ pts: [[xa, y1 - 0.075, z1 + d * 0.004], [xa, y1 - 0.025, z1 + d * 0.004], [xb, y1 - 0.025, z1 + d * 0.004], [xb, y1 - 0.075, z1 + d * 0.004]], color: TRIM, out: [0, 0, d], molding: true });
     // ...and round the corners on to the sides, lined up with the strip down the doors.
     for (const sd of [1, -1]) trim.push({ pts: [[sd * (hw + 0.004), 0.45, z0], [sd * (hw + 0.004), 0.52, z0], [sd * (hw + 0.004), 0.52, z1], [sd * (hw + 0.004), 0.45, z1]], color: TRIM, out: [sd, 0, 0], molding: true });
   };
   bumper(NOSE - 0.2, NOSE + 0.025, 0.19, 0.52, 0.83); // deep, down to a low chin
-  bumper(TAIL + 0.22, TAIL - 0.04, 0.27, 0.53, 0.83);
+  bumper(TAIL + 0.22, TAIL - 0.04, 0.27, 0.53, 0.83, 0.235);
+  {
+    const zb = TAIL - 0.044;
+    const back = (x0, x1, y0, y1, color) => trim.push({ pts: [[x0, y0, zb], [x1, y0, zb], [x1, y1, zb], [x0, y1, zb]], color, out: [0, 0, -1] });
+    // The plate recess in the middle of the bumper's top, in shadow, and a fine groove lower
+    // down either side of the plate.
+    back(0.235, -0.235, 0.45, 0.53, [0.16, 0.04, 0.035]);
+    for (const side of [1, -1]) back(side * 0.83, side * 0.25, 0.35, 0.37, [0.3, 0.05, 0.04]);
+  }
   // Under the front bumper: a wide black intake and a lip.
   // In the bumper under the strip: a wide black intake, narrowing a little at the bottom, with a
   // grey-lensed lamp either side of it.
   quad([[0.55, 0.4], [-0.55, 0.4], [-0.52, 0.27], [0.52, 0.27]], INK, trim, NOSE + 0.029);
   for (const side of [1, -1]) front(side * 0.79, side * 0.56, 0.34, 0.395, [0.55, 0.57, 0.6], trim, NOSE + 0.03);
-  // Tail: a full-width band of lamps across the bottom of the hatch. Red outer lamps with
-  // amber and clear sections, and a dark red reflector panel across the middle.
+  // Tail: a band of lamps across the bottom of the hatch in a thin black surround. Each outer
+  // lamp is red with a darker block in it and a clear reversing lamp at its inner end; between
+  // them a bright red reflector panel with CIVIC across it.
   const zt = TAIL - 0.006;
   const rear = (x0, x1, y0, y1, color, list = trim, z = zt) => list.push({ pts: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, out: [0, 0, -1] });
-  rear(0.8, -0.8, 0.58, 0.77, BLACK, trim, zt + 0.001);
+  rear(0.8, -0.8, 0.638, 0.782, BLACK, trim, zt + 0.001);
   for (const side of [1, -1]) {
-    rear(side * 0.79, side * 0.36, 0.64, 0.76, RED, tail);
-    rear(side * 0.79, side * 0.6, 0.59, 0.635, AMBER);
-    rear(side * 0.6, side * 0.46, 0.59, 0.635, LENS);
-    rear(side * 0.46, side * 0.36, 0.59, 0.635, RED, tail);
-    // The lamps wrap a little round the corners.
-    // The tail lamps wrap round on to the rear quarters.
-    const xq = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.004);
-    tail.push({ pts: [[xq(TAIL + 0.03), 0.62, TAIL + 0.03], [xq(TAIL + 0.03), 0.73, TAIL + 0.03], [xq(TAIL + 0.21), 0.73, TAIL + 0.21], [xq(TAIL + 0.21), 0.62, TAIL + 0.21]], color: RED, out: [side, 0, -0.2] });
+    rear(side * 0.79, side * 0.47, 0.648, 0.772, RED, tail);
+    rear(side * 0.66, side * 0.5, 0.69, 0.745, DARK_RED, trim, zt - 0.001);
+    rear(side * 0.47, side * 0.42, 0.648, 0.772, [0.6, 0.55, 0.56]);
+    // The lamps wrap round on to the rear quarters.
+    const xq = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.006);
+    tail.push({ pts: [[xq(TAIL + 0.03), 0.648, TAIL + 0.03], [xq(TAIL + 0.03), 0.772, TAIL + 0.03], [xq(TAIL + 0.21), 0.772, TAIL + 0.21], [xq(TAIL + 0.21), 0.648, TAIL + 0.21]], color: RED, out: [side, 0, -0.2] });
   }
-  rear(0.34, -0.34, 0.6, 0.75, DARK_RED, trim, zt - 0.002);
+  rear(0.41, -0.41, 0.648, 0.772, RED, trim, zt - 0.001);
+  // CIVIC in black block letters, about 22 cm across.
+  {
+    const z = zt - 0.003;
+    const L = (x0, x1, y0, y1) => rear(x0, x1, y0, y1, INK, trim, z);
+    const y0 = 0.695;
+    const h = 0.032;
+    const w = 0.032;
+    const st = 0.006;
+    const cLetter = (x) => {
+      L(x, x - st, y0, y0 + h);
+      L(x, x - w, y0 + h - st, y0 + h);
+      L(x, x - w, y0, y0 + st);
+    };
+    const iLetter = (x) => L(x, x - st, y0, y0 + h);
+    const vLetter = (x) => {
+      trim.push({ pts: [[x, y0 + h, z], [x - st, y0 + h, z], [x - w / 2, y0, z], [x - w / 2 + st, y0, z]], color: INK, out: [0, 0, -1] });
+      trim.push({ pts: [[x - w + st, y0 + h, z], [x - w, y0 + h, z], [x - w / 2 - st, y0, z], [x - w / 2, y0, z]], color: INK, out: [0, 0, -1] });
+    };
+    // (seen from behind, +x is on the left)
+    let x = 0.11;
+    cLetter(x);
+    x -= w + 0.012;
+    iLetter(x);
+    x -= st + 0.012;
+    vLetter(x);
+    x -= w + 0.012;
+    iLetter(x);
+    x -= st + 0.012;
+    cLetter(x);
+  }
   // Side markers, door handles, mirrors.
   for (const side of [1, -1]) {
     // The headlamp wraps round from the nose on to the front wing: a clear lens on the side.
@@ -347,7 +386,18 @@ function detailPolys() {
     const lo = ly0 + 0.006;
     const hi = ly1 - 0.006;
     const back = faceZ(hi) - 0.2;
-    head.push({ pts: [[xf(faceZ(lo)), lo, faceZ(lo) + 0.004], [xf(faceZ(hi)), hi, faceZ(hi) + 0.004], [xf(back), hi, back], [xf(back), lo, back]], color: LENS, out: [side, 0, 0.1] });
+    // In short pieces, each following the wing's own curve and standing clear of it, so no
+    // paint shows through. (The front piece is cut on the slope of the nose.)
+    const wx = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.01);
+    const steps = 6;
+    for (let k = 0; k < steps; k++) {
+      const za = back + ((faceZ(hi) - back) * k) / steps;
+      const zb = back + ((faceZ(hi) - back) * (k + 1)) / steps;
+      head.push({ pts: [[wx(za), lo, za], [wx(za), hi, za], [wx(zb), hi, zb], [wx(zb), lo, zb]], color: LENS, out: [side, 0, 0] });
+    }
+    const zt = faceZ(hi);
+    const zl = faceZ(lo) + 0.004;
+    head.push({ pts: [[wx(zt), lo, zt], [wx(zt), hi, zt], [wx(zl), lo, zl]], color: LENS, out: [side, 0, 0.3] });
     trim.push({ pts: [[side * 0.834, 0.69, -0.05], [side * 0.834, 0.71, -0.05], [side * 0.834, 0.71, -0.2], [side * 0.834, 0.69, -0.2]], color: BLACK, out: [side, 0, 0] });
     // Black door mirrors at the front corner of the door glass.
     const x0 = side * 0.76;
@@ -373,7 +423,7 @@ export const CIVIC_SHAPE = {
   section,
   nose: NOSE,
   tail: TAIL,
-  plate: { y: 0.45, z: TAIL - 0.052 }, // on the rear bumper, under the lamps
-  pipe: [-0.5, 0.24, TAIL + 0.1],
+  plate: { y: 0.37, z: TAIL - 0.05 }, // low in the middle of the rear bumper
+  pipe: [0.56, 0.24, TAIL + 0.1], // under the left-hand corner
   door: -0.1,
 };
