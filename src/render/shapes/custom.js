@@ -11,7 +11,7 @@ const STOCK = {};
 export function registerStockShapes(shapes) {
   Object.assign(STOCK, shapes);
 }
-export const STOCK_NAMES = { e30: 'E30 BODY', rx7: 'RX-7 BODY' };
+export const STOCK_NAMES = { e30: 'E30 BODY', rx7: 'RX-7 BODY', s13: 'S13 BODY', civic: 'CIVIC BODY' };
 
 // A stock body's polygons, sorted like a design's, before it is moved: paint, trim, glass, lamps.
 const stockCache = new Map();
