@@ -689,6 +689,7 @@ export class CarModel {
     this.tailMat = new THREE.MeshLambertMaterial({ color: 0xd0141c, emissive: 0x000000, flatShading: true });
 
     const { shell, cabin, detail } = shape.build();
+    this.clay = !!shape.clay; // shape-checking mode: the whole car one flat mid grey, bar the wheels
     // Painted panels get their own material so the paint colour can change.
     const white = (polys) => polys.map((p) => ({ ...p, color: [1, 1, 1] }));
     // Glossy paint: a sharp specular highlight where the light catches each panel.
@@ -920,6 +921,13 @@ export class CarModel {
   // Rebuild the wheels for a tuning setup: rim style and size, tyre sidewall and camber.
   applySetup(tune) {
     this.#applyLooks(tune);
+    if (this.clay) {
+      this.clayMat ??= new THREE.MeshLambertMaterial({ color: 0x808080, flatShading: true, side: THREE.DoubleSide });
+      this.body.traverse((o) => {
+        if (o.isMesh || o.isSprite) o.material = o.isSprite ? o.material : this.clayMat;
+      });
+      this.pipeMat?.color.setHex(0x808080);
+    }
     if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
     const ws = wheelSetup(tune);
     const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;
