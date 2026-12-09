@@ -21,6 +21,8 @@ import { CarAudio } from './audio/carAudio.js';
 import { ExhaustEvents } from './audio/exhaust.js';
 import { DriftScore } from './game/drift.js';
 import { Race } from './game/race.js';
+import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
+import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money } from './game/wallet.js';
 import { Sparks } from './render/sparks.js';
@@ -311,6 +313,8 @@ function renderChoices() {
           ? [['morning', 'Morning'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]
           : key === 'weather'
           ? [['clear', 'Clear'], ['rain', 'Rain']]
+          : key === 'traffic'
+          ? [['off', 'No traffic'], ['light', 'Light traffic'], ['heavy', 'Heavy traffic']]
           : key === 'picture'
           ? [['sharp', 'Sharp'], ['retro', 'Retro pixels']]
           : key === 'sound' || key === 'vhs'
@@ -663,10 +667,12 @@ $('btn-res-free').addEventListener('click', () => {
   resetCar();
 });
 function showResults(r) {
-  $('res-title').textContent = r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
+  $('res-title').textContent = r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
   $('res-detail').textContent =
-    r.mode === 'battle'
+    r.mode === 'tandem'
+      ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).`
+      : r.mode === 'battle'
       ? r.botTime !== null
         ? `Rival: ${formatTime(r.botTime)}`
         : 'The rival was still on the mountain.'
@@ -796,7 +802,7 @@ shop.onCar = (id) => {
 const recorder = new Recorder();
 const freeCam = new FreeCam();
 let director = null;
-const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'vhs', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false };
+const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'vhs', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false, photo: false, blur: 0.4, look: 'tape', snap: false, saved: null };
 const rcar = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rprev = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rvel = new THREE.Vector3();
@@ -851,7 +857,99 @@ function openReplay(from) {
   renderReplayUi();
 }
 
+// Photo mode: the moment you paused, frozen, with the flying camera; set the time, rain, blur and
+// look, then take the picture (saved to the device, or shared on a phone).
+function openPhoto() {
+  if (recorder.count < HZ * 2) {
+    toast('NOTHING TO SHOOT YET: GO FOR A DRIVE', 2.2);
+    return;
+  }
+  openReplay('pause');
+  rp.photo = true;
+  rp.saved = { time: settings.time, weather: settings.weather };
+  rp.mode = 'edit';
+  rp.view = 'free';
+  rp.playing = false;
+  rp.t = Math.max(0, recorder.seconds - 0.05);
+  recorder.sample(rp.t, rcar);
+  freeCam.placeBehind(rcar.pos, rcar.quat);
+  $('replay').classList.add('photo');
+  renderPhotoUi();
+  renderReplayUi();
+}
+
+function renderPhotoUi() {
+  for (const b of document.querySelectorAll('#ph-time button')) b.classList.toggle('sel', b.dataset.v === settings.time);
+  for (const b of document.querySelectorAll('#ph-rain button')) b.classList.toggle('sel', b.dataset.v === settings.weather);
+  for (const b of document.querySelectorAll('#ph-look button')) b.classList.toggle('sel', b.dataset.v === rp.look);
+  $('ph-blur').value = String(Math.round(rp.blur * 100));
+  $('ph-blur-val').textContent = `${Math.round(rp.blur * 100)}%`;
+}
+
+// The picture's colour for the chosen look (on top of the time of day's own grade).
+function applyPhotoLook() {
+  applyTime();
+  if (rp.look === 'mono') Object.assign(vhs.look, { sat: 0, contrast: (vhs.look.contrast || 1) * 1.12 });
+  if (rp.look === 'warm') {
+    vhs.look.gain = vhs.look.gain.map((g, k) => g * [1.08, 1.0, 0.86][k]);
+    vhs.look.sat = (vhs.look.sat || 1) * 1.1;
+  }
+}
+
+function savePhoto() {
+  const name = `touge-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  renderer.domElement.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], name, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Art of Touge' });
+        return;
+      }
+    } catch {
+      // (Share closed: fall through to a download.)
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, 'image/png');
+}
+
+for (const [id, apply] of [
+  ['ph-time', (v) => (settings.time = v)],
+  ['ph-rain', (v) => (settings.weather = v)],
+  ['ph-look', (v) => (rp.look = v)],
+])
+  for (const b of document.querySelectorAll(`#${id} button`))
+    b.addEventListener('click', () => {
+      apply(b.dataset.v);
+      applyPhotoLook();
+      renderPhotoUi();
+    });
+$('ph-blur').addEventListener('input', () => {
+  rp.blur = Number($('ph-blur').value) / 100;
+  renderPhotoUi();
+});
+$('ph-snap').addEventListener('click', () => {
+  rp.snap = true;
+  const f = $('photo-flash');
+  f.classList.add('on');
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+});
+$('ph-exit').addEventListener('click', () => closeReplay());
+$('btn-photo').addEventListener('click', openPhoto);
+
 function closeReplay() {
+  if (rp.photo) {
+    // Back to the time and weather you were driving in.
+    rp.photo = false;
+    Object.assign(settings, rp.saved || {});
+    $('replay').classList.remove('photo');
+  }
   rp.active = false;
   rp.uiOff = false;
   rp.lastCam = null;
@@ -1003,7 +1101,20 @@ function replayFrame(dt, now) {
   updateWeatherFx(dt);
   vhs.strength = settings.vhs || rp.mode !== 'edit' ? 1 : 0;
   screenFeel(dt);
+  if (rp.photo) {
+    vhs.strength = rp.look === 'tape' ? 1 : 0;
+    // Motion blur as set, smeared along the way the car was going; the car stays sharp.
+    vhs.sharp = carModel.root;
+    vhs.blur.amount = rp.blur * 0.09;
+    const dir = rcar.pos.clone().addScaledVector(rvel.lengthSq() > 1 ? rvel.clone().normalize() : new THREE.Vector3(0, 0, 1).applyQuaternion(rcar.quat), 200).project(camera);
+    if (dir.z < 1) vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (dir.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (dir.y + 1) / 2)));
+    else vhs.blur.amount = 0;
+  }
   vhs.render(scene, camera, now / 1000);
+  if (rp.snap) {
+    rp.snap = false;
+    savePhoto();
+  }
   flare.draw(dt, camera, sunDir, 0, timePreset.flareTint, false);
 }
 
@@ -1201,6 +1312,7 @@ function exhaustFlames(model, ev, dt, st) {
 
 // engine sound as on the road, with whatever intake, turbo and exhaust are fitted.
 let revCar = null;
+let traffic;
 const revExhaust = new ExhaustEvents();
 shop.onRev = () => {
   if (!revCar) {
@@ -2005,6 +2117,10 @@ function frame(now) {
   }
   carModel.updateFx(dt);
   online.update(dt, vehicle, controls, timePreset.lights);
+  // Traffic, both ways (not in a touge battle, where the road is closed).
+  const wantTraffic = race.active ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
+  if (traffic.count !== wantTraffic || traffic.road !== mountain.road) traffic.reset(mountain.road, wantTraffic, STEP);
+  if (active || !running) traffic.update(active ? dt : 0, vehicle.body, onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < 12 ? roadQ.s : null, roadQ.lateral, timePreset.lights);
   sparks.update(dt);
   wildlife.update(dt, camera, run.hint);
   // No tyre smoke on a wet road (the spray takes its place).
@@ -2165,7 +2281,8 @@ async function boot() {
   wildlife = new Wildlife(scene, mountain.road, mountain.terrain);
   wildlife.setTime(timePreset);
   online = new Online(scene, world, RAPIER);
-  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune) });
+  traffic = new Traffic(scene, world, RAPIER);
+  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune });
   race.onFinish = showResults;
   run.best = race.record?.best ?? null;
   setupOnline();
@@ -2202,7 +2319,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

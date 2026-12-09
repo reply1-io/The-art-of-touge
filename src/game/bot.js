@@ -10,7 +10,13 @@ const G = 9.81;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export class BotDriver {
-  constructor(road, { grip = 0.65, hairpinGrip = 0.54, brake = 6.2, topSpeed = 42 } = {}) {
+  constructor(road, { grip = 0.65, hairpinGrip = 0.54, brake = 6.2, topSpeed = 42, drift = false } = {}) {
+    // drift: it hangs the tail out a little through the corners where that makes sense (medium
+    // and tight bends taken with some speed), the way a touge driver would in a tandem.
+    this.drift = drift;
+    this.dState = 'grip'; // 'grip' | 'kick' | 'hold'
+    this.dTimer = 0;
+    this.dSign = 0;
     this.road = road;
     this.grip = grip; // lateral g it is willing to use in normal corners
     this.hairpinGrip = hairpinGrip; // and in tight ones
@@ -68,7 +74,11 @@ export class BotDriver {
     let err = Math.atan2(tx - p.x, tz - p.z) - yaw;
     while (err > Math.PI) err -= 2 * Math.PI;
     while (err < -Math.PI) err += 2 * Math.PI;
-    const steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
+    let steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
+    if (this.drift) {
+      const d = this.#drift(vehicle, q, v, err, target);
+      if (d) return d;
+    }
     return {
       throttle: v < target - 0.5 ? 1 : v < target ? 0.4 : 0,
       brake: v > target + 1.2 ? 1 : 0,
@@ -76,5 +86,67 @@ export class BotDriver {
       clutch: false,
       steer,
     };
+  }
+
+  // The corner coming up: its sharpest curvature (signed) a few metres to ~30 m ahead.
+  #bendAhead(q, from, to) {
+    const road = this.road;
+    let k = 0;
+    for (let j = q.index + from; j < Math.min(road.count - 1, q.index + to); j++) if (Math.abs(road.kappa[j]) > Math.abs(k)) k = road.kappa[j];
+    return k;
+  }
+
+  // Drifting: returns an input while sliding, null to drive normally. The bot keeps driving its
+  // line on the steering and pedals; a gentle yaw assist swings the tail out by a set angle and
+  // holds it there (an expert's car control, without the spins), and the wheel countersteers.
+  #drift(vehicle, q, v, err, target) {
+    const dt = 1 / 60;
+    const slide = vehicle.slideAngle;
+    const k = this.#bendAhead(q, 2, 12);
+    const R = Math.abs(k) > 1e-4 ? 1 / Math.abs(k) : 1e9;
+    // A bend worth sliding: tighter than ~90 m radius, not a crawl, and the car has some pace.
+    const worth = R < 90 && R > 10 && v > 10;
+    this.cool = Math.max(0, (this.cool || 0) - dt);
+    if (this.dState === 'grip') {
+      // Settle between bends before the next slide (no flicking straight into the next one).
+      if (!worth || this.cool > 0 || Math.abs(slide) > 0.1) return null;
+      this.dState = 'hold';
+      this.dTimer = 0;
+      this.dSign = Math.sign(k);
+      this.dAmt = 0;
+    }
+    this.dTimer += dt;
+    const bendNow = this.#bendAhead(q, -2, 8);
+    const latOff = Math.abs(q.lateral - this.line);
+    const done = Math.abs(bendNow) < 1 / 130 || Math.sign(bendNow) !== this.dSign || v < 7 || latOff > 2;
+    // Gone too far (or about to run out of road): let go and drive it out on grip.
+    if (Math.abs(slide) > 0.6) {
+      this.dState = 'grip';
+      this.cool = 0.8;
+      return null;
+    }
+    // Ease the angle in on entry and out on exit.
+    this.dAmt = clamp(this.dAmt + (done ? -dt * 2.5 : dt * 2.2), 0, 1);
+    if (done && this.dAmt <= 0) {
+      this.dState = 'grip';
+      this.cool = 0.35;
+      return null;
+    }
+    // Wanted slide (tail toward the outside of the bend): a little more in tighter corners.
+    const want = -this.dSign * this.dAmt * clamp(0.18 + (70 - Math.min(70, R)) * 0.004, 0.18, 0.36);
+    const body = vehicle.body;
+    const w = body.angvel();
+    // Yaw rate the road asks for (turning left is +), plus a correction toward the wanted angle.
+    const turn = v * (bendNow || k);
+    const yawWant = turn - (want - slide) * 5;
+    body.setAngvel({ x: w.x, y: w.y + (yawWant - w.y) * 0.18, z: w.z }, true);
+    // Steering: countersteer about as much as the slide, and follow the road with the direction
+    // of travel (the nose is turned in by the slide).
+    const errV = err + slide;
+    const maxSteer = vehicle.partsSpec?.maxSteer ?? 0.63;
+    const latErr = clamp(q.lateral - this.line, -3, 3);
+    const steer = clamp(slide / maxSteer - errV * 2.4 + latErr * 0.1, -1, 1);
+    const fast = v > target * 0.95;
+    return { throttle: fast ? 0.15 : 0.7, brake: v > target + 2 ? 0.6 : 0, handbrake: 0, clutch: false, steer };
   }
 }

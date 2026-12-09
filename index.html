@@ -83,6 +83,7 @@
         </button>
         <div class="choices home-time" data-setting="time" aria-label="Time of day"></div>
         <div class="choices home-weather" data-setting="weather" aria-label="Rain"></div>
+        <div class="choices home-weather home-traffic" data-setting="traffic" aria-label="Traffic"></div>
         <button type="button" id="btn-drive" class="big home-btn">SOLO DRIVE</button>
         <button type="button" id="btn-race" class="big home-btn">TOUGE BATTLE</button>
         <div class="row home-row">
@@ -155,6 +156,7 @@
           <button type="button" id="btn-recover" class="big ghost">BACK ON ROAD</button>
           <button type="button" id="btn-home" class="big ghost">GO HOME</button>
           <button type="button" id="btn-replay" class="big ghost">REPLAY</button>
+          <button type="button" id="btn-photo" class="big ghost">PHOTO</button>
         </div>
         <div class="field">
           <span class="label">Map <span class="map-hint">Tap a road to go there</span></span>
@@ -218,6 +220,7 @@
           <div class="choices" id="race-mode">
             <button type="button" data-mode="attack">Time Attack</button>
             <button type="button" data-mode="battle">Battle a Rival</button>
+            <button type="button" data-mode="tandem">Tandem Chase</button>
           </div>
         </div>
         <div class="field" id="race-ghost-field">
@@ -255,14 +258,40 @@
           <button type="button" data-move="u" data-dir="-1" class="pad-d">DN</button>
         </div>
         <div class="replay-tools">
-          <div class="rt-group">
+          <div class="rt-group photo-only">
+            <span class="rt-label">Time</span>
+            <div class="rt-seg" id="ph-time">
+              <button type="button" data-v="morning">AM</button>
+              <button type="button" data-v="day">DAY</button>
+              <button type="button" data-v="sunset">DUSK</button>
+              <button type="button" data-v="night">NIGHT</button>
+            </div>
+            <div class="rt-seg" id="ph-rain">
+              <button type="button" data-v="clear">CLEAR</button>
+              <button type="button" data-v="rain">RAIN</button>
+            </div>
+          </div>
+          <div class="rt-group photo-only">
+            <span class="rt-label">Motion blur <b id="ph-blur-val">40%</b></span>
+            <input type="range" id="ph-blur" class="rp-dial" min="0" max="100" step="1" value="40" aria-label="Motion blur" />
+          </div>
+          <div class="rt-group photo-only">
+            <span class="rt-label">Look</span>
+            <div class="rt-seg" id="ph-look">
+              <button type="button" data-v="tape">TAPE</button>
+              <button type="button" data-v="clean">CLEAN</button>
+              <button type="button" data-v="warm">WARM</button>
+              <button type="button" data-v="mono">B&amp;W</button>
+            </div>
+          </div>
+          <div class="rt-group no-photo">
             <span class="rt-label">Watch from</span>
             <div class="rt-seg" id="rp-view">
               <button type="button" data-view="free">FLYING</button>
               <button type="button" data-view="shots">MY CAMS</button>
             </div>
           </div>
-          <div class="rt-group">
+          <div class="rt-group no-photo">
             <span class="rt-label">Cameras <b id="rp-count">0</b></span>
             <div class="rt-row">
               <button type="button" id="rp-add">+ ADD HERE</button>
@@ -279,6 +308,12 @@
           </div>
         </div>
       </div>
+
+      <div id="photo-bar">
+        <button type="button" id="ph-exit">EXIT</button>
+        <button type="button" id="ph-snap" aria-label="Take the photo"><span></span></button>
+      </div>
+      <div id="photo-flash"></div>
 
       <div id="replay-bar">
         <div class="rb-row">

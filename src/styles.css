@@ -2365,3 +2365,76 @@ body.replay-ui-off #toast {
   padding-left: 4px;
   padding-right: 4px;
 }
+
+/* Photo mode: the replay's flying camera, with photo controls and a shutter. */
+#replay .photo-only,
+#photo-bar,
+#photo-flash {
+  display: none;
+}
+#replay.photo .photo-only {
+  display: flex;
+}
+#replay.photo .no-photo,
+#replay.photo #replay-bar,
+#replay.photo #replay-osd {
+  display: none;
+}
+#replay.photo #photo-bar {
+  display: flex;
+  position: absolute;
+  right: calc(16px + var(--sr));
+  bottom: 14px;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+}
+#replay.photo #replay-edit {
+  inset: 0;
+}
+#replay .rt-seg + .rt-seg {
+  margin-top: 4px;
+}
+#replay #photo-bar #ph-snap {
+  width: 66px;
+  min-width: 0;
+  height: 66px;
+  box-sizing: border-box;
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #ffb066;
+  background: rgba(10, 10, 14, 0.55);
+  display: grid;
+  place-items: center;
+}
+#replay #ph-snap span {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffb066;
+}
+#replay #ph-snap:active span {
+  transform: scale(0.88);
+}
+#replay #photo-bar #ph-exit {
+  height: 40px;
+  padding: 0 16px;
+  color: #ffb066;
+  background: var(--rp-glass);
+  border: 1px solid rgba(255, 160, 74, 0.6);
+}
+#replay.photo #photo-flash {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease-out;
+}
+#replay.photo #photo-flash.on {
+  opacity: 0.85;
+  transition: none;
+}
