@@ -2356,6 +2356,10 @@ body.replay-ui-off #toast {
   margin: 8px 0 2px;
 }
 
+.home-panel .home-weather {
+  margin: 2px 0 2px;
+}
+
 .home-panel .home-row .big {
   flex: 1 1 0;
   padding-left: 4px;

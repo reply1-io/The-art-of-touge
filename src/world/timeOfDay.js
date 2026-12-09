@@ -32,6 +32,45 @@ export const TIMES = {
     ranges: 0x8aa0b8,
     flare: 1.15,
     flareTint: [255, 244, 222],
+    // The picture's grade: blacks lifted toward (lift), whites tinted (gain), colour (sat), contrast.
+    // Day: hazy and a little washed out, like summer air.
+    look: { lift: [0.035, 0.04, 0.05], gain: [1.0, 1.0, 0.97], sat: 0.88, contrast: 0.92, glow: 0.7, rays: 0.6 },
+  },
+  // Early morning: the sun just up behind you, soft gold light, a little fog in the air.
+  morning: {
+    name: 'Morning',
+    fog: 0xc9ccd2,
+    fogNear: 90,
+    fogFar: 480,
+    fogDensity: 0.0012,
+    detailRange: 520,
+    groundRange: 1100,
+    cloudSea: 0xf4ece6,
+    cloudSeaGlow: 0x3a3436,
+    cloudSeaOpacity: 0.95,
+    skyTop: 0x4f7db8,
+    skyMid: 0xa4b9d4,
+    skyHorizon: 0xeed4bd,
+    sunColor: 0xffd9ae,
+    sunIntensity: 3.1,
+    sunElevation: 7,
+    sunAzOffset: Math.PI, // rising on the other side from the sunset
+    disc: 0xfff2dc,
+    discSize: 52,
+    glow: 0.95,
+    glowSize: 9,
+    glowColor: 0xffd7ae,
+    hemiSky: 0xc4cddd,
+    hemiGround: 0x4a5442,
+    hemiIntensity: 0.6,
+    stars: 0,
+    lights: false,
+    clouds: 0xffe8da,
+    cloudOpacity: 0.75,
+    ranges: 0x9aa6b8,
+    flare: 1.0,
+    flareTint: [255, 226, 196],
+    look: { lift: [0.045, 0.04, 0.05], gain: [1.05, 0.99, 0.93], sat: 0.86, contrast: 0.93, glow: 0.85, rays: 1.3 },
   },
   sunset: {
     name: 'Sunset',
@@ -65,6 +104,8 @@ export const TIMES = {
     ranges: 0x6a4a6e,
     flare: 1.4,
     flareTint: [255, 190, 120],
+    // Sunset: warm orange highlights, purple in the shadows.
+    look: { lift: [0.035, 0.012, 0.035], gain: [1.08, 0.96, 0.84], sat: 1.05, contrast: 1.03, glow: 0.95, rays: 1.4 },
   },
   night: {
     name: 'Night',
@@ -93,46 +134,63 @@ export const TIMES = {
     hemiSky: 0x34405a,
     hemiGround: 0x0e1014,
     hemiIntensity: 0.7,
-    stars: 0,
+    stars: 1, // tiny stars
     lights: true,
     clouds: 0x1a2340,
     cloudOpacity: 0,
     ranges: 0x0a1222,
     flare: 0,
     flareTint: [200, 210, 255],
-  },
-  rain: {
-    name: 'Rain',
-    fog: 0x7d8894,
-    fogNear: 50,
-    fogFar: 260,
-    fogDensity: 0.0042,
-    detailRange: 360,
-    groundRange: 700,
-    cloudSea: 0xa4adb6,
-    cloudSeaGlow: 0x2a2e33,
-    cloudSeaOpacity: 0.95,
-    skyTop: 0x4c5560,
-    skyMid: 0x6d7782,
-    skyHorizon: 0x838e99,
-    sunColor: 0xd6dde6,
-    sunIntensity: 1.5,
-    sunElevation: 40,
-    disc: 0x8c96a0,
-    discSize: 1,
-    glow: 0,
-    glowSize: 1,
-    glowColor: 0x8c96a0,
-    hemiSky: 0xb4c0cc,
-    hemiGround: 0x3e4636,
-    hemiIntensity: 1.25,
-    stars: 0,
-    lights: true,
-    clouds: 0x5c646e,
-    cloudOpacity: 1,
-    ranges: 0x6e7a86,
-    flare: 0,
-    flareTint: [200, 210, 220],
-    rain: true,
+    // Night: cold and blue.
+    look: { lift: [0.0, 0.008, 0.03], gain: [0.88, 0.95, 1.08], sat: 0.85, contrast: 1.05, glow: 1.1, rays: 0, beams: 1 },
   },
 };
+
+// Rain, on top of any time of day: low grey cloud over everything, the sun hidden (no disc, no
+// flare), thicker air, a cooler greyer picture, wet roads, and the lights on.
+const mix = (a, b, t) => {
+  const ca = [(a >> 16) & 255, (a >> 8) & 255, a & 255];
+  const cb = [(b >> 16) & 255, (b >> 8) & 255, b & 255];
+  return ca.reduce((h, v, k) => (h << 8) | Math.round(v + (cb[k] - v) * t), 0);
+};
+export function withWeather(p, rain) {
+  if (!rain) return p;
+  const night = !!p.night;
+  const grey = night ? 0x10151d : 0x7f8994;
+  return {
+    ...p,
+    rain: true,
+    wet: true,
+    overcast: true,
+    fog: mix(p.fog, grey, night ? 0.5 : 0.75),
+    fogDensity: Math.max(p.fogDensity * 2.2, night ? 0.0022 : 0.003),
+    detailRange: Math.min(p.detailRange, 420),
+    groundRange: Math.min(p.groundRange, 800),
+    cloudSea: mix(p.cloudSea, grey, 0.7),
+    skyTop: mix(p.skyTop, night ? 0x05070b : 0x4c5560, 0.85),
+    skyMid: mix(p.skyMid, night ? 0x0a0e15 : 0x6d7782, 0.85),
+    skyHorizon: mix(p.skyHorizon, night ? 0x121820 : 0x838e99, 0.85),
+    sunColor: mix(p.sunColor, 0xd6dde6, 0.7),
+    sunIntensity: p.sunIntensity * (night ? 0.5 : 0.35),
+    discSize: 0.001,
+    glow: 0,
+    hemiSky: mix(p.hemiSky, night ? 0x2a3242 : 0xb4c0cc, 0.7),
+    hemiGround: mix(p.hemiGround, 0x3e4636, 0.5),
+    hemiIntensity: night ? p.hemiIntensity : Math.max(p.hemiIntensity * 1.9, 1.0),
+    stars: 0,
+    lights: true,
+    clouds: mix(p.clouds, night ? 0x161c26 : 0x5c646e, 0.85),
+    cloudOpacity: night ? 0.6 : 1,
+    ranges: mix(p.ranges, grey, 0.6),
+    flare: 0,
+    look: {
+      lift: [0.03, 0.035, 0.042],
+      gain: night ? [0.86, 0.94, 1.04] : [0.93, 0.97, 1.0],
+      sat: 0.62,
+      contrast: 0.95,
+      glow: (p.look?.glow ?? 0.8) * 1.05,
+      rays: 0,
+      beams: night ? 1.6 : 0.9,
+    },
+  };
+}

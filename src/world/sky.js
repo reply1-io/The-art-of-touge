@@ -32,19 +32,25 @@ export class Sky {
     domeMesh.renderOrder = -10;
     this.group.add(domeMesh);
 
-    const n = 700;
+    // Tiny stars: lots of them, most faint, a few bright, a little warm or blue.
+    const n = 2400;
     const sp = new Float32Array(n * 3);
+    const sc = new Float32Array(n * 3);
     let seed = 11;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2;
-      const y = 0.12 + rand() * 0.88;
+      const y = 0.08 + rand() * 0.92;
       const r = Math.sqrt(1 - y * y);
       sp.set([Math.cos(a) * r * 1300, y * 1300, Math.sin(a) * r * 1300], i * 3);
+      const b = 0.25 + rand() ** 4 * 2.2; // brightness: mostly dim, the odd bright one
+      const warm = rand() - 0.5;
+      sc.set([b * (1 + warm * 0.25), b, b * (1 - warm * 0.25)], i * 3);
     }
     const stars = new THREE.BufferGeometry();
     stars.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    this.starMat = new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.5, sizeAttenuation: false, fog: false, depthWrite: false, transparent: true });
+    stars.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+    this.starMat = new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true });
     const pts = new THREE.Points(stars, this.starMat);
     pts.renderOrder = -9;
     this.group.add(pts);
@@ -86,6 +92,21 @@ export class Sky {
       this.clouds.add(m);
     }
     this.group.add(this.clouds);
+    // Rain: a low grey deck of cloud right across the sky.
+    this.deckMat = new THREE.MeshBasicMaterial({ map: this.cloudMat.map, transparent: true, depthWrite: false, fog: false });
+    this.deck = new THREE.Group();
+    for (let i = 0; i < 44; i++) {
+      const a = (i / 44) * Math.PI * 2 + Math.sin(i * 3.1) * 0.15;
+      const el = 0.1 + ((i * 53) % 11) / 11 * 0.75;
+      const d = 1150;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(620 + (i % 5) * 120, 260 + (i % 3) * 80), this.deckMat);
+      m.position.set(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d);
+      m.lookAt(0, 0, 0);
+      m.renderOrder = -8.4;
+      this.deck.add(m);
+    }
+    this.deck.visible = false;
+    this.group.add(this.deck);
     scene.add(this.group);
     this.sunDir = new THREE.Vector3(0, 1, 0);
   }
@@ -121,6 +142,12 @@ export class Sky {
     this.cloudMat.color.setHex(preset.clouds);
     this.cloudMat.opacity = preset.cloudOpacity;
     this.clouds.visible = preset.cloudOpacity > 0.01;
+    this.deck.visible = !!preset.overcast;
+    this.deckMat.color.setHex(preset.clouds);
+    this.deckMat.opacity = 0.9;
+    // No sun disc at all under the rain clouds.
+    this.disc.visible = preset.discSize > 0.01;
+    this.glow.visible = (preset.glow ?? 0.5) > 0.001;
   }
 
   update(camera) {

@@ -23,7 +23,8 @@ const DEFAULTS = {
   vhs: true,
   picture: 'sharp', // 'sharp' | 'retro'
   map: 'dragon', // which road (see TRACKS)
-  time: 'night', // 'day' | 'sunset' | 'night'
+  time: 'night', // 'morning' | 'day' | 'sunset' | 'night'
+  weather: 'clear', // 'clear' | 'rain' (rain works with any time of day)
   stage: -1, // world map: which road to start on (-1 = the whole route)
   money: 'unlimited', // 'career' | 'unlimited'
   fov: 60, // (old: one field of view for every camera; now per camera in cams)

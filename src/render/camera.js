@@ -28,6 +28,7 @@ export class CameraRig {
     this.userFov = 60;
     this.t = 0;
     this.react = new THREE.Vector2(); // x: pitch, y: height
+    this.lag = 0; // chase camera: metres it has dropped back (throttle) or come in (braking)
     // This camera's adjustments from the settings: { fov, tilt (deg), x (-100..100), closer (-100..100) }.
     this.adjust = { fov: 60, tilt: 0, x: 0, closer: 0 };
   }
@@ -160,7 +161,12 @@ export class CameraRig {
     if (speed > 3 && v.dot(fwd) > 0) dir.lerp(v.normalize(), 0.35).normalize();
     // At speed the camera drops a little lower and trails a little further back.
     const fast = Math.min(1, speed / 45);
-    const { back, up } = this.#chaseOffset(fast);
+    const { back: back0, up } = this.#chaseOffset(fast);
+    // The camera can't quite keep up: on hard throttle it eases back a little, braking hard it
+    // comes in a touch, then settles. Slow and small, so you feel it more than see it.
+    const lagTo = Math.max(-0.35, Math.min(0.4, this.acc.z * 0.045));
+    this.lag += (lagTo - this.lag) * (1 - Math.exp(-dt * 2.2));
+    const back = back0 + this.lag;
     const target = carObject.position.clone().addScaledVector(dir, -back).add(new THREE.Vector3(0, up, 0));
     const look = carObject.position.clone().addScaledVector(fwd, 9).add(new THREE.Vector3(0, 0.6, 0));
     if (!this.ready) {

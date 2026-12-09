@@ -18,52 +18,146 @@ const ROAD_CHUNK = 60; // samples per road chunk (120 m)
 const LOD_NEAR = 110; // trees in chunks closer than this (plus a bit of the chunk's size) get full detail
 const TILE = 24; // terrain cells per tile
 
+// How wet the roads are (0 dry .. 1 soaked), shared by every road material.
+export const ROAD_WET = { value: 0 };
+
 // Asphalt (rough, full of tiny glass-like chips) throws light back towards where it came from. A
 // headlight beam skims the road at a very low angle, so plain diffuse shading leaves it nearly
 // black; this adds that back-scatter, strongest when you look along the beam (from the car).
+// Wet, the road goes darker and shiny: lamps and headlights glint off it, and toward the
+// distance it mirrors the grey sky.
 function retroReflect(mat) {
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <lights_lambert_pars_fragment>',
-      THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
-        'vec3 irradiance = dotNL * directLight.color;',
-        `float retro = step(-0.02, dot(geometryNormal, directLight.direction)) * pow(saturate(dot(geometryViewDir, directLight.direction)), 6.0);
-        vec3 irradiance = (dotNL + 0.55 * retro) * directLight.color;`,
-      ),
-    );
+    sh.uniforms.roadWet = ROAD_WET;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float roadWet;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);')
+      .replace(
+        '#include <lights_lambert_pars_fragment>',
+        THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+          'vec3 irradiance = dotNL * directLight.color;',
+          `float retro = step(-0.02, dot(geometryNormal, directLight.direction)) * pow(saturate(dot(geometryViewDir, directLight.direction)), 6.0);
+        vec3 irradiance = (dotNL + 0.55 * retro) * directLight.color;
+        float glint = pow(saturate(dot(reflect(-directLight.direction, geometryNormal), geometryViewDir)), 28.0);
+        reflectedLight.directSpecular += directLight.color * glint * roadWet * 1.6;`,
+        ),
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `float fres = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 5.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.05, roadWet * fres * 0.6);
+        #include <fog_fragment>`,
+      );
   };
-  mat.customProgramCacheKey = () => 'retro-asphalt';
+  mat.customProgramCacheKey = () => 'retro-asphalt-2';
 }
 
+// 80 m of road surface (u across, v along): worn asphalt with darker tyre tracks, the white edge
+// lines and a dashed centre line, repair patches, cracks, and tar seams across it.
 function asphaltTexture({ HALF, PAVED }) {
+  const W = 128;
+  const H = 2048; // 4 cm a pixel along the road
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const X = (l) => (W * (PAVED - l)) / (2 * PAVED); // pixel column for a distance from the centre
   g.fillStyle = '#3a3b3f';
-  g.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 1800; i++) {
-    const v = 44 + Math.random() * 30;
-    g.fillStyle = `rgb(${v},${v},${v + 3})`;
-    g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1);
+  g.fillRect(0, 0, W, H);
+  // Big soft blotches: older greyer stretches and newer darker ones.
+  for (let i = 0; i < 26; i++) {
+    const y = rnd() * H;
+    const r = 30 + rnd() * 120;
+    const v = rnd() < 0.5 ? 'rgba(78,78,80,0.18)' : 'rgba(30,30,34,0.2)';
+    const grad = g.createRadialGradient(rnd() * W, y, 0, W / 2, y, r);
+    grad.addColorStop(0, v);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, y - r, W, r * 2);
+  }
+  // Grain.
+  for (let i = 0; i < 26000; i++) {
+    const v = 40 + rnd() * 36;
+    g.fillStyle = `rgba(${v},${v},${v + 3},0.7)`;
+    g.fillRect(rnd() * W, rnd() * H, 1, 1);
+  }
+  // Repair patches: newer, darker asphalt over one lane or right across, crisp edged.
+  for (let i = 0; i < 5; i++) {
+    const y = rnd() * (H - 200);
+    const len = 40 + rnd() * 140;
+    const lane = rnd();
+    const [a, b] = lane < 0.4 ? [X(HALF), X(0) + 2] : lane < 0.8 ? [X(0) - 2, X(-HALF)] : [X(HALF), X(-HALF)];
+    g.fillStyle = 'rgba(28,28,31,0.85)';
+    g.fillRect(a, y, b - a, len);
+    g.strokeStyle = 'rgba(14,14,16,0.8)';
+    g.lineWidth = 1;
+    g.strokeRect(a + 0.5, y + 0.5, b - a - 1, len - 1);
   }
   // The paved shoulders outside the white lines: a touch lighter and dustier, never polished.
-  const line = Math.round((64 * (PAVED - HALF)) / (2 * PAVED));
+  const line = Math.round(X(HALF));
   g.fillStyle = 'rgba(120,118,112,0.18)';
-  g.fillRect(0, 0, line, 256);
-  g.fillRect(64 - line, 0, line, 256);
+  g.fillRect(0, 0, line, H);
+  g.fillRect(W - line, 0, line, H);
   // Tyre-polished lines in each lane.
   g.fillStyle = 'rgba(20,20,22,0.25)';
-  for (const l of [0.75 * HALF, 0.25 * HALF, -0.25 * HALF, -0.75 * HALF]) g.fillRect((64 * (PAVED - l)) / (2 * PAVED) - 2, 0, 4, 256);
-  // White edge lines only (no centre line, like a narrow mountain road in Japan).
+  for (const l of [0.75 * HALF, 0.25 * HALF, -0.25 * HALF, -0.75 * HALF]) g.fillRect(X(l) - 4, 0, 8, H);
+  // Cracks: thin dark lines wandering along and across.
+  g.strokeStyle = 'rgba(16,16,18,0.75)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 18; i++) {
+    let x = X((rnd() * 2 - 1) * HALF);
+    let y = rnd() * H;
+    const along = rnd() < 0.7;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 8; k++) {
+      x += along ? (rnd() - 0.5) * 4 : 3 + rnd() * 5;
+      y += along ? 6 + rnd() * 10 : (rnd() - 0.5) * 4;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  // Tar seams right across the road every 40 m, and a few black tar snakes sealing cracks.
+  g.fillStyle = 'rgba(12,12,14,0.85)';
+  for (const y of [0, H / 2]) g.fillRect(line, y, W - 2 * line, 2);
+  g.strokeStyle = 'rgba(10,10,12,0.9)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    let x = X((rnd() * 2 - 1) * HALF * 0.8);
+    let y = rnd() * (H - 300);
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 14; k++) {
+      x += (rnd() - 0.5) * 6;
+      y += 10 + rnd() * 8;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  // White edge lines, a little worn.
   g.fillStyle = '#d9d9d2';
-  g.fillRect(line - 1, 0, 2, 256);
-  g.fillRect(64 - line - 1, 0, 2, 256);
+  g.fillRect(line - 2, 0, 3, H);
+  g.fillRect(W - line - 1, 0, 3, H);
+  // Dashed white centre line: 5 m painted, 5 m gap.
+  const cx = X(0);
+  for (let y = 0; y < H; y += 250) {
+    g.fillStyle = '#dcdcd4';
+    g.fillRect(cx - 1, y + 4, 3, 121);
+  }
+  // Wear in the paint: small gaps and grime.
+  for (let i = 0; i < 1400; i++) {
+    const y = rnd() * H;
+    const x = [line - 2 + rnd() * 3, W - line - 1 + rnd() * 3, cx - 1 + rnd() * 3][i % 3];
+    g.fillStyle = `rgba(60,60,62,${0.3 + rnd() * 0.5})`;
+    g.fillRect(x, y, 1, 1 + rnd() * 3);
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.ClampToEdgeWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -1323,7 +1417,7 @@ export class Mountain {
         for (const k of asphaltCols) {
           const [l, dy] = sec[k];
           aPos.push(...road.pointAt(i, l, dy + 0.005));
-          aUv.push((road.w.PAVED - l) / (2 * road.w.PAVED), (i * STEP) / 10);
+          aUv.push((road.w.PAVED - l) / (2 * road.w.PAVED), (i * STEP) / 80);
         }
         if (i > i0) {
           for (let c = 0; c < sec.length - 1; c++) {
@@ -1981,8 +2075,21 @@ export class Mountain {
     const chevrons = [];
     const poles = [];
     const rocks = [];
+    const railRefl = [];
+    const snowPoles = [];
     for (let i = 4; i < road.count - 4; i++) {
       for (const side of [1, -1]) {
+        // Little amber reflectors along the top of the guardrails, every 8 m.
+        if (i % 4 === 0 && this.layout.rail[side][i]) {
+          const p = road.pointAt(i, side * (road.w.RAIL - 0.06));
+          railRefl.push([[p[0], p[1] + 0.82, p[2]], road.heading[i]]);
+        }
+        // Snow poles: tall red-and-white striped poles marking the edge, with a downward arrow at
+        // the top, every 40 m along each side (staggered).
+        if ((i + (side > 0 ? 0 : 10)) % 20 === 0 && !this.inZone(i, side, 4)) {
+          const off = this.layout.rail[side][i] ? road.w.RAIL + 0.35 : road.w.RAIL + 0.55;
+          snowPoles.push([road.pointAt(i, side * off), road.heading[i], side]);
+        }
         // Reflector posts every 10 m where there is no guardrail (close detail sells the speed).
         if (i % 5 === 0 && !this.layout.rail[side][i] && !this.inZone(i, side)) {
           const p = road.pointAt(i, side * (road.w.RAIL + 0.3));
@@ -2003,11 +2110,11 @@ export class Mountain {
         const p = road.pointAt(i, side * (road.w.RAIL + 0.6));
         chevrons.push([p, road.heading[i], side]);
       }
-      // Utility poles down one side.
-      if (i % 25 === 0) {
+      // Utility poles down one side, close to the road.
+      if (i % 18 === 0) {
         const side = t.sideProfile(i, 1) >= 0 ? 1 : -1;
         if (this.inZone(i, side, 6)) continue;
-        const p = road.pointAt(i, side * 7.5);
+        const p = road.pointAt(i, side * 5.6);
         poles.push([p[0], t.heightAt(p[0], p[2]) - 0.3, p[2]]);
       }
     }
@@ -2021,7 +2128,53 @@ export class Mountain {
     postGeo.translate(0, 0.55, 0);
     inst(postGeo, new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }), posts, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
     const refl = new THREE.BoxGeometry(0.12, 0.12, 0.04);
-    inst(refl, new THREE.MeshBasicMaterial({ color: 0xff8a1c }), reflectors, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    const reflMat = new THREE.MeshBasicMaterial({ color: 0xff8a1c });
+    inst(refl, reflMat, reflectors, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    inst(refl, reflMat, railRefl, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(0.8, 0.6, 1)));
+    // Snow poles: a striped pole and a red-and-white arrow board pointing down at the road edge.
+    {
+      const sc2 = document.createElement('canvas');
+      sc2.width = 4;
+      sc2.height = 16;
+      const sg = sc2.getContext('2d');
+      for (let k = 0; k < 8; k++) {
+        sg.fillStyle = k % 2 ? '#f2f2ee' : '#d11d1d';
+        sg.fillRect(0, k * 2, 4, 2);
+      }
+      const stripe = new THREE.CanvasTexture(sc2);
+      stripe.colorSpace = THREE.SRGBColorSpace;
+      stripe.magFilter = THREE.NearestFilter;
+      const poleGeo2 = new THREE.BoxGeometry(0.07, 3.6, 0.07);
+      poleGeo2.translate(0, 1.8, 0);
+      inst(poleGeo2, new THREE.MeshLambertMaterial({ map: stripe }), snowPoles, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+      const ac = document.createElement('canvas');
+      ac.width = ac.height = 32;
+      const ag = ac.getContext('2d');
+      ag.clearRect(0, 0, 32, 32);
+      ag.fillStyle = '#d11d1d';
+      ag.beginPath();
+      ag.moveTo(2, 2);
+      ag.lineTo(30, 2);
+      ag.lineTo(16, 30);
+      ag.closePath();
+      ag.fill();
+      ag.fillStyle = '#f2f2ee';
+      for (const y of [8, 17]) {
+        ag.beginPath();
+        ag.moveTo(2 + y * 0.5 + 2, y);
+        ag.lineTo(30 - y * 0.5 - 2, y);
+        ag.lineTo(30 - y * 0.5 - 4, y + 4);
+        ag.lineTo(2 + y * 0.5 + 4, y + 4);
+        ag.closePath();
+        ag.fill();
+      }
+      const arrowTex = new THREE.CanvasTexture(ac);
+      arrowTex.colorSpace = THREE.SRGBColorSpace;
+      const arrow = new THREE.PlaneGeometry(0.5, 0.5);
+      arrow.translate(0, 3.35, 0.05);
+      const arrowMat = new THREE.MeshLambertMaterial({ map: arrowTex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, emissive: 0x2a0606 });
+      inst(arrow, arrowMat, snowPoles, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    }
     // Chevron sign: yellow board with a black arrow, on a short post, facing oncoming traffic.
     const c = document.createElement('canvas');
     c.width = c.height = 32;
@@ -2706,6 +2859,7 @@ export class Mountain {
   // Recolour for the time of day and switch the streetlight glow on after dark.
   setTime(preset) {
     this.cloudSea.setTime(preset);
+    ROAD_WET.value = preset.wet ? 1 : 0;
     // The gas station is open by day and at sunset, closed at night.
     if (this.openSigns) {
       const night = !!preset.night;

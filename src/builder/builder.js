@@ -1310,6 +1310,11 @@ renderer.setAnimationLoop(() => {
 });
 // For testing: the design, picking a part, and where a roof corner is on screen.
 window.__builder = {
+  look: (x, y, z) => {
+    controls.target.set(0, 0.6, 0);
+    camera.position.set(x, y, z);
+    controls.update();
+  },
   get design() {
     return design;
   },
