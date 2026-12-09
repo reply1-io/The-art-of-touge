@@ -1444,12 +1444,12 @@ function screenFeel(dt) {
       ndc.normalize().multiplyScalar(200).add(camera.position).project(camera);
       if (ndc.z < 1) {
         vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
-        // A slow shutter: the world smears from 30 mph, a lot by 90.
-        amount = Math.max(0, Math.min(1, (mph - 30) / 60)) ** 1.2 * 0.08;
+        // Motion blur: barely there at 30 mph, building slowly with speed, full by 130.
+        amount = Math.max(0, Math.min(1, (mph - 30) / 100)) ** 1.6 * 0.09;
       }
     }
   }
-  vhs.blur.amount += (amount - vhs.blur.amount) * Math.min(1, dt * 3);
+  vhs.blur.amount += (amount - vhs.blur.amount) * Math.min(1, dt * 1.5);
   vhs.sharp = carModel?.root ?? null;
 }
 
