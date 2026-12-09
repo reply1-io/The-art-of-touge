@@ -342,6 +342,20 @@ export class Vehicle {
       const tyre = TIRES[t.tire] || TIRES.street;
       // weatherGrip: less grip on a wet road.
       let mu = tyre.mu * (t.grip ?? 1) * (w.front ? ws.gripFront : ws.gripRear) * (this.weatherGrip ?? 1);
+      // A wet road (wetness 0..1): about seven tenths of the dry grip; the painted lines are like
+      // ice; and in a puddle at speed the tyre rides up on the water (aquaplaning) and the water
+      // drags at it.
+      w.puddle = 0;
+      if (this.wetness > 0 && w.surface !== 'grass' && w.surface !== 'gravel') {
+        mu *= 1 - 0.3 * this.wetness;
+        const here = this.wetAt?.(w.contact[0], w.contact[2]);
+        if (here) {
+          if (here.paint) mu *= 1 - 0.3 * this.wetness;
+          w.puddle = here.puddle * this.wetness;
+          const aqua = w.puddle * clamp((speed - 13) / 12, 0, 1);
+          mu *= 1 - 0.82 * aqua;
+        }
+      }
       if (w.surface === 'gravel') mu *= tyre.gravel;
       if (w.surface === 'grass') {
         w.grassJitter = clamp((w.grassJitter ?? 0) * 0.9 + (Math.random() - 0.5) * 0.5, -1, 1);
@@ -405,7 +419,9 @@ export class Vehicle {
         let fx = 0;
         let fy = 0;
         if (sMag > 1e-6) {
-          const f = w.mu * loadSens * w.load * tyreCurve(sMag, tyre.slide, tyre.falloff);
+          // Wet, a tyre lets go more suddenly once it slides.
+          const slide = tyre.slide * (1 - 0.18 * (this.wetness ?? 0));
+          const f = w.mu * loadSens * w.load * tyreCurve(sMag, slide, tyre.falloff);
           fx = (f * sx * w.lonGrip) / sMag;
           fy = (-f * sy * w.latGrip) / sMag;
         }
@@ -485,7 +501,9 @@ export class Vehicle {
       if (!w.grounded) continue;
       w.fx = w.fxSum / SUBSTEPS;
       w.fy = w.fySum / SUBSTEPS;
-      const f = add(add(scale(axisY, w.load), scale(w.fwd, w.fx)), scale(w.side, w.fy));
+      // Standing water drags at the tyre ploughing through it: one side in a puddle tugs the car.
+      const water = w.puddle ? -w.puddle * 5 * w.vx * Math.abs(w.vx) : 0;
+      const f = add(add(scale(axisY, w.load), scale(w.fwd, w.fx + water)), scale(w.side, w.fy));
       b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: w.contact[0], y: w.contact[1], z: w.contact[2] }, true);
     }
     const drag = 0.5 * AIR_DENSITY * s.dragArea * speed;

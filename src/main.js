@@ -39,7 +39,9 @@ import { MapView } from './ui/mapView.js';
 import { MiniMap } from './ui/miniMap.js';
 import { Rain } from './render/rain.js';
 import { HeadBeams } from './render/beams.js';
-import { Leaves } from './render/leaves.js';
+import { puddlesFor, puddleAt, onPaint } from './world/wet.js';
+import { Spray } from './render/spray.js';
+import { buildPuddles } from './render/puddles.js';
 import { TownLights } from './render/townLights.js';
 import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens } from './game/replay.js';
 import { medalTimes, medalFor } from './game/medals.js';
@@ -143,14 +145,8 @@ function lowBeamTexture() {
 }
 const sky = new Sky(scene);
 const beams = new HeadBeams();
-const leaves = new Leaves(scene);
-// The ground for a leaf: the road surface on and beside the road, the terrain further out.
-const leafQ = {};
-function leafGround(x, z) {
-  const r = mountain.road;
-  r.query(x, z, roadQ.index, leafQ);
-  return Math.abs(leafQ.lateral) < r.w.PAVED + 1.2 ? leafQ.height : mountain.terrain.heightAt(x, z);
-}
+const spray = new Spray(scene);
+let puddleMesh = null;
 let townLights = null;
 const flare = new LensFlare($('flare'));
 const sunDir = new THREE.Vector3(0, 1, 0);
@@ -198,6 +194,11 @@ function applyTime() {
   smoke?.setTint(p.rain ? 0xc9ced6 : { morning: 0xf0ebe6, day: 0xeeeef0, sunset: 0xf3c9b0, night: 0x7d8496 }[settings.time] ?? 0xeeeef0);
   mountain.setTime(p);
   wildlife?.setTime(p);
+  // Puddles on the road and spray off the tyres when it rains.
+  puddles ??= puddlesFor(mountain.road);
+  puddleMesh ??= buildPuddles(scene, mountain.road, puddles);
+  puddleMesh.visible = !!p.rain;
+  spray.setTint(p.night ? 0x5a6170 : 0xd8dde2);
   // Towns twinkling down in the valleys after dark.
   townLights ??= new TownLights(scene, mountain.ranges);
   townLights.setAmount(p.night ? (p.rain ? 0.45 : 1) : settings.time === 'sunset' ? 0.3 : 0);
@@ -1381,6 +1382,48 @@ function updateRun(dt) {
   }
 }
 
+// ---------- The wet road under each tyre: paint and puddles ----------
+let puddles = null;
+const wetQ = {};
+const wetHere = { paint: false, puddle: 0 };
+function wetAt(x, z) {
+  const r = mountain.road;
+  puddles ??= puddlesFor(r);
+  r.query(x, z, roadQ.index, wetQ);
+  wetHere.paint = Math.abs(wetQ.lateral) < r.w.PAVED && onPaint(r, wetQ.s, wetQ.lateral);
+  wetHere.puddle = Math.abs(wetQ.lateral) < r.w.PAVED ? puddleAt(puddles, wetQ.s, wetQ.lateral) : 0;
+  return wetHere;
+}
+
+// ---------- What the road and the place sound like ----------
+let lastSeam = null;
+let echoNow = 0;
+function soundPlace(dt) {
+  const r = mountain.road;
+  const speed = vehicle.speed;
+  const onMain = onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < r.w.PAVED;
+  // Off the tarmac: how many tyres are on grass or gravel.
+  const off = vehicle.wheels.filter((w) => w.grounded && w.surface && w.surface !== 'asphalt').length / 4;
+  // Rock walls close beside the road throw the sound back (checked a few times a second).
+  if (Math.random() < dt * 6 && roadQ.index != null) {
+    let walls = 0;
+    for (const side of [1, -1]) {
+      const [x, , z] = r.pointAt(roadQ.index, side * 11);
+      walls += Math.max(0, Math.min(1, (mountain.terrain.natural(x, z) - r.y[roadQ.index] - 2) / 8));
+    }
+    echoNow = walls / 2;
+  }
+  audio.setEnvironment({ wet: timePreset.rain ? 1 : 0, offroad: off, echo: echoNow, tunnel: mountain.tunnelAt?.(roadQ.s ?? -1) ?? 0 });
+  // The tar seams across the road every 40 m: a thump from the front tyres, then the rears.
+  const k = onMain ? Math.floor(roadQ.s / 40) : null;
+  if (k !== null && lastSeam !== null && k !== lastSeam && speed > 3) {
+    const st = Math.min(1, 0.35 + speed / 40);
+    audio.thump(st);
+    audio.thump(st * 0.8, (CAR.wheelbase ?? 2.5) / speed);
+  }
+  lastSeam = k;
+}
+
 // ---------- The picture's sense of speed and the sun's beams ----------
 const ndc = new THREE.Vector3();
 function screenFeel(dt) {
@@ -1391,7 +1434,7 @@ function screenFeel(dt) {
   vhs.sun.uv.set((ndc.x + 1) / 2, (ndc.y + 1) / 2);
   const want = inFront ? Math.max(0, Math.min(1, (1.6 - edge) / 0.6)) : 0;
   vhs.sun.on += (want - vhs.sun.on) * Math.min(1, dt * 4);
-  // Slow shutter: from 40 mph the world streaks past (the car stays sharp), stronger with speed.
+  // Slow shutter: from 30 mph the world streaks past (the car stays sharp), stronger with speed.
   let amount = 0;
   if (running && !rp.active && !paused) {
     const v = vehicle.body.linvel();
@@ -1401,7 +1444,8 @@ function screenFeel(dt) {
       ndc.normalize().multiplyScalar(200).add(camera.position).project(camera);
       if (ndc.z < 1) {
         vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
-        amount = Math.max(0, Math.min(1, (mph - 40) / 70)) ** 1.3 * 0.05;
+        // A slow shutter: the world smears from 30 mph, a lot by 90.
+        amount = Math.max(0, Math.min(1, (mph - 30) / 60)) ** 1.2 * 0.09;
       }
     }
   }
@@ -1411,6 +1455,7 @@ function screenFeel(dt) {
 
 // ---------- Weather: mist over the lakes at night, and rain ----------
 let rain = null;
+let inTunnel = 0;
 let mist = 0;
 const mistColor = new THREE.Color(0x5a6a8a);
 const MIST = { night: 0x5a6a8a, morning: 0xdfe2e6 };
@@ -1435,9 +1480,17 @@ function updateWeather(dt) {
   mistColor.setHex(MIST[settings.time] ?? 0x5a6a8a);
   scene.fog.color.setHex(p.fog).lerp(mistColor, mist * 0.75);
   scene.background.copy(scene.fog.color);
-  rain.update(dt, !!p.rain, camera, vehicle.body.linvel());
-  // A wet road has about four fifths of the grip.
-  vehicle.weatherGrip = p.rain ? 0.8 : 1;
+  // Tunnels: the lamps' light rides along with you, daylight and sky light fade out inside (and
+  // the rain stops), so the tunnel is dark and the far end glows.
+  const inT = mountain.tunnels ? (mountain.tunnels.update(onRoad.link < 0 ? roadQ.s ?? -1e9 : -1e9, carModel.root.position), mountain.tunnels.inside) : 0;
+  moon.intensity = p.sunIntensity * (1 - 0.94 * inT);
+  hemi.intensity = p.hemiIntensity * (1 - 0.82 * inT);
+  inTunnel = inT;
+  rain.update(dt, !!p.rain && inT < 0.5, camera, vehicle.body.linvel());
+  // A wet road: less grip, slippery paint and puddles (see the tyres in vehicle.js).
+  vehicle.weatherGrip = 1;
+  vehicle.wetness = p.rain ? 1 : 0;
+  vehicle.wetAt ??= wetAt;
 }
 
 // In a replay: rain still falls round the camera (the car itself is only a recording).
@@ -1946,6 +1999,7 @@ function frame(now) {
     audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
     audio.setBigBrakes(tune.brakes === 'bbk');
     audio.setEcuPops(ecuPops(tune));
+    soundPlace(dt);
     audio.update(vehicle, dt, ev);
     exhaustFlames(carModel, ev, dt, roadFlames);
   }
@@ -1953,7 +2007,9 @@ function frame(now) {
   online.update(dt, vehicle, controls, timePreset.lights);
   sparks.update(dt);
   wildlife.update(dt, camera, run.hint);
-  if (active || !running) smoke.update(active ? dt : 0, vehicle);
+  // No tyre smoke on a wet road (the spray takes its place).
+  if (active || !running) smoke.update(active ? dt : 0, timePreset.rain ? { body: vehicle.body, wheels: [] } : vehicle);
+  spray.update(active ? dt : 0, timePreset.rain ? 1 : 0, vehicle, (st) => audio.splash?.(st));
   if (active) ambience.update(dt, settings.time, !!timePreset.rain);
   // In-car view: cockpit on, arms follow the wheel, the shifter and the handbrake.
   carModel.setInterior(running && rig.mode === 'cockpit' && !window.__touge?.debugCam);
@@ -2002,12 +2058,13 @@ function frame(now) {
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);
   moon.position.copy(carModel.root.position).addScaledVector(sunDir, 80);
-  carModel.setLights(timePreset.lights, controls.brake > 0);
+  // Lights on in a tunnel, even by day.
+  const lightsOn = timePreset.lights || inTunnel > 0.2;
+  headlight.visible = lightsOn;
+  carModel.setLights(lightsOn, controls.brake > 0);
   // Headlight beams in the air, and bugs in them on warm nights.
   beams.attach(carModel.root, scene);
-  beams.update(dt, timePreset.look?.beams ?? 0, timePreset.lights, timePreset.rain ? 0 : timePreset.night ? 1 : settings.time === 'sunset' ? 0.35 : 0);
-  // Leaves blowing across the road by day (not at night or in the rain).
-  leaves.update(dt, running && !timePreset.night && !timePreset.rain ? 1 : 0, carModel.root.position, vehicle.body.linvel(), leafGround);
+  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), lightsOn, timePreset.rain ? 0 : timePreset.night ? 1 : settings.time === 'sunset' ? 0.35 : 0);
   const nose = new THREE.Vector3(0, -0.05, 2.1).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
   headlight.position.copy(nose);
   headlight.target.position.copy(new THREE.Vector3(0, -1.3, 45).applyQuaternion(carModel.root.quaternion).add(carModel.root.position));
@@ -2144,7 +2201,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, THREE, vhs, leaves, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

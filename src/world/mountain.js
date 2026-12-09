@@ -9,6 +9,7 @@ import { buildMountainPhysics, addCrowdColliders } from './mountainPhysics.js';
 import { crowdsFor, SHIRTS, PANTS, SKIN } from './crowds.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Ranges, CloudSea, buildWaterfalls, sunAzimuth } from './wilds.js';
+import { planTunnels, Tunnels } from './tunnels.js';
 import { ZONE_INNER, zoneAt, zonePoint, stationLayout, showLayout, homeLayout, lotLayout } from './stops.js';
 import { spruceCrown, redwoodCrown, redwoodTrunk, broadCrown, broadTrunk, coniferTrunk, needleTexture, leafTexture, sprayTexture, foliageMaterial } from './treeShapes.js';
 
@@ -56,7 +57,7 @@ function retroReflect(mat) {
 // lines and a dashed centre line, repair patches, cracks, and tar seams across it.
 function asphaltTexture({ HALF, PAVED }) {
   const W = 128;
-  const H = 2048; // 4 cm a pixel along the road
+  const H = 2048; // 25.6 pixels a metre along the road
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -142,9 +143,9 @@ function asphaltTexture({ HALF, PAVED }) {
   g.fillRect(W - line - 1, 0, 3, H);
   // Dashed white centre line: 5 m painted, 5 m gap.
   const cx = X(0);
-  for (let y = 0; y < H; y += 250) {
+  for (let y = 0; y < H; y += 256) {
     g.fillStyle = '#dcdcd4';
-    g.fillRect(cx - 1, y + 4, 3, 121);
+    g.fillRect(cx - 1, y + 4, 3, 124);
   }
   // Wear in the paint: small gaps and grime.
   for (let i = 0; i < 1400; i++) {
@@ -450,11 +451,14 @@ export class Mountain {
     // The scenery changes along a real road: which part of it is nearest, on a coarse grid.
     if (this.track.sceneAt) this.#buildNearGrid();
     this.layout = buildMountainPhysics(world, this.road, this.terrain, this.links, { rails: this.track.rails !== false });
+    // Tunnels where the road cuts through a hill (planned first, so nothing else is put inside).
+    this.tunnelSpans = this.track.tunnels === false ? [] : planTunnels(this.road, this.terrain, { inZone: (i, side, pad) => this.inZone(i, side, pad), bridges: this.bridges, keepClear: [this.road.startIndex, this.road.finishIndex] });
     this.chunks = []; // { group, x, z, r }
     this.#buildRoad();
     for (const l of this.links) this.#buildRoad(l.road, true);
     this.#buildTerrain();
     this.#buildRails();
+    this.tunnels = new Tunnels(world, scene, this.road, this.terrain, this.tunnelSpans);
     this.#buildBridges();
     this.#buildStreetlights();
     this.#buildTrees();
@@ -617,6 +621,16 @@ export class Mountain {
   }
 
   // True when sample i on `side` is inside (or within `pad` samples of) a pull-off or lot.
+  // Is sample i (at distance d from the road) inside a tunnel or the hill over it?
+  inTunnel(i, d = 0, pad = 4) {
+    return (this.tunnelSpans || []).some((sp) => i >= sp.a - pad && i <= sp.b + pad && d < sp.W + 28);
+  }
+
+  // How far inside a tunnel distance s along the road is (0 outside .. 1 inside).
+  tunnelAt(s) {
+    return this.tunnels?.at(s) ?? 0;
+  }
+
   inZone(i, side, pad = 3) {
     for (const z of this.terrain.zones) if (z.side === side && i >= z.i0 - pad && i <= z.i1 + pad) return true;
     // A junction is kept clear the same way.
@@ -1539,7 +1553,7 @@ export class Mountain {
       for (const side of [1, -1]) {
         const on = this.layout.rail[side];
         for (let i = i0; i < i1; i++) {
-          if (!on[i] || !on[i + 1]) continue;
+          if (!on[i] || !on[i + 1] || this.inTunnel(i, 0, 1)) continue;
           const a = road.pointAt(i, side * road.w.RAIL);
           const b = road.pointAt(i + 1, side * road.w.RAIL);
           // The W-beam: a 0.3 m tall band at 0.45-0.75 m.
@@ -1727,6 +1741,7 @@ export class Mountain {
         // Near a link road, group with the loop at its junction.
         const near = { d: near0.d, i: t.road.mainIdx ? t.road.mainIdx[near0.i] : near0.i };
         if (this.#onLot(jx, jz, near.i, 5)) continue;
+        if (!t.road.mainIdx && this.inTunnel(near0.i, near0.d)) continue;
         // Here and there the trees open up on the downhill side: a view out over the valley.
         if (near.d < 46 && t.natural(jx, jz) < t.road.y[near0.i] - 4 && noise2(near.i / 70, 3.3) > 0.55) {
           if (noise2(jx * 0.8, jz * 0.8) > 0.7) bucket(near.i).bushes.push([jx, t.heightAt(jx, jz) - 0.3, jz, 0.8 + noise2(jx, jz)]);
@@ -1756,6 +1771,7 @@ export class Mountain {
     // down both sides (thinner in open grass, none on lots, junctions, bridges or water).
     for (let i = 2; i < road.count - 2; i++) {
       if (this.bridges.some((b) => i > b.i0 - 6 && i < b.i1 + 6)) continue;
+      if (this.inTunnel(i)) continue;
       const sc = this.sceneAt(i);
       const shrubTint = sc.sagebrush ? 1 : sc.rhodo ? 2 : sc.ferns ? 3 : sc.ground === 'tundra' ? 4 : sc.ground === 'grass' ? 5 : 0;
       const forested = isForest(sc);
@@ -2078,6 +2094,7 @@ export class Mountain {
     const railRefl = [];
     const snowPoles = [];
     for (let i = 4; i < road.count - 4; i++) {
+      if (this.inTunnel(i, 0, 3)) continue;
       for (const side of [1, -1]) {
         // Little amber reflectors along the top of the guardrails, every 8 m.
         if (i % 4 === 0 && this.layout.rail[side][i]) {

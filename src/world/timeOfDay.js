@@ -185,9 +185,9 @@ export function withWeather(p, rain) {
     flare: 0,
     look: {
       lift: [0.03, 0.035, 0.042],
-      gain: night ? [0.86, 0.94, 1.04] : [0.93, 0.97, 1.0],
-      sat: 0.62,
-      contrast: 0.95,
+      gain: night ? [0.9, 0.95, 1.02] : [0.97, 0.99, 1.0],
+      sat: 0.88,
+      contrast: 0.96,
       glow: (p.look?.glow ?? 0.8) * 1.05,
       rays: 0,
       beams: night ? 1.6 : 0.9,
