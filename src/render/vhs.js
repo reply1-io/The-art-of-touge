@@ -81,10 +81,11 @@ const blurShader = /* glsl */ `
     vec2 d = (foe - vUv) * amount;
     vec3 sum = c;
     float wsum = 1.0;
-    for (int i = 0; i < 12; i++) {
-      float t = (float(i) + 0.5) / 12.0 - 0.5;
+    for (int i = 0; i < 16; i++) {
+      float t = (float(i) + 0.5) / 16.0 - 0.5;
       vec2 q = vUv + d * t;
-      float w = 1.0 - smoothstep(0.05, 0.5, texture2D(tMask, q).r);
+      // Tent weighting: the smear fades out at its ends instead of stopping hard.
+      float w = (1.0 - abs(t) * 1.6) * (1.0 - smoothstep(0.05, 0.5, texture2D(tMask, q).r));
       sum += texture2D(tSrc, q).rgb * w;
       wsum += w;
     }
@@ -293,6 +294,8 @@ const fragmentShader = /* glsl */ `
     float drop = step(0.9975, rand(vec2(floor(row / 2.0), floor(t * 15.0))));
     float dx = rand(vec2(row, floor(t * 15.0) + 3.0));
     drop *= step(dx, uv.x) * step(uv.x, dx + 0.05 + 0.15 * rand(vec2(row, 7.0)));
+    // (Dropouts off: no white specks on the picture.)
+    drop *= 0.0;
     col = mix(col, vec3(0.95), drop * s);
     // The lines of the picture, faintly.
     col *= 1.0 - 0.07 * s * (0.5 + 0.5 * cos(uv.y * res.y * 6.2832));
@@ -539,7 +542,14 @@ export class VhsRenderer {
       this.quad.material = this.blurMat;
       r.setRenderTarget(bt);
       r.render(this.scene, this.camera);
-      src = bt;
+      // A second, short pass fills the gaps between the first pass's samples, so the smear is a
+      // smooth motion blur rather than a stack of ghost copies.
+      const bt2 = this.blurred[1 - this.cur];
+      this.blurMat.uniforms.tSrc.value = bt.texture;
+      this.blurMat.uniforms.amount.value = this.blur.amount / 14;
+      r.setRenderTarget(bt2);
+      r.render(this.scene, this.camera);
+      src = bt2;
     }
     // The glow.
     this.bloomMat.uniforms.tSrc.value = src.texture;

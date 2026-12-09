@@ -1445,7 +1445,7 @@ function screenFeel(dt) {
       if (ndc.z < 1) {
         vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
         // A slow shutter: the world smears from 30 mph, a lot by 90.
-        amount = Math.max(0, Math.min(1, (mph - 30) / 60)) ** 1.2 * 0.09;
+        amount = Math.max(0, Math.min(1, (mph - 30) / 60)) ** 1.2 * 0.08;
       }
     }
   }
@@ -2064,7 +2064,7 @@ function frame(now) {
   carModel.setLights(lightsOn, controls.brake > 0);
   // Headlight beams in the air, and bugs in them on warm nights.
   beams.attach(carModel.root, scene);
-  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), lightsOn, timePreset.rain ? 0 : timePreset.night ? 1 : settings.time === 'sunset' ? 0.35 : 0);
+  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), lightsOn, 0); // no bugs or dust specks in the beams
   const nose = new THREE.Vector3(0, -0.05, 2.1).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
   headlight.position.copy(nose);
   headlight.target.position.copy(new THREE.Vector3(0, -1.3, 45).applyQuaternion(carModel.root.quaternion).add(carModel.root.position));
@@ -2074,7 +2074,7 @@ function frame(now) {
   sky.update(camera);
   mountain.update(camera.position, timePreset.detailRange, timePreset.groundRange, dt);
   // Dust streaks in the air from 50 mph.
-  speedLines.update(camera, vehicle.body.linvel(), glintTint.setRGB(...timePreset.flareTint.map((c) => c / 255)));
+  // (Speed-line motes are off: the motion blur gives the sense of speed, with no white specks.)
   // Driving: the field of view setting bends the lens like the replay dial does (the same amount
   // up to 120, held there beyond), but never a lens hood or a round picture.
   {
@@ -2157,6 +2157,7 @@ async function boot() {
   glints = new Glints(carModel.root);
   smoke = new TyreSmoke(scene);
   speedLines = new SpeedLines(scene);
+  speedLines.lines.visible = false;
   carModel.root.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
