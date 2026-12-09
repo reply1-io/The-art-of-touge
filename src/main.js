@@ -1434,7 +1434,7 @@ function screenFeel(dt) {
   vhs.sun.uv.set((ndc.x + 1) / 2, (ndc.y + 1) / 2);
   const want = inFront ? Math.max(0, Math.min(1, (1.6 - edge) / 0.6)) : 0;
   vhs.sun.on += (want - vhs.sun.on) * Math.min(1, dt * 4);
-  // Slow shutter: from 30 mph the world streaks past (the car stays sharp), stronger with speed.
+  // Motion blur: from 5 mph the world smears past (the car stays sharp), stronger with speed.
   let amount = 0;
   if (running && !rp.active && !paused) {
     const v = vehicle.body.linvel();
@@ -1444,8 +1444,8 @@ function screenFeel(dt) {
       ndc.normalize().multiplyScalar(200).add(camera.position).project(camera);
       if (ndc.z < 1) {
         vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
-        // Motion blur: barely there at 30 mph, building slowly with speed, full by 130.
-        amount = Math.max(0, Math.min(1, (mph - 30) / 100)) ** 1.6 * 0.09;
+        // Motion blur: from 5 mph, half by 40, full by 100.
+        amount = Math.max(0, Math.min(1, (mph - 5) / 95)) ** 0.69 * 0.09;
       }
     }
   }
