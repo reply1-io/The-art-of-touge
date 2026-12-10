@@ -419,10 +419,8 @@ export const TIRES = {
   },
   race: {
     name: 'Race slick',
-    blurb: 'Full race compound. So much grip it never lets go: no wheelspin, no slides, on rails everywhere.',
-    // Grip far beyond anything the car can put through it, and none lost past the limit.
-    mu: 4, peakAngle: 0.2, peakSlip: 0.2, slide: 1, falloff: 0, gravel: 0.9, grass: 0.8, grassNoise: 0,
-    noLock: true, // the handbrake can't lock them either
+    blurb: 'GT3-style slick: enormous grip (about 1.7 g in a corner), peaks at a small slip angle and drops off past it. Useless on grass.',
+    mu: 1.75, peakAngle: 0.12, peakSlip: 0.12, slide: 0.84, falloff: 1.1, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
   },
 };
 
