@@ -160,9 +160,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     if (shape.id === 'civic' && roof) {
       // A hatchback: the lip goes on the back edge of the roof, over the hatch glass.
       const hw = roof.hw * 0.95;
-      add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, -0.14);
-      for (const s of [1, -1]) add(box(0.02, 0.06, 0.2), aeroMat, s * hw, roof.y - 0.01, roof.zRear - 0.05, -0.14);
-    } else add(box(sd.hw * 1.8, 0.05, 0.12), aeroMat, 0, shape.section(tail + 0.05).top + 0.02, tail + 0.04, -0.45);
+      add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, 0.14);
+      for (const s of [1, -1]) add(box(0.02, 0.06, 0.2), aeroMat, s * hw, roof.y - 0.01, roof.zRear - 0.05, 0.14);
+    } else add(box(sd.hw * 1.8, 0.05, 0.12), aeroMat, 0, shape.section(tail + 0.05).top + 0.02, tail + 0.04, 0.45);
   }
   if (t.wing === 'gt' || t.wing === 'huge') {
     const huge = t.wing === 'huge';
@@ -208,9 +208,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     const hook = (x, y, z, dir) => {
       const m = new THREE.Mesh(tagGeo, tow);
       // Out in front of the bumper's face (it stands a little proud of the nose line).
-      m.position.set(x, y + 0.03, z + dir * 0.07);
-      // Hanging, tipped out from the bumper a little.
-      m.rotation.set(dir * 0.25, dir > 0 ? 0 : Math.PI, 0);
+      m.position.set(x, y - 0.09, z + dir * 0.07);
+      // Standing up from its mount (the hole at the top), tipped out from the bumper a little.
+      m.rotation.set(-dir * 0.25, dir > 0 ? 0 : Math.PI, Math.PI);
       m.castShadow = true;
       g.add(m);
     };
