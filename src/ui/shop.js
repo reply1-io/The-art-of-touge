@@ -8,8 +8,8 @@ import {
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
-import { STRIPES, TONES, BANNERS, STICKERS, liveryOf } from '../render/decals.js';
-import { LIPS, WINGS, AERO_FINISH, TOW_HOOKS } from '../render/aero.js';
+import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
+import { LIPS, WINGS, TOW_HOOKS } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -40,7 +40,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'stickers', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'aeroFinish', 'towHook', 'towColor', 'hoodPins'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -1166,15 +1166,13 @@ export class Shop {
           this.#toggles('Panels (pick any)', TONES),
           ...(liveryOf(t).some((k) => TONES.some(([id]) => id === k)) ? [this.#swatches('toneColor', 'Panel colour')] : []),
           this.#chips('Screen banner', 'banner', BANNERS, t.banner || 'none'),
-          this.#chips('Stickers', 'stickers', STICKERS, t.stickers || 'none'),
         ),
         this.#section(
           'Body kit',
-          this.#chips('Front', 'frontLip', LIPS, t.frontLip || 'none'),
+          this.#chips('Front splitter', 'frontLip', LIPS, t.frontLip === 'splitter' ? 'splitter' : 'none'),
           this.#chips('Side skirts', 'sideSkirts', [[false, 'None'], [true, 'Fitted']], !!t.sideSkirts),
           this.#chips('Rear diffuser', 'diffuser', [[false, 'None'], [true, 'Fitted']], !!t.diffuser),
           this.#chips('Wing', 'wing', WINGS, t.wing || 'none'),
-          this.#chips('Finish', 'aeroFinish', AERO_FINISH, t.aeroFinish || 'carbon'),
           this.#hint('The splitter and wings add real downforce: more grip the faster you go, and a little more drag.'),
         ),
         this.#section(

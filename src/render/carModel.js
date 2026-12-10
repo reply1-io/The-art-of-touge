@@ -987,7 +987,7 @@ export class CarModel {
     this.#applyLooks(tune);
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.aeroFinish, tune.towHook, tune.towColor, tune.hoodPins].join('|');
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {

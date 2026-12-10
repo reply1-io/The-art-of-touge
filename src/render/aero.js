@@ -5,19 +5,13 @@ import * as THREE from 'three';
 
 export const LIPS = [
   ['none', 'None'],
-  ['lip', 'Street lip'],
-  ['splitter', 'Time attack splitter'],
+  ['splitter', 'Time attack'],
 ];
 export const WINGS = [
   ['none', 'None'],
   ['ducktail', 'Ducktail'],
   ['gt', 'GT wing'],
   ['huge', 'Huge wing'],
-];
-export const AERO_FINISH = [
-  ['carbon', 'Carbon'],
-  ['body', 'Body colour'],
-  ['black', 'Gloss black'],
 ];
 export const TOW_HOOKS = [
   ['none', 'None'],
@@ -63,13 +57,8 @@ function carbon() {
 // axles: [front z, rear z].
 export function buildAero(shape, t, paintMat, axles) {
   const g = new THREE.Group();
-  const finish = t.aeroFinish || 'carbon';
-  const aeroMat =
-    finish === 'body'
-      ? paintMat
-      : finish === 'black'
-        ? new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.25, metalness: 0.1 })
-        : new THREE.MeshStandardMaterial({ color: 0xffffff, map: carbon(), roughness: 0.4, metalness: 0.15 });
+  // All in bare carbon.
+  const aeroMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: carbon(), roughness: 0.4, metalness: 0.15 });
   const black = new THREE.MeshLambertMaterial({ color: 0x141518 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.3, metalness: 0.8 });
   const nose = shape.nose;
@@ -87,7 +76,6 @@ export function buildAero(shape, t, paintMat, axles) {
   // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
   const sf = shape.section(nose - 0.06);
   const yb = sf.bottom;
-  if (t.frontLip === 'lip') add(box(sf.hw * 1.9, 0.03, 0.09), aeroMat, 0, yb - 0.012, nose - 0.02);
   if (t.frontLip === 'splitter') {
     const w = sf.hw * 2 + 0.06;
     add(box(w, 0.022, 0.36), aeroMat, 0, yb - 0.035, nose - 0.02);
@@ -114,23 +102,23 @@ export function buildAero(shape, t, paintMat, axles) {
   // ---- Rear diffuser: a ramp up under the bumper with fins hanging off it ----
   if (t.diffuser) {
     const sr = shape.section(tail + 0.1);
-    const len = 0.5;
-    const rise = 0.13;
+    const len = 0.8;
+    const rise = 0.2;
     const ang = Math.atan2(rise, len);
-    const y0 = sr.bottom - 0.04;
-    const w = sr.hw * 1.6;
+    const y0 = sr.bottom - 0.06;
+    const w = sr.hw * 1.85;
     add(box(w, 0.018, len), aeroMat, 0, y0 + rise / 2, tail + len / 2 - 0.04, ang);
-    const fins = 6;
+    const fins = 7;
     for (let k = 0; k < fins; k++) {
       const x = -w / 2 + (w * (k + 0.5)) / fins;
       // Each fin: a blade that's deepest at the back, like the picture's sawtooth.
       const shapeF = new THREE.Shape();
       shapeF.moveTo(0, 0);
       shapeF.lineTo(len, rise);
-      shapeF.lineTo(len, rise - 0.16);
-      shapeF.lineTo(len * 0.55, rise * 0.55 - 0.1);
+      shapeF.lineTo(len, rise - 0.26);
+      shapeF.lineTo(len * 0.5, rise * 0.5 - 0.15);
       shapeF.closePath();
-      const geo = new THREE.ExtrudeGeometry(shapeF, { depth: 0.012, bevelEnabled: false });
+      const geo = new THREE.ExtrudeGeometry(shapeF, { depth: 0.014, bevelEnabled: false });
       const m = new THREE.Mesh(geo, aeroMat);
       // The shape is drawn in its own (along, up) plane: turn it to run along -z.
       m.rotation.y = Math.PI / 2;
@@ -206,12 +194,11 @@ export function aeroOf(t) {
   let front = 0;
   let rear = 0;
   let drag = 0;
-  if (t.frontLip === 'lip') front += 0.06;
   if (t.frontLip === 'splitter') {
     front += 0.18;
     drag += 0.015;
   }
-  if (t.diffuser) rear += 0.06;
+  if (t.diffuser) rear += 0.1;
   if (t.wing === 'ducktail') {
     rear += 0.05;
     drag += 0.005;
