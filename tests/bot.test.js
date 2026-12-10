@@ -16,13 +16,14 @@ async function botRun(id) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = 1 / 60;
   const layout = buildMountainPhysics(world, road, terrain);
-  const car = new Vehicle(world, CAR, { ...TUNABLE_DEFAULTS }, 'auto');
+  // As in a tandem: your car and tune, with the pro's extra grip (see race.js).
+  const car = new Vehicle(world, CAR, { ...TUNABLE_DEFAULTS, grip: 1.45 }, 'auto');
   car.surfaceOf = layout.surfaceOf;
   const i0 = road.startIndex - 12;
   const p = road.pointAt(i0, road.w.LANE);
   car.reset([p[0], p[1] + 0.8, p[2]], road.heading[i0]);
   car.trans.setDrive('D', 0);
-  const bot = new BotDriver(road);
+  const bot = new BotDriver(road, { drift: true });
   const q = { index: i0, lateral: 0, s: 0 };
   let hint = i0;
   const barrier = new SoftBarrier((x, z, out) => {

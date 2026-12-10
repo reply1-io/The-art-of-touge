@@ -116,8 +116,10 @@ export class Race {
   }
 
   #spawnBot(pose) {
-    // The rival drives your car with your tune: the same power, weight and grip as you.
-    const setup = { ...TUNABLE_DEFAULTS, ...(this.tune?.() || {}) };
+    // The rival drives your car with your tune: the same power and weight as you. It's a pro,
+    // though: its car control is worth a lot more grip than a mere mortal finds.
+    const mine = { ...TUNABLE_DEFAULTS, ...(this.tune?.() || {}) };
+    const setup = { ...mine, grip: (mine.grip ?? 1) * 1.45 };
     const key = JSON.stringify(setup);
     if (this.bot && this.botKey !== key) {
       this.world.removeRigidBody(this.bot.body);

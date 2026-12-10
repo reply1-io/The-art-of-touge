@@ -10,7 +10,7 @@ const G = 9.81;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export class BotDriver {
-  constructor(road, { grip = 0.72, hairpinGrip = 0.62, brake = 7.2, topSpeed = 42, drift = false } = {}) {
+  constructor(road, { grip = 1.08, hairpinGrip = 0.86, brake = 7, topSpeed = 42, drift = false } = {}) {
     // drift: it hangs the tail out a little through the corners where that makes sense (medium
     // and tight bends taken with some speed), the way a touge driver would in a tandem.
     this.drift = drift;
@@ -156,7 +156,7 @@ export class BotDriver {
     while (err < -Math.PI) err += 2 * Math.PI;
     let steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
-    if (Math.abs(q.lateral - this.line) > 1.3) target = Math.min(target, Math.max(9, v - 1.5));
+    if (Math.abs(q.lateral - this.line) > 2.2) target = Math.min(target, Math.max(9, v - 1.5));
     if (this.drift) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
@@ -231,6 +231,6 @@ export class BotDriver {
     const latErr = clamp(q.lateral - this.line, -3, 3);
     const steer = clamp(slide / maxSteer - errV * 2.4 + latErr * 0.1, -1, 1);
     const fast = v > target * 0.95;
-    return { throttle: fast ? 0.15 : 0.7, brake: v > target + 2 ? 0.6 : 0, handbrake: 0, clutch: false, steer };
+    return { throttle: fast ? 0.15 : 1, brake: v > target + 2 ? 0.6 : 0, handbrake: 0, clutch: false, steer };
   }
 }
