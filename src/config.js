@@ -442,7 +442,6 @@ export const TUNABLE_DEFAULTS = {
   revLimit: 0, // rpm added to the rev limiter (tuned ECU, up to REV_LIMIT_MAX)
   popAmount: 4, // pops after each lift-off (tuned ECU; 0 = none)
   popSpeed: 5, // 1 slow burble .. 10 machine-gun
-  shortShifter: false,
   limiterSpeed: 5, // tuned ECU: how fast the rev limiter bounces, 1 slow .. 10 fast (5 = stock)
   flames: false, // flames with the pops (tuned ECU)
   tire: 'street',
@@ -556,10 +555,7 @@ export const GEARBOXES = {
   close: { name: 'Close-ratio', blurb: 'Gears packed together: 3.35 / 2.17 / 1.58 / 1.24 / 1.00. Stays in the power band through the bends.' },
   sequential: { name: 'Sequential', blurb: 'Dog-engaged sequential, clutch deleted: bang through the gears with no clutch, a split-second ignition cut on each shift. Close ratios: 3.35 / 2.17 / 1.58 / 1.24 / 1.00.' },
 };
-export const SHIFTERS = {
-  false: { name: 'Stock', blurb: 'Factory shifter. A long throw.' },
-  true: { name: 'Short shifter', blurb: 'Each throw is 40% shorter: drag the knob less to change gear.' },
-};
+
 export const FINAL_DRIVES = [3.46, 3.64, 3.73, 3.91, 4.1, 4.27, 4.45];
 export const BRAKES = {
   stock: { name: 'Stock', blurb: 'Fine for the road. Fades if you lean on them run after run.' },

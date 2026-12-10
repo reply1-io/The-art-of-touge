@@ -28,7 +28,6 @@ export const PRICES = {
   turbo: { none: 0, small: 3500, big: 5500 },
   clutch: { stock: 0, sport: 450, race: 900 },
   gearbox: { stock: 0, close: 1600, sequential: 5400 },
-  shortShifter: { false: 0, true: 180 },
   finalDrive: { 3.46: 500, 3.64: 500, 3.73: 0, 3.91: 500, 4.1: 500, 4.27: 500, 4.45: 500 },
   coilovers: { false: 0, true: 1200 },
   antiRollFront: { 7000: 120, 14000: 0, 22000: 180, 32000: 260 },

@@ -331,8 +331,8 @@ function renderChoices() {
             ? [['career', 'Earn it'], ['unlimited', 'Unlimited']]
             : key === 'driveMusic'
             ? DRIVE_MUSIC
-            : key === 'shifter' || key === 'shiftStyle'
-              ? [['tap', 'Tap buttons'], ['drag', 'Drag knob']]
+            : key === 'shifter'
+              ? [['drag', 'Drag knob'], ['tap', 'Tap gears']]
               : [['chase', 'Chase'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
     box.innerHTML = '';
     for (const [value, label] of options) {
@@ -389,7 +389,7 @@ function applySettings() {
   pausedFrameDrawn = false; // redraw the frozen picture with the new look
   $('vhs').classList.toggle('off', !settings.vhs);
   $('controls').dataset.steering = settings.steering;
-  shifter?.setMode(settings.shiftStyle);
+  shifter?.setMode(settings.shifter);
   if (vehicle && vehicle.mode !== settings.mode) {
     vehicle.setMode(settings.mode);
     if (settings.mode === 'auto') vehicle.trans.setDrive('D', 0);
@@ -2472,8 +2472,7 @@ async function boot() {
     (gear) => vehicle.trans.requestGear(gear, vehicle.forwardSpeed),
     () => vehicle.trans.gears.length,
   );
-  shifter.setMode(settings.shiftStyle);
-  shifter.throwScale = () => (tune.shortShifter ? 0.6 : 1);
+  shifter.setMode(settings.shifter);
   tuning = new TuningPanel($('tuning'), tune, () => saveTuning(tune));
   tuning.toggle(false);
   resetCar();

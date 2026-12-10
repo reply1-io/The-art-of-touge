@@ -19,8 +19,7 @@ const DEFAULTS = {
   camera: 'chase', // 'chase' | 'bumper'
   sound: true,
   steering: 'buttons', // 'buttons' | 'slider'
-  shifter: 'drag', // (old, unused)
-  shiftStyle: 'tap', // on-screen shifter: 'tap' (up / down buttons) | 'drag' (a knob you push and pull)
+  shifter: 'drag', // 'drag' | 'tap'
   vhs: true,
   picture: 'sharp', // 'sharp' | 'retro'
   map: 'dragon', // which road (see TRACKS)
