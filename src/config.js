@@ -468,6 +468,7 @@ export const TUNABLE_DEFAULTS = {
   wing: 'none', // 'none' | 'ducktail' | 'gt' | 'huge'
   towHook: 'none', // 'none' | 'front' | 'both'
   towColor: '#38d13a',
+  flareColor: '', // widebody fenders: '' = same as the body
   hoodPins: false,
   widebody: false,
   lsdPreload: 40, // N m

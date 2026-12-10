@@ -2546,3 +2546,11 @@ body.pad #steer {
     height: 26px;
   }
 }
+.shop-paint.shop-paint-mini button.swatch-body {
+  width: auto;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #111;
+  text-shadow: 0 0 2px #fff;
+}

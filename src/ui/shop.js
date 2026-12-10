@@ -41,7 +41,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody', 'flareColor'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -1161,7 +1161,7 @@ export class Shop {
     const label = { soft: 'Soft', stock: 'Stock', sport: 'Sport', race: 'Race', off: 'None' };
     if (this.tab === 'body') {
       return [
-        this.#section('Paint', this.#paint()),
+        this.#section('Paint', this.#paint(), ...(t.widebody ? [this.#swatches('flareColor', 'Widebody fenders', true)] : [])),
         this.#section(
           'Livery',
           this.#toggles('Stripes (pick any)', STRIPES),
@@ -1430,14 +1430,26 @@ export class Shop {
   }
 
   // A row of colour swatches for a livery colour.
-  #swatches(key, label) {
+  #swatches(key, label, matchBody = false) {
     const wrap = document.createElement('div');
     wrap.className = 'shop-chips';
     const name = document.createElement('span');
     name.textContent = label;
     const row = document.createElement('div');
     row.className = 'shop-paint shop-paint-mini';
-    const cur = (this.tune[key] || '#111111').toLowerCase();
+    const cur = (this.tune[key] || (matchBody ? '' : '#111111')).toLowerCase();
+    if (matchBody) {
+      // First swatch: follow the body colour.
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = b.textContent = 'Body';
+      b.setAttribute('aria-label', 'Same as body');
+      b.className = 'swatch-body';
+      b.style.background = this.tune.paint || '#efeee6';
+      if (!cur) b.classList.add('sel');
+      b.addEventListener('click', () => this.#change(key, '', true));
+      row.append(b);
+    }
     for (const [nm, hex] of [['Black', '#111111'], ['White', '#f2f2ee'], ...PAINTS.slice(0, 14)]) {
       const b = document.createElement('button');
       b.type = 'button';

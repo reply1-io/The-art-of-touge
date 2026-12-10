@@ -54,22 +54,15 @@ function rod(a, b, r, mat) {
   return m;
 }
 
-// Carbon weave: a tiny dark checker so it reads as carbon fibre rather than flat black.
+// Carbon weave texture.
 let carbonTex = null;
 function carbon() {
   if (!carbonTex && typeof document !== 'undefined') {
-    const c = document.createElement('canvas');
-    c.width = c.height = 16;
-    const g = c.getContext('2d');
-    for (let y = 0; y < 16; y += 4)
-      for (let x = 0; x < 16; x += 4) {
-        g.fillStyle = (x + y) % 8 ? '#1d1f23' : '#2b2e33';
-        g.fillRect(x, y, 4, 4);
-      }
-    carbonTex = new THREE.CanvasTexture(c);
+    // A seamless 2x2 twill tile cut from a real carbon sheet.
+    carbonTex = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? '/'}carbon.png`);
     carbonTex.wrapS = carbonTex.wrapT = THREE.RepeatWrapping;
-    carbonTex.repeat.set(6, 2);
-    carbonTex.magFilter = THREE.NearestFilter;
+    carbonTex.repeat.set(8, 3);
+    carbonTex.anisotropy = 4;
     carbonTex.colorSpace = THREE.SRGBColorSpace;
   }
   return carbonTex;
@@ -240,7 +233,8 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       const geo = new THREE.ExtrudeGeometry(ring, { depth: 0.075, bevelEnabled: false, curveSegments: 22 });
       // Painted like the body (shares its colour), lit on both sides.
       const flareMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, envMap: paintMat.envMap, envMapIntensity: 1 });
-      flareMat.color = paintMat.color;
+      if (t.flareColor) flareMat.color.set(t.flareColor);
+      else flareMat.color = paintMat.color; // follows the body colour
       // Inside: a black lining following the opening (arch and straight sides), from deep in
       // the body out to the flare's face, so the well is black all round.
       const hole = new THREE.Shape();
