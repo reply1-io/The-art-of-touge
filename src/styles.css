@@ -2516,3 +2516,18 @@ body.pad #steer {
 #race .field:has(#race-mode) {
   display: none;
 }
+
+/* Hand-drawn tab icons: a white drawing used as a mask, so it takes the tab's colour. */
+.shop-rail .drawn-icon {
+  width: 32px;
+  height: 32px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+@media (max-height: 420px) {
+  .shop-rail .drawn-icon {
+    width: 26px;
+    height: 26px;
+  }
+}

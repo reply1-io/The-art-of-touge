@@ -9,7 +9,7 @@ import {
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
 import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
-import { LIPS, WINGS, TOW_HOOKS } from '../render/aero.js';
+import { LIPS, WINGS, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -40,11 +40,14 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
+// Hand-drawn tab icons (public/icons/tabs).
+const DRAWN_ICONS = { car: 'car', wheels: 'wheels', chassis: 'chassis', brakes: 'engine', engine: 'turbo', ecu: 'ecu', dyno: 'dyno', builds: 'builds' };
 const ICONS = {
   car: '<path d="M2 16v-3l3-5h10l4 5h3v3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+  kit: '<path d="M2 7h20M4 7l2 8M18 7l-2 8M2 7v3M22 7v3M3 19h18"/>',
   body: '<rect x="7" y="9" width="8" height="12"/><path d="M9 9V6h4v3M13 4h3M18 5l2-1M18 8h3"/>',
   wheels: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>',
   chassis: '<path d="M12 2v3l5 2-10 3 10 3-10 3 10 3-5 2v3"/>',
@@ -58,6 +61,7 @@ const ICONS = {
 const TABS = [
   ['car', 'Car'],
   ['body', 'Exterior'],
+  ['kit', 'Body kit'],
   ['wheels', 'Wheels'],
   ['chassis', 'Suspension'],
   ['brakes', 'Brakes'],
@@ -1167,20 +1171,6 @@ export class Shop {
           ...(liveryOf(t).some((k) => TONES.some(([id]) => id === k)) ? [this.#swatches('toneColor', 'Panel colour')] : []),
           this.#chips('Screen banner', 'banner', BANNERS, t.banner || 'none'),
         ),
-        this.#section(
-          'Body kit',
-          this.#chips('Front splitter', 'frontLip', LIPS, t.frontLip === 'splitter' ? 'splitter' : 'none'),
-          this.#chips('Side skirts', 'sideSkirts', [[false, 'None'], [true, 'Fitted']], !!t.sideSkirts),
-          this.#chips('Rear diffuser', 'diffuser', [[false, 'None'], [true, 'Fitted']], !!t.diffuser),
-          this.#chips('Wing', 'wing', WINGS, t.wing || 'none'),
-          this.#hint('The splitter and wings add real downforce: more grip the faster you go, and a little more drag.'),
-        ),
-        this.#section(
-          'Details',
-          this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
-          ...(t.towHook && t.towHook !== 'none' ? [this.#swatches('towColor', 'Tow hook colour')] : []),
-          this.#chips('Bonnet pins', 'hoodPins', [[false, 'None'], [true, 'Fitted']], !!t.hoodPins),
-        ),
         ...(this.damage ? [this.#repair()] : []),
         this.#section(
           'Number boards',
@@ -1192,6 +1182,25 @@ export class Shop {
                 this.#slider('numberH', 'Height', 0.16, 0.36, 0.02, (v) => `${Math.round(v * 100)} cm`),
               ]
             : []),
+        ),
+      ];
+    }
+    if (this.tab === 'kit') {
+      return [
+        this.#section(
+          'Body kit',
+          this.#chips('Front', 'frontLip', LIPS, t.frontLip === 'splitter' ? 'splitter' : 'none'),
+          this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], [true, 'Time attack']], !!t.sideSkirts),
+          this.#chips('Rear diffuser', 'diffuser', [[false, 'Stock'], [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], !!t.diffuser),
+          this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody),
+          this.#chips('Wing', 'wing', WINGS, t.wing && t.wing !== 'none' ? 'huge' : 'none'),
+          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. Widebody flares cut the arches back so you can run lower without the tyres hitting.`),
+        ),
+        this.#section(
+          'Details',
+          this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
+          ...(t.towHook && t.towHook !== 'none' ? [this.#swatches('towColor', 'Tow hook colour')] : []),
+          this.#chips('Bonnet pins', 'hoodPins', [[false, 'None'], [true, 'Fitted']], !!t.hoodPins),
         ),
       ];
     }
@@ -1640,6 +1649,7 @@ export class Shop {
       ['Torque', `${Math.round(now.peakNm.nm)} Nm @ ${now.peakNm.rpm}`],
       ['Weight', `${now.mass} kg`],
       ['kg / hp', kgPerHp.toFixed(1)],
+      ['Downforce @ 100 mph', aeroOf(this.tune).lb ? `+${aeroOf(this.tune).lb} lb` : 'Stock'],
     ]) {
       const d = document.createElement('div');
       d.innerHTML = '<span></span><b></b>';
@@ -1794,6 +1804,9 @@ export class Shop {
 
   render() {
     const el = this.el;
+    // Keep your place in the list when an option redraws it (only a new tab starts at the top).
+    const keep = this.lastTab === this.tab ? [...el.querySelectorAll('.shop-body, .shop-panel')].map((n) => n.scrollTop) : null;
+    this.lastTab = this.tab;
     el.innerHTML = '';
 
     // The workshop view: drag to walk round the car, pinch (or scroll) to step in and out.
@@ -1878,7 +1891,13 @@ export class Shop {
       b.type = 'button';
       b.title = name;
       b.setAttribute('aria-label', name);
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
+      // Hand-drawn icons where there's one (tinted like the rest), line icons otherwise.
+      if (DRAWN_ICONS[id]) {
+        const i = document.createElement('span');
+        i.className = 'drawn-icon';
+        i.style.setProperty('--icon', `url(${new URL(`icons/tabs/${DRAWN_ICONS[id]}.png`, document.baseURI).href})`);
+        b.append(i);
+      } else b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
       if (this.tab === id) b.classList.add('sel');
       b.addEventListener('click', () => {
         this.tab = id;
@@ -1928,5 +1947,6 @@ export class Shop {
     body.append(reset);
     panel.append(head, body);
     el.append(stage, panel);
+    if (keep) [...el.querySelectorAll('.shop-body, .shop-panel')].forEach((n, k) => (n.scrollTop = keep[k] ?? 0));
   }
 }

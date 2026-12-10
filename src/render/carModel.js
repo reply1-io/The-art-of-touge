@@ -924,6 +924,23 @@ export class CarModel {
   }
 
   // Rebuild the wheels for a tuning setup: rim style and size, tyre sidewall and camber.
+  // The roof: its height, back edge and half width (from the cabin's painted top).
+  #roof() {
+    if (this.roofInfo) return this.roofInfo;
+    const a = this.paintMesh.geometry.attributes.position;
+    let y = -1;
+    for (let i = 0; i < a.count; i++) y = Math.max(y, a.getY(i));
+    let zRear = 9;
+    let hw = 0;
+    for (let i = 0; i < a.count; i++)
+      if (a.getY(i) > y - 0.04) {
+        zRear = Math.min(zRear, a.getZ(i));
+        hw = Math.max(hw, Math.abs(a.getX(i)));
+      }
+    this.roofInfo = { y, zRear, hw: hw || 0.55 };
+    return this.roofInfo;
+  }
+
   // The materials the livery and damage are drawn on.
   get decalMats() {
     return [this.paintMat, this.glassMat];
@@ -987,14 +1004,14 @@ export class CarModel {
     this.#applyLooks(tune);
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins].join('|');
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ]);
+      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
       this.body.add(this.aeroGroup);
     }
     if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);

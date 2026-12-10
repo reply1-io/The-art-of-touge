@@ -248,7 +248,8 @@ export class Vehicle {
     for (const w of this.wheels) {
       w.rh = w.front ? heights.front : heights.rear;
       w.mountY = s.wheelMountY - w.rh;
-      w.travel = Math.max(0.1, s.suspensionTravel + w.rh);
+      // A widebody's cut-back arches leave the tyre more room to move up before it hits.
+      w.travel = Math.max(0.1, s.suspensionTravel + w.rh + (this.tune?.widebody ? 0.04 : 0));
     }
     const reach = s.suspensionRest + ws.radius;
     // The tyres only ride on the ground (road and terrain meshes), never on a guardrail, wall or
@@ -532,7 +533,7 @@ export class Vehicle {
     }
     // Aero parts: downforce over each axle (grows with speed squared) and a little more drag.
     const tn = this.tune || {};
-    const aeroKey = `${tn.frontLip}|${tn.wing}|${tn.diffuser}`;
+    const aeroKey = `${tn.frontLip}|${tn.wing}|${tn.diffuser}|${tn.widebody}`;
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       this.aero = aeroOf(tn);

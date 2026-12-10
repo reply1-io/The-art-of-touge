@@ -464,6 +464,7 @@ export const TUNABLE_DEFAULTS = {
   towHook: 'none', // 'none' | 'front' | 'both'
   towColor: '#38d13a',
   hoodPins: false,
+  widebody: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
   wheelColor: 'silver', // rim colour (see wheelColorOf: falls back to the wheel's own colour)
