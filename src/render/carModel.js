@@ -3,7 +3,7 @@
 // origin, which rides about 0.62 m above the ground.
 import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
-import { buildAero } from './aero.js';
+import { buildAero, archOf } from './aero.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -1017,6 +1017,18 @@ export class CarModel {
   // With a diffuser fitted, the panel under the rear bumper (the valance) comes off: those
   // triangles are folded away to nothing.
   #cutValance(mesh, arr) {
+    // Widebody: the arches are cut up to the flares' (higher) line.
+    if (this.archCut) {
+      for (const az of [this.spec.frontAxleZ, this.spec.rearAxleZ]) {
+        const { cy, R, hw } = archOf(this.shape, az);
+        for (let t = 0; t < arr.length; t += 9) {
+          const cx = (arr[t] + arr[t + 3] + arr[t + 6]) / 3;
+          const cyT = (arr[t + 1] + arr[t + 4] + arr[t + 7]) / 3;
+          const cz = (arr[t + 2] + arr[t + 5] + arr[t + 8]) / 3;
+          if (Math.abs(cx) > hw - 0.35 && cyT > cy - 0.12 && Math.hypot(cz - az, cyT - cy) < R) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
+        }
+      }
+    }
     if (!this.valanceOff) return;
     // The valance is the underside sweeping up to the tail: the faces lying along the body's
     // bottom line in the last 30 cm.
@@ -1040,8 +1052,9 @@ export class CarModel {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      if (this.valanceOff !== !!tune.diffuser) {
+      if (this.valanceOff !== !!tune.diffuser || this.archCut !== !!tune.widebody) {
         this.valanceOff = !!tune.diffuser;
+        this.archCut = !!tune.widebody;
         this.#refreshBody();
       }
       this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());

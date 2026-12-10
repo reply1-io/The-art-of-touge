@@ -27,6 +27,20 @@ export const TOW_HOOKS = [
 
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
+// A wheel arch with a widebody: its centre (raised 60 mm over stock so a car dropped 60 mm still
+// clears), radius, the sill height below it and the body's half width there.
+export function archOf(shape, az) {
+  const top = shape.section(az).bottom;
+  const sill = Math.min(shape.section(az - 0.7).bottom, shape.section(az + 0.7).bottom);
+  let R = 0.3;
+  for (let d = 0.2; d < 0.6; d += 0.01)
+    if (shape.section(az + d).bottom <= sill + 0.02 && shape.section(az - d).bottom <= sill + 0.02) {
+      R = d;
+      break;
+    }
+  return { cy: top - R + 0.06, R, sill, hw: shape.section(az).hw };
+}
+
 // A rod between two points.
 function rod(a, b, r, mat) {
   const A = new THREE.Vector3(...a);
@@ -202,33 +216,26 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     if (t.towHook === 'both') hook(0.38, shape.section(tail + 0.05).bottom + 0.1, tail - 0.005, -1);
   }
 
-  // ---- Widebody: bolt-on flares round all four arches, standing proud of the body ----
+  // ---- Widebody: bolt-on flares round all four arches, standing proud of the body, reaching
+  // down to the sills; the arch behind is cut to match and lined in black ----
   if (t.widebody) {
     for (const az of [fa, ra]) {
-      // The arch: its top is the body's bottom over the axle; its radius where that drops away.
-      const top = shape.section(az).bottom;
-      const sill = Math.min(shape.section(az - 0.7).bottom, shape.section(az + 0.7).bottom);
-      let R = 0.3;
-      for (let d = 0.2; d < 0.6; d += 0.01)
-        if (shape.section(az + d).bottom <= sill + 0.02 && shape.section(az - d).bottom <= sill + 0.02) {
-          R = d;
-          break;
-        }
-      // Set 60 mm higher than the stock arch, so a car lowered 60 mm still clears it.
-      const cy = top - R + 0.06;
-      const ring = new THREE.Shape();
+      const { cy, R, sill, hw } = archOf(shape, az);
       const r0 = R - 0.005;
       const r1 = R + 0.029; // a slim lip (it's the depth outward that shows)
-      const a0 = -0.12;
-      const a1 = Math.PI + 0.12;
-      // (Wound so its faces point out.)
+      // From the sill on one side, over the top, down to the sill on the other.
+      const a0 = Math.asin(Math.max(-1, Math.min(0, (sill - cy) / R)));
+      const a1 = Math.PI - a0;
+      const ring = new THREE.Shape();
       ring.absarc(0, 0, r0, a0, a1, false);
       ring.absarc(0, 0, r1, a1, a0, true);
-      const geo = new THREE.ExtrudeGeometry(ring, { depth: 0.075, bevelEnabled: false, curveSegments: 18 });
-      const hw = shape.section(az).hw;
+      const geo = new THREE.ExtrudeGeometry(ring, { depth: 0.075, bevelEnabled: false, curveSegments: 22 });
       // Painted like the body (shares its colour), lit on both sides.
       const flareMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, envMap: paintMat.envMap, envMapIntensity: 1 });
       flareMat.color = paintMat.color;
+      // The wheel well liner: a dark half-tube inside the new arch.
+      const liner = new THREE.CylinderGeometry(r0, r0, 0.34, 20, 1, true, a0, a1 - a0);
+      const linerMat = new THREE.MeshLambertMaterial({ color: 0x0b0b0c, side: THREE.DoubleSide });
       for (const side of [1, -1]) {
         const m = new THREE.Mesh(geo, flareMat);
         // The ring is drawn in (z, y) and pushed out sideways from the body.
@@ -236,6 +243,13 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
         m.position.set(side * (hw - 0.02), cy, az);
         m.castShadow = true;
         g.add(m);
+        const l = new THREE.Mesh(liner, linerMat);
+        l.rotation.z = Math.PI / 2;
+        // (After that turn the tube's angle runs from +y round toward +z; start it at the
+        // sill line like the flare.)
+        l.rotation.x = 0;
+        l.position.set(side * (hw - 0.15), cy, az);
+        g.add(l);
       }
     }
   }
