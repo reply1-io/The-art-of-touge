@@ -6,6 +6,7 @@ import { Vehicle } from '../physics/vehicle.js';
 import { SoftBarrier } from '../physics/barrier.js';
 import { CarModel } from '../render/carModel.js';
 import { CAR, TUNABLE_DEFAULTS } from '../config.js';
+import { rivalFor } from './rivals.js';
 import { BotDriver } from './bot.js';
 
 const RECORDS_KEY = 'touge.records.v1';
@@ -56,6 +57,7 @@ export class Race {
     this.records = loadRecords();
     this.active = false;
     this.phase = 'off'; // 'countdown' | 'running' | 'done'
+    this.level = 'medium'; // the tandem rival: 'easy' | 'medium' | 'hard'
     this.mode = 'attack'; // 'attack' | 'battle' | 'tandem' (the rival leads, you chase it close)
     this.q = {};
     this.botQ = {};
@@ -116,11 +118,10 @@ export class Race {
   }
 
   #spawnBot(pose) {
-    // The rival drives your car with your tune: the same power and weight as you. It's a pro,
-    // though: its car control is worth a lot more grip than a mere mortal finds.
-    const mine = { ...TUNABLE_DEFAULTS, ...(this.tune?.() || {}) };
-    const setup = { ...mine, grip: (mine.grip ?? 1) * 1.45 };
-    const key = JSON.stringify(setup);
+    // The rival brings its own car and build for the level (easy / medium / hard).
+    const rv = rivalFor(this.level);
+    const setup = rv.setup;
+    const key = JSON.stringify([rv.car.id, setup]);
     if (this.bot && this.botKey !== key) {
       this.world.removeRigidBody(this.bot.body);
       this.scene.remove(this.botModel.root);
@@ -128,10 +129,10 @@ export class Race {
     }
     this.botKey = key;
     if (!this.bot) {
-      this.bot = new Vehicle(this.world, CAR, setup, 'auto');
+      this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
-      this.botModel = new CarModel(CAR);
-      this.botModel.applySetup({ ...TUNABLE_DEFAULTS, paint: '#16171b', wheel: 'te37', wheelColor: 'gold', rim: 15, profile: 50, numbers: true, number: 86, plateStyle: 'yellow', plateText: 'RIVAL', rideHeight: -30, coilovers: true });
+      this.botModel = new CarModel(rv.car);
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, numbers: true, plateStyle: 'yellow', plateText: 'RIVAL' });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
@@ -153,7 +154,9 @@ export class Race {
       this.curQuat = new THREE.Quaternion();
     }
     // It hangs the tail out through the bends where that makes sense.
-    this.driver = new BotDriver(this.road, { drift: true });
+    this.driver = new BotDriver(this.road, { drift: rv.drift });
+    this.driver.gripScale = rv.gripScale;
+    this.rivalPrize = rv.rival.prize;
     this.bot.body.setGravityScale(1, true);
     this.bot.reset(pose.pos, pose.yaw);
     this.bot.trans.setDrive('D', 0);
@@ -238,7 +241,7 @@ export class Race {
       this.driver.topSpeed = tandem && gap > 30 ? 26 : 42;
       // Like a real leader: with you on its bumper it digs a little deeper (and defends the
       // inside); with you dropping back it settles.
-      this.driver.push = gap > 0 && gap < 12 ? 1.03 : 1;
+      this.driver.push = gap > 0 && gap < 12 ? 1.04 : gap < 0 && gap > -40 ? 1.06 : 1;
       let input = this.driver.drive(this.bot, this.botQ, this.q);
       if (tandem && gap > 45) input = { ...input, throttle: Math.min(input.throttle, 0.2) };
       if (tandem && this.phase === 'running' && gap > -3 && gap < 14) this.closeTime += dt;
@@ -330,8 +333,8 @@ export class Race {
     } else if (this.mode === 'tandem') {
       // A good chase: on its bumper (within ~14 m) for most of the way, or past it.
       this.closePct = this.closeTime / Math.max(1, this.time);
-      won = this.closePct >= 0.6 || (this.botTime === null && this.closePct >= 0.4);
-      earned = won ? this.prize.win : this.prize.lose;
+      won = this.closePct >= 0.6 || this.botTime === null; // (or beat it to the bottom)
+      earned = Math.round(((won ? this.prize.win : this.prize.lose) * (this.rivalPrize ?? 1)) / 10) * 10;
     } else {
       won = this.botTime === null || time < this.botTime;
       earned = won ? this.prize.win : this.prize.lose;

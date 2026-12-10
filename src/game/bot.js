@@ -24,6 +24,7 @@ export class BotDriver {
     this.topSpeed = topSpeed;
     this.line = 0; // current lateral target (m, + = left)
     this.hint = 0;
+    this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
     this.#racingLine();
   }
@@ -92,15 +93,30 @@ export class BotDriver {
   #cornerSpeed(j) {
     // The racing line's bend (never quite straighter than a third of the road's: the line is an
     // estimate and the car isn't exactly on it).
-    const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.33);
+    const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.5);
     if (k < 1e-4) return this.topSpeed;
-    const g = (k > 1 / 18 ? this.hairpinGrip : this.grip) * this.push;
+    const g = (k > 1 / 18 ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 
   // vehicle: the bot's Vehicle; q: its road query { index, lateral, s }; rival: the player's road
   // query or null. Returns a driving input.
   drive(vehicle, q, rival) {
+    const out = this.#driveRaw(vehicle, q, rival);
+    // Never the rails: past the edge of the tarmac and still heading out, ease it back in.
+    const edge = this.road.w.HALF - 0.25;
+    const over = Math.abs(q.lateral) - edge;
+    const outward = Math.sign(q.lateral); // + : toward the left edge
+    const vel = vehicle.body.linvel();
+    const h = this.road.heading[q.index];
+    const latVel = vel.x * Math.cos(h) - vel.z * Math.sin(h); // + : moving left
+    if (over > 0 && latVel * outward > 0.3) {
+      return { ...out, throttle: over > 0.4 ? Math.min(out.throttle, 0.4) : out.throttle, steer: clamp(out.steer + outward * Math.min(0.5, over * 1.2), -1, 1) };
+    }
+    return out;
+  }
+
+  #driveRaw(vehicle, q, rival) {
     const road = this.road;
     const v = Math.max(0, vehicle.forwardSpeed);
     // Fastest speed that still lets it brake down to every corner ahead in time.
@@ -108,7 +124,7 @@ export class BotDriver {
     for (let j = q.index; j < Math.min(road.count - 1, q.index + 140); j += 2) {
       const d = (j - q.index) * 2;
       const vc = this.#cornerSpeed(j);
-      target = Math.min(target, Math.sqrt(vc * vc + 2 * this.brake * d));
+      target = Math.min(target, Math.sqrt(vc * vc + 2 * this.brake * this.gripScale * d));
     }
     // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
@@ -126,6 +142,15 @@ export class BotDriver {
         const cover = Math.abs(kIn) > 1 / 120 ? Math.sign(kIn) * half * 0.8 : rival.lateral;
         line = clamp(line * 0.3 + cover * 0.7, -half, half);
       }
+      // Attack: you're ahead. It sits on your bumper, then goes for the inside of the next bend
+      // (or the side you're not on), to get the place back.
+      if (!overlap && gap > 5 && gap < 30) {
+        const kIn = this.#bendAhead(q, 4, 40);
+        const inside = Math.abs(kIn) > 1 / 120 ? Math.sign(kIn) : 0;
+        const away = -Math.sign(rival.lateral) || 1;
+        const side = inside && Math.sign(rival.lateral) !== inside ? inside : away;
+        if (gap < 14) line = clamp(line * 0.3 + side * half * 0.8, -half, half);
+      }
       if (overlap) {
         const side = Math.sign(rival.lateral - q.lateral) || 1; // + : you're on its left
         const room = rival.lateral - side * 2.3; // as close to you as it may be
@@ -133,7 +158,7 @@ export class BotDriver {
         line = clamp(line, -half, half);
       }
     }
-    const rate = (rival ? 2.2 : 6) / 60; // metres per step it will move across the road
+    const rate = (rival ? 2.2 : 9) / 60; // metres per step it will move across the road
     this.line += clamp(line - this.line, -rate, rate);
     // Overlapping: no drifting toward you either (straight to the target away from you).
     if (overlap) this.line = line;
@@ -156,7 +181,8 @@ export class BotDriver {
     while (err < -Math.PI) err += 2 * Math.PI;
     let steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
-    if (Math.abs(q.lateral - this.line) > 2.2) target = Math.min(target, Math.max(9, v - 1.5));
+    // (Lift only: braking hard while sideways is how a car spins.)
+    const offLine = Math.abs(q.lateral - this.line) > 2.2;
     if (this.drift) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
@@ -164,7 +190,8 @@ export class BotDriver {
     // Traction control of a sort: ease off if the tail is stepping out on its own.
     const tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
     return {
-      throttle: (v < target - 0.5 ? 1 : v < target ? 0.4 : 0) * tc,
+      // Progressive near the target speed (a turbo's late boost would overshoot an on/off foot).
+      throttle: offLine ? 0 : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc,
       brake: v > target + 1.2 ? 1 : 0,
       handbrake: 0,
       clutch: false,

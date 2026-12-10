@@ -22,6 +22,7 @@ import { ExhaustEvents } from './audio/exhaust.js';
 import { DriftScore } from './game/drift.js';
 import { Race } from './game/race.js';
 import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
+import { RIVALS } from './game/rivals.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money } from './game/wallet.js';
@@ -604,10 +605,18 @@ $('btn-tp-go').addEventListener('click', () => {
 });
 
 // ---------- Race menu and results ----------
-const raceChoice = { mode: 'tandem', ghost: settings.ghost !== false };
+const raceChoice = { mode: 'tandem', ghost: settings.ghost !== false, level: settings.rivalLevel || 'medium' };
 function renderRaceMenu() {
   for (const b of document.querySelectorAll('#race-mode button')) b.classList.toggle('sel', b.dataset.mode === raceChoice.mode);
-  for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
+  for (const b of document.querySelectorAll('#race-level button'))
+  b.addEventListener('click', () => {
+    raceChoice.level = b.dataset.level;
+    settings.rivalLevel = raceChoice.level;
+    saveSettings(settings);
+    renderRaceMenu();
+  });
+for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
+  for (const b of document.querySelectorAll('#race-level button')) b.classList.toggle('sel', b.dataset.level === raceChoice.level);
   $('race-ghost-field').classList.toggle('hidden', raceChoice.mode !== 'attack');
   const rec = race?.record;
   const pz = race?.prize;
@@ -616,7 +625,7 @@ function renderRaceMenu() {
     raceChoice.mode === 'attack'
       ? `${best}. Pays up to ${money(Math.round(pz.base * 1.6))}, plus ${money(250)} for a new best.${rec ? '' : ' Your first run becomes the ghost.'}`
       : raceChoice.mode === 'tandem'
-      ? `The rival leads in your car, same power and weight. Stay on its bumper most of the way down to win ${money(pz.win)}. Pass it if you can.`
+      ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the way down to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
 }
 function openRaceMenu() {
@@ -662,6 +671,7 @@ function startRace() {
   run.phase = 'race';
   run.time = 0;
   drift.reset();
+  race.level = raceChoice.level;
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);

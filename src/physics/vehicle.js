@@ -294,14 +294,18 @@ export class Vehicle {
       const c = 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
-      let f = k * w.compression + c * clamp(vel, -1.2, 1.2);
+      let f = k * w.compression + c * clamp(vel, -2.5, 2.5);
       if (w.compression > w.travel) {
         const into = w.compression - w.travel;
-        f += 60000 * into + 900000 * into * into;
+        // A rubber bump stop soaks up a hit rather than handing it back: it's heavily damped
+        // while crushing and gives back only part of its push as it lets go, so a crash or a
+        // hard landing doesn't set the car (the light rear especially) bouncing.
+        const stop = 60000 * into + 900000 * into * into;
+        f += vel > 0 ? stop + 9000 * Math.min(vel, 3) : stop * 0.35;
       }
       // Never pull the car down harder than the spring could (no sticky suspension), and never push
-      // more than the car's own weight times four in one corner.
-      f = Math.min(f, s.mass * G * 4 * 0.25 * 4);
+      // more than about two and a half times the car's weight in one corner.
+      f = Math.min(f, s.mass * G * 2.5);
       w.load = Math.max(0, f);
     }
     // Bottoming out: the bump stop is crushed, or (on a lowered car) the sills reach the road.
