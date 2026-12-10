@@ -417,6 +417,12 @@ export const TIRES = {
     blurb: 'Near-race rubber. Huge grip that almost never lets go on asphalt, but nervous and unpredictable on grass.',
     mu: 1.42, peakAngle: 0.11, peakSlip: 0.11, slide: 0.8, falloff: 1.4, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
   },
+  race: {
+    name: 'Race slick',
+    blurb: 'Full race compound. So much grip it never lets go: no wheelspin, no slides, on rails everywhere.',
+    // Grip far beyond anything the car can put through it, and none lost past the limit.
+    mu: 4, peakAngle: 0.2, peakSlip: 0.2, slide: 1, falloff: 0, gravel: 0.9, grass: 0.8, grassNoise: 0,
+  },
 };
 
 export const DIFFS = {
@@ -676,7 +682,7 @@ export function wheelSetup(t) {
   const rim = RIM_SIZES.includes(t.rim) ? t.rim : 14;
   // Stretched tyres (stance): a tyre two sizes narrower than the rim, pulled over it so the
   // sidewalls angle in. Not made in semi-slick.
-  const stretched = !!t.stretch && t.tire !== 'semi';
+  const stretched = !!t.stretch && t.tire !== 'semi' && t.tire !== 'race';
   const rimWidth = TYRE_WIDTH[rim];
   const width = stretched ? rimWidth - 30 : rimWidth;
   const profile = clamp(t.profile ?? 65, 30, 75);

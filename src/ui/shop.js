@@ -1235,9 +1235,9 @@ export class Shop {
           this.#slider('tireWidthFront', 'Front tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthFront: v }).widthFront} mm${v > 0 ? ' · more front grip' : v < 0 ? ' · less front grip' : ''}`),
           this.#slider('tireWidthRear', 'Rear tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthRear: v }).widthRear} mm${v > 0 ? ' · more rear grip' : v < 0 ? ' · less rear grip' : ''}`),
           this.#slider('profile', 'Sidewall', 30, 75, 5, (v) => `${v}% · ${v <= 40 ? 'Stretched thin' : v <= 50 ? 'Low profile' : v <= 60 ? 'Sporty' : 'Tall & soft'}`),
-          ...(t.tire !== 'semi'
+          ...(t.tire !== 'semi' && t.tire !== 'race'
             ? [this.#chips('Tyre fit', 'stretch', [[false, 'Normal'], [true, 'Stretched']])]
-            : [this.#hint('Stretched tyres are not made in semi-slick.')]),
+            : [this.#hint(`Stretched tyres are not made in ${t.tire === 'race' ? 'race slick' : 'semi-slick'}.`)]),
         ),
       ];
     }

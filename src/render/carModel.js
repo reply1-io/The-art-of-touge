@@ -713,14 +713,10 @@ export class CarModel {
     this.trimMesh = new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat);
     body.add(this.trimMesh);
     const moldings = allTrim.filter((p) => p.molding);
-    // The rear impact bumper's rubber strip: the bottom of it is where a diffuser's cut starts.
-    // (The bumper's main strip is the highest rubber piece across the tail: its bottom edge.)
-    let stripY = -Infinity;
-    for (const p of moldings) {
-      if (!p.pts.every((q) => q[2] < shape.tail + 0.15)) continue;
-      stripY = Math.max(stripY, Math.min(...p.pts.map((q) => q[1])));
-    }
-    this.rearStripY = Number.isFinite(stripY) ? stripY : null;
+    // The rear bumper's lowest rubber strip: a diffuser takes the panel below it, never the bumper.
+    let lowStrip = Infinity;
+    for (const p of moldings) for (const q of p.pts) if (q[2] < shape.tail + 0.15) lowStrip = Math.min(lowStrip, q[1]);
+    this.bumperBottom = Number.isFinite(lowStrip) ? lowStrip - 0.01 : Infinity;
     if (moldings.length) {
       const pos = [];
       const uv = [];
@@ -1045,9 +1041,7 @@ export class CarModel {
     for (let t = 0; t < arr.length; t += 9) {
       const cy = (arr[t + 1] + arr[t + 4] + arr[t + 7]) / 3;
       const cz = (arr[t + 2] + arr[t + 5] + arr[t + 8]) / 3;
-      // Under the rear impact bumper (E30): everything at the tail below the bumper's strip.
-      const underBumper = this.rearStripY != null && cz < tail + 0.16 && cy < this.rearStripY - 0.015;
-      if ((cz < zCut && cy < this.shape.section(cz).bottom + 0.035) || underBumper) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
+      if (cz < zCut && cy < this.shape.section(cz).bottom + 0.035 && cy < (this.bumperBottom ?? Infinity)) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
     }
   }
 

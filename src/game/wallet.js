@@ -9,7 +9,7 @@ export const START_MONEY = 3000;
 // key -> option value -> price. Anything not listed is free; the stock option is always owned.
 export const PRICES = {
   engine: { stock: 0 },
-  tire: { drift: 360, stock: 0, street: 640, semi: 1100 },
+  tire: { drift: 360, stock: 0, street: 640, semi: 1100, race: 2400 },
   frontLip: { none: 0, splitter: 650 },
   sideSkirts: { false: 0, true: 320 },
   diffuser: { false: 0, true: 480 },
