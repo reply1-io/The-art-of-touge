@@ -23,6 +23,8 @@ import { DriftScore } from './game/drift.js';
 import { Race } from './game/race.js';
 import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
 import { RIVALS } from './game/rivals.js';
+import { CAREER, careerState, beatRival } from './game/career.js';
+import { Damage } from './game/damage.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money } from './game/wallet.js';
@@ -225,6 +227,7 @@ function blobShadow() {
 
 const hud = new Hud($('hud'));
 const input = new Input($('controls'));
+input.onPad = () => toast('CONTROLLER CONNECTED', 2);
 const rig = new CameraRig(camera);
 const audio = new CarAudio();
 const exhaustEvents = new ExhaustEvents();
@@ -608,15 +611,9 @@ $('btn-tp-go').addEventListener('click', () => {
 const raceChoice = { mode: 'tandem', ghost: settings.ghost !== false, level: settings.rivalLevel || 'medium' };
 function renderRaceMenu() {
   for (const b of document.querySelectorAll('#race-mode button')) b.classList.toggle('sel', b.dataset.mode === raceChoice.mode);
-  for (const b of document.querySelectorAll('#race-level button'))
-  b.addEventListener('click', () => {
-    raceChoice.level = b.dataset.level;
-    settings.rivalLevel = raceChoice.level;
-    saveSettings(settings);
-    renderRaceMenu();
-  });
-for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
-  for (const b of document.querySelectorAll('#race-level button')) b.classList.toggle('sel', b.dataset.level === raceChoice.level);
+  for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
+  for (const b of document.querySelectorAll('#race-level button')) b.classList.toggle('sel', !raceChoice.career && b.dataset.level === raceChoice.level);
+  renderCareer();
   $('race-ghost-field').classList.toggle('hidden', raceChoice.mode !== 'attack');
   const rec = race?.record;
   const pz = race?.prize;
@@ -624,10 +621,61 @@ for (const b of document.querySelectorAll('#race-ghost button')) b.classList.tog
   $('race-info').textContent =
     raceChoice.mode === 'attack'
       ? `${best}. Pays up to ${money(Math.round(pz.base * 1.6))}, plus ${money(250)} for a new best.${rec ? '' : ' Your first run becomes the ghost.'}`
+      : raceChoice.mode === 'tandem' && raceChoice.career
+      ? `${raceChoice.career.name}, ${raceChoice.career.title.toLowerCase()}: ${raceChoice.career.line} ${RIVALS[raceChoice.level].name} level. Stay on the bumper most of the way down, or get past, to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}.`
       : raceChoice.mode === 'tandem'
       ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the way down to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
 }
+// The career: every rival in order, beaten ones ticked, the next one open, the rest locked. A
+// rival on another road takes you there (the game reloads onto that road).
+function renderCareer() {
+  const box = $('race-career');
+  box.textContent = '';
+  CAREER.forEach((r, k) => {
+    const state = careerState(k);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `career-card ${state}${raceChoice.career?.id === r.id ? ' sel' : ''}${r.boss ? ' boss' : ''}`;
+    const road = TRACKS[r.road]?.name || r.road;
+    b.innerHTML = '<strong></strong><span></span><em></em>';
+    b.querySelector('strong').textContent = state === 'locked' ? '???' : r.name;
+    b.querySelector('span').textContent = state === 'locked' ? road : `${road} · ${RIVALS[r.level].name}`;
+    b.querySelector('em').textContent = state === 'beaten' ? 'BEATEN' : state === 'next' ? (r.boss ? 'FINAL' : 'NEXT') : 'LOCKED';
+    b.addEventListener('click', () => {
+      if (state === 'locked') {
+        toast('BEAT THE RIVALS BEFORE THEM FIRST', 1.8);
+        return;
+      }
+      if (r.road !== settings.map) {
+        // Off to that rival's road.
+        settings.map = r.road;
+        settings.stage = -1;
+        saveSettings(settings);
+        try {
+          sessionStorage.setItem('touge.openCareer', r.id);
+        } catch {
+          // (You'll pick them again from the menu.)
+        }
+        location.reload();
+        return;
+      }
+      raceChoice.career = raceChoice.career?.id === r.id ? null : r;
+      if (raceChoice.career) raceChoice.level = r.level;
+      renderRaceMenu();
+    });
+    box.append(b);
+  });
+}
+for (const b of document.querySelectorAll('#race-level button'))
+  b.addEventListener('click', () => {
+    raceChoice.career = null;
+    raceChoice.level = b.dataset.level;
+    settings.rivalLevel = raceChoice.level;
+    saveSettings(settings);
+    renderRaceMenu();
+  });
+
 function openRaceMenu() {
   document.body.classList.add('in-menu');
   $('title').classList.add('hidden');
@@ -672,6 +720,7 @@ function startRace() {
   run.time = 0;
   drift.reset();
   race.level = raceChoice.level;
+  race.career = raceChoice.mode === 'tandem' ? raceChoice.career : null;
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
@@ -682,11 +731,20 @@ $('btn-res-free').addEventListener('click', () => {
   resetCar();
 });
 function showResults(r) {
-  $('res-title').textContent = r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
+  // Career: beating a rival unlocks the next.
+  let careerNote = '';
+  if (r.mode === 'tandem' && r.career) {
+    if (r.won) {
+      const next = beatRival(r.career.id);
+      careerNote = r.career.boss ? ' The mountain is yours.' : next ? ` Next up: ${next.name} on ${TRACKS[next.road]?.name || next.road}.` : '';
+      if (raceChoice.career?.id === r.career.id) raceChoice.career = next && next.road === settings.map ? next : null;
+    } else careerNote = ` ${r.career.name} got away. Again?`;
+  }
+  $('res-title').textContent = r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
   $('res-detail').textContent =
     r.mode === 'tandem'
-      ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).`
+      ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
       : r.mode === 'battle'
       ? r.botTime !== null
         ? `Rival: ${formatTime(r.botTime)}`
@@ -1328,6 +1386,8 @@ function exhaustFlames(model, ev, dt, st) {
 // engine sound as on the road, with whatever intake, turbo and exhaust are fitted.
 let revCar = null;
 let traffic;
+let damage = null;
+let cheerTimer = 0;
 const revExhaust = new ExhaustEvents();
 shop.onRev = () => {
   if (!revCar) {
@@ -1410,6 +1470,20 @@ function handleEvents(events) {
   for (const ev of events) {
     if (ev.type === 'gear' && tr.mode !== 'auto') {
       if (tr.requestGear(ev.gear, vehicle.forwardSpeed)) shifter.setGear(ev.gear);
+    } else if (ev.type === 'shift') {
+      // Controller bumpers: up and down through the gears (manual), or D / R in an automatic.
+      if (tr.mode === 'auto') {
+        if (ev.dir < 0 && vehicle.forwardSpeed < 1) tr.setDrive('R', vehicle.forwardSpeed);
+        else if (ev.dir > 0) tr.setDrive('D', vehicle.forwardSpeed);
+        continue;
+      }
+      const g = Math.max(-1, Math.min(tr.gears.length, tr.gear + ev.dir));
+      if (g === -1 && vehicle.forwardSpeed > 1) continue;
+      if (tr.requestGear(g, vehicle.forwardSpeed)) shifter.setGear(g);
+    } else if (ev.type === 'pause') {
+      setPaused(!paused);
+    } else if (ev.type === 'camera') {
+      $('btn-cam').click();
     } else if (ev.type === 'drive') {
       tr.setDrive(ev.drive, vehicle.forwardSpeed);
     } else if (ev.type === 'start') {
@@ -1677,6 +1751,69 @@ function passBy() {
       const near = side > 0 ? 1 : 0.55;
       audio.whoosh(((speed - 15) / 30) * near, -side * 0.7);
     }
+  }
+}
+
+// ---------- Damage: scrapes and dents that stay on the car ----------
+const dmgP = new THREE.Vector3();
+const dmgV = new THREE.Vector3();
+const dmgQ = new THREE.Quaternion();
+let dmgClock = 0;
+let dmgDraw = 0;
+let dmgSave = 0;
+let dmgPrevV = null;
+// A contact at world point (x, y, z): score the paint where it touched, and dent it on a hard hit.
+function hurt(x, y, z, strength, hard, dt) {
+  if (!damage) return;
+  dmgP.set(x, y, z);
+  carModel.body.worldToLocal(dmgP);
+  // Keep it on the body (contacts can sit a little outside the panels).
+  const p = [Math.max(-0.9, Math.min(0.9, dmgP.x)), Math.max(0.25, Math.min(1.3, dmgP.y)), Math.max(-2.25, Math.min(2.25, dmgP.z))];
+  if (hard > 0) damage.dent(p, hard);
+  if (dmgClock <= 0 && strength > 0.05) {
+    const v = vehicle.body.linvel();
+    dmgV.set(-v.x, 0, -v.z);
+    dmgQ.copy(carModel.root.quaternion).invert();
+    dmgV.applyQuaternion(dmgQ);
+    const sp = dmgV.length();
+    if (sp > 2) damage.scrape(p, [dmgV.x / sp, 0, dmgV.z / sp], sp * 0.14, Math.min(1, strength));
+  }
+}
+
+function updateDamage(dt) {
+  if (!damage) return;
+  const v = vehicle.body.linvel();
+  // A sudden change of velocity that the tyres didn't make: something hit the car.
+  const dv = dmgPrevV ? Math.hypot(v.x - dmgPrevV.x, v.y - dmgPrevV.y, v.z - dmgPrevV.z) : 0;
+  dmgPrevV = { x: v.x, y: v.y, z: v.z };
+  const speed = Math.hypot(v.x, v.z);
+  dmgClock -= dt;
+  if (speed > 2) {
+    for (const c of barrier.contacts) hurt(c.x, c.y, c.z, c.f / 40000, barrier.impact > 32000 && dv > 2.5 ? Math.min(1, (barrier.impact - 32000) / 60000 + dv / 14) : 0, dt);
+    for (const col of [vehicle.collider, vehicle.cabinCollider]) {
+      world.contactPairsWith(col, (other) => {
+        world.contactPair(col, other, (m) => {
+          for (let i = 0; i < Math.min(2, m.numSolverContacts()); i++) {
+            const pt = m.solverContactPoint(i);
+            hurt(pt.x, pt.y, pt.z, 0.7, dv > 3 ? Math.min(1, dv / 12) : 0, dt);
+          }
+        });
+      });
+    }
+  }
+  if (dmgClock <= 0) dmgClock = 0.14;
+  if (damage.dirty) {
+    dmgDraw -= dt;
+    if (dmgDraw <= 0) {
+      dmgDraw = 0.3;
+      damage.dirty = false;
+      carModel.setDamage(damage);
+      dmgSave = 2;
+    }
+  }
+  if (dmgSave > 0) {
+    dmgSave -= dt;
+    if (dmgSave <= 0) damage.save();
   }
 }
 
@@ -2078,6 +2215,10 @@ function frame(now) {
   const portrait = window.innerHeight > window.innerWidth && matchMedia('(pointer: coarse)').matches;
   const active = running && !paused && !portrait;
   const controls = input.poll(dt);
+  // A controller's Start unpauses (and pauses) from anywhere in the game.
+  if (!active && running && controls.events.some((e) => e.type === 'pause')) setPaused(!paused);
+  // With a controller in use, the on-screen pedals and wheel get out of the way.
+  document.body.classList.toggle('pad', !!controls.pad);
   if (active) {
     handleEvents(controls.events);
     accumulator += dt;
@@ -2107,6 +2248,7 @@ function frame(now) {
     updateWeather(dt);
     checkHome();
     throwSparks();
+    updateDamage(dt);
     passBy();
     deer.update(dt, run.hint, Math.max(0, vehicle.forwardSpeed));
     drift.update(dt, vehicle, barrier.touching && barrier.impact > 9000);
@@ -2142,6 +2284,21 @@ function frame(now) {
   if (active || !running) smoke.update(active ? dt : 0, timePreset.rain ? { body: vehicle.body, wheels: [] } : vehicle);
   spray.update(active ? dt : 0, timePreset.rain ? 1 : 0, vehicle, (st) => audio.splash?.(st));
   if (active) ambience.update(dt, settings.time, !!timePreset.rain);
+  // Galleries cheer as you go by: quick and close gets the biggest roar (and a slide, more).
+  cheerTimer -= dt;
+  if (active && cheerTimer <= 0 && mountain.cheerAt) {
+    const cp = carModel.root.position;
+    const mph = vehicle.body.linvel();
+    const spd = Math.hypot(mph.x, mph.z);
+    if (spd > 11) {
+      const n = mountain.cheerAt(cp.x, cp.z, 16);
+      if (n >= 3) {
+        const slide = Math.min(1, Math.abs(vehicle.slideAngle) * 2.5);
+        ambience.cheer(Math.min(1, 0.35 + n / 20 + slide * 0.3 + (spd - 11) / 40));
+        cheerTimer = 4;
+      }
+    }
+  }
   // In-car view: cockpit on, arms follow the wheel, the shifter and the handbrake.
   carModel.setInterior(running && rig.mode === 'cockpit' && !window.__touge?.debugCam);
   if (vehicle.trans.gear !== lastGear) {
@@ -2281,6 +2438,10 @@ async function boot() {
     return true;
   });
   carModel = new CarModel(CAR);
+  damage = new Damage(CAR.id);
+  carModel.setDamage(damage);
+  shop.damage = damage;
+  shop.onRepair = () => carModel.setDamage(damage);
   carModel.applySetup(tune);
   headlight.color.setHex(HEADLIGHTS.white[1]);
   scene.add(carModel.root);
@@ -2322,6 +2483,17 @@ async function boot() {
   miniMap = new MiniMap($('minimap'), mountain);
   $('loading').textContent = '';
   try {
+    const careerId = sessionStorage.getItem('touge.openCareer');
+    if (careerId) {
+      sessionStorage.removeItem('touge.openCareer');
+      const r = CAREER.find((x) => x.id === careerId);
+      if (r) {
+        raceChoice.mode = 'tandem';
+        raceChoice.career = r;
+        raceChoice.level = r.level;
+        openRaceMenu();
+      }
+    }
     if (sessionStorage.getItem('touge.openShop')) {
       sessionStorage.removeItem('touge.openShop');
       const tab = sessionStorage.getItem('touge.shopTab');
@@ -2334,7 +2506,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

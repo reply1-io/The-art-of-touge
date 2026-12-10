@@ -468,8 +468,9 @@ export class Mountain {
     this.#buildRoadSigns();
     this.#buildJunctionSigns();
     this.#buildStops();
-    // Real roads: people at the roadside filming, and the cars they came in.
-    if (this.track.real) this.#buildCrowds(world);
+    // People at the roadside filming, and the cars they came in: thin on the real roads, a proper
+    // gallery at the hairpins everywhere.
+    if (!this.track.world) this.#buildCrowds(world);
     this.#buildLake();
     this.#buildTown();
     this.#buildLines();
@@ -737,7 +738,7 @@ export class Mountain {
   // watch you go by. Grouped by stretch of road so the distance culling hides them in batches.
   #buildCrowds(world) {
     // Quiet roads: hardly anyone about, the odd car pulled over, a couple of people at a lot.
-    const crowd = crowdsFor(this.road, this.terrain, { seed: this.road.count, busy: 0.2 });
+    const crowd = crowdsFor(this.road, this.terrain, { seed: this.road.count, busy: 0.35, hairpins: 1 });
     addCrowdColliders(world, crowd);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const shapes = new Map();
@@ -754,7 +755,7 @@ export class Mountain {
       if (!groups.has(k)) groups.set(k, { group: new THREE.Group(), people: [], x: 0, z: 0 });
       const g = groups.get(k);
       g.group.add(m);
-      g.people.push({ m, yaw: p.yaw, x: p.x, z: p.z, phase: (p.x * 7.3 + p.z) % 6.28 });
+      g.people.push({ m, yaw: p.yaw, x: p.x, y: p.y, z: p.z, phase: (p.x * 7.3 + p.z) % 6.28 });
     }
     for (const c of crowd.cars) {
       const car = parkedCar(c.paint);
@@ -774,7 +775,24 @@ export class Mountain {
     this.crowdTime = 0;
   }
 
-  // The people near the car turn to follow it, and shift their weight now and then.
+  // How many people are watching from within `r` metres of (x, z): the gallery you're passing.
+  // Those people start cheering (a bounce and arms up, for a few seconds).
+  cheerAt(x, z, r = 16) {
+    if (!this.crowds) return 0;
+    let n = 0;
+    for (const g of this.crowds) {
+      if ((g.x - x) ** 2 + (g.z - z) ** 2 > 140 * 140) continue;
+      for (const p of g.people)
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) {
+          n++;
+          p.cheer = 3 + Math.random();
+        }
+    }
+    return n;
+  }
+
+  // The people near the car turn to follow it, and shift their weight now and then; cheering
+  // ones bounce on their toes.
   #updateCrowds(cam, dt) {
     if (!this.crowds) return;
     this.crowdTime += dt;
@@ -782,6 +800,10 @@ export class Mountain {
     for (const g of this.crowds) {
       if (!g.group.visible || (g.x - cam.x) ** 2 + (g.z - cam.z) ** 2 > 200 * 200) continue;
       for (const p of g.people) {
+        if (p.cheer > 0) {
+          p.cheer -= dt;
+          p.m.position.y = p.y + Math.abs(Math.sin(t * 9 + p.phase * 3)) * 0.16 * Math.min(1, p.cheer);
+        } else if (p.m.position.y !== p.y) p.m.position.y = p.y;
         const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2;
         let want = p.yaw + Math.sin(t * 0.4 + p.phase) * 0.25;
         if (d2 < 110 * 110) {

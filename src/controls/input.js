@@ -106,8 +106,48 @@ export class Input {
     return false;
   }
 
+  // Controllers (Xbox / PlayStation layout through the standard mapping, or a wheel): the left
+  // stick or wheel steers, triggers are throttle and brake, A / Cross handbrake, B / Circle
+  // clutch, bumpers shift down and up, Start pauses, Y / Triangle starts the engine, View /
+  // Select changes the camera.
+  #pad() {
+    const pads = navigator.getGamepads?.() || [];
+    let pad = null;
+    for (const p of pads) if (p && p.connected) pad = pad || p;
+    if (!pad) return null;
+    const btn = (i) => pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
+    const val = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
+    const prev = this.padPrev || [];
+    const now = pad.buttons.map((b, i) => btn(i));
+    const tapped = (i) => now[i] && !prev[i];
+    this.padPrev = now;
+    if (!this.padSeen) {
+      this.padSeen = true;
+      this.onPad?.(pad.id);
+    }
+    // Steering: a small dead zone, then a gentle curve for fine control near the centre.
+    const raw = pad.axes[0] || 0;
+    const dz = 0.08;
+    const mag = Math.max(0, (Math.abs(raw) - dz) / (1 - dz));
+    const steer = Math.sign(raw) * mag ** 1.5;
+    // Triggers (buttons 6 and 7 on a standard pad); some wheels put pedals on axes instead.
+    let throttle = val(7);
+    let brake = val(6);
+    if (pad.mapping !== 'standard' && pad.axes.length > 2) {
+      throttle = Math.max(throttle, clamp((1 - (pad.axes[2] ?? 1)) / 2, 0, 1));
+      brake = Math.max(brake, clamp((1 - (pad.axes[3] ?? 1)) / 2, 0, 1));
+    }
+    if (tapped(5)) this.events.push({ type: 'shift', dir: 1 });
+    if (tapped(4)) this.events.push({ type: 'shift', dir: -1 });
+    if (tapped(3)) this.events.push({ type: 'start' });
+    if (tapped(9)) this.events.push({ type: 'pause' });
+    if (tapped(8)) this.events.push({ type: 'camera' });
+    return { steer, throttle, brake, handbrake: btn(0) ? 1 : 0, clutch: btn(1), active: Math.abs(raw) > dz || throttle > 0.05 || brake > 0.05 };
+  }
+
   // Returns this frame's driver inputs. steer: -1 full left .. +1 full right.
   poll(dt) {
+    const pad = this.#pad();
     const k = this.keys;
     // Steering buttons behave like keys: the wheel eases in while held and returns when let go.
     const keyLeft = k.has('ArrowLeft') || k.has('KeyA') || this.#isHeld('left');
@@ -124,12 +164,15 @@ export class Input {
     }
     const events = this.events;
     this.events = [];
+    // A controller's stick steers directly (it's already smooth); otherwise touch / keys.
+    const padSteer = pad && Math.abs(pad.steer) > 0.001 && !keyboard && this.steerPointer === null;
     return {
-      throttle: this.#isHeld('gas') || k.has('ArrowUp') || k.has('KeyW') ? 1 : 0,
-      brake: this.#isHeld('brake') || k.has('ArrowDown') || k.has('KeyS') ? 1 : 0,
-      handbrake: this.#isHeld('handbrake') || k.has('Space') ? 1 : 0,
-      clutch: this.#isHeld('clutch') || k.has('ShiftLeft') || k.has('ShiftRight'),
-      steer: this.steerValue,
+      throttle: Math.max(this.#isHeld('gas') || k.has('ArrowUp') || k.has('KeyW') ? 1 : 0, pad?.throttle ?? 0),
+      brake: Math.max(this.#isHeld('brake') || k.has('ArrowDown') || k.has('KeyS') ? 1 : 0, pad?.brake ?? 0),
+      handbrake: Math.max(this.#isHeld('handbrake') || k.has('Space') ? 1 : 0, pad?.handbrake ?? 0),
+      clutch: this.#isHeld('clutch') || k.has('ShiftLeft') || k.has('ShiftRight') || !!pad?.clutch,
+      steer: padSteer ? pad.steer : this.steerValue,
+      pad: !!pad,
       events,
     };
   }

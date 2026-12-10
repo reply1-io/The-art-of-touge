@@ -2,6 +2,7 @@
 // Body space matches the physics body: +x left, +y up, +z forward; the origin is the physics body
 // origin, which rides about 0.62 m above the ground.
 import * as THREE from 'three';
+import { Decals, hasLivery } from './decals.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -702,7 +703,8 @@ export class CarModel {
     // reflect what is round the car (the cube map above): sharp in the clear coat, soft below.
     const gloss = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMap: this.cubeRT.texture, envMapIntensity: 1.0 };
     this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, vertexColors: true, flatShading: true, ...gloss });
-    body.add(new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat));
+    this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
+    body.add(this.paintMesh);
     this.cabinTop = new THREE.Mesh(polyGeometry(white(shell.cabinTop)), this.paintMat);
     body.add(this.cabinTop);
     // Rubber side and bumper strips carry a photo of real E30 moulding; the rest of the trim is flat.
@@ -746,6 +748,8 @@ export class CarModel {
     plate.rotation.y = Math.PI;
     body.add(plate);
     this.glass = new THREE.Mesh(polyGeometry(cabin.glass), glassMat);
+    this.glassMat = glassMat;
+    this.designStrokes = design?.paintLayer?.length ? design.paintLayer : null;
     body.add(this.glass);
     this.shellMats = [this.paintMat, flat];
     // From inside, the backs of the body panels are the cabin's dark trim (pillars, door tops,
@@ -919,8 +923,69 @@ export class CarModel {
   }
 
   // Rebuild the wheels for a tuning setup: rim style and size, tyre sidewall and camber.
+  // The materials the livery and damage are drawn on.
+  get decalMats() {
+    return [this.paintMat, this.glassMat];
+  }
+
+  // The windscreen's top edge and the roof (for a screen banner, a two-tone roof or bonnet).
+  glassEdge() {
+    const a = this.glass.geometry.attributes.position;
+    let y = -1;
+    let z1 = -9;
+    for (let i = 0; i < a.count; i++) if (a.getZ(i) > 0) y = Math.max(y, a.getY(i));
+    let z0 = 9;
+    let roofRear = 9;
+    for (let i = 0; i < a.count; i++) {
+      const vy = a.getY(i);
+      const vz = a.getZ(i);
+      if (vz > 0) z1 = Math.max(z1, vz);
+      if (vy > y - 0.05) {
+        roofRear = Math.min(roofRear, vz);
+        if (vz > -0.4) z0 = Math.min(z0, vz);
+      }
+    }
+    return { y, z0: z0 === 9 ? 0 : z0, z1: z1 === -9 ? 0.8 : z1, roofRear: roofRear === 9 ? -1 : roofRear };
+  }
+
+  // Livery and damage (the player's car, and the rival): drawn on the paint layer when there's
+  // any (cars without stay as they were, no extra texture).
+  #decals() {
+    if (!this.decals && typeof document !== 'undefined') this.decals = new Decals(this);
+    return this.decals;
+  }
+
+  // Damage: { strokes (scrapes and scuffs), dents: [{ p, n, s }] } in car space.
+  setDamage(damage) {
+    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length) return;
+    this.#decals()?.draw(this.decals.look ?? this.lastLook, damage);
+    // Dents: push the paint in, deepest at the middle (a few centimetres at most).
+    const g = this.paintMesh.geometry;
+    const pos = g.attributes.position;
+    this.basePos ??= pos.array.slice();
+    pos.array.set(this.basePos);
+    for (const d of damage?.dents || []) {
+      const R = 0.18 + d.s * 0.22;
+      const depth = 0.012 + d.s * 0.03;
+      for (let i = 0; i < pos.count; i++) {
+        const dx = this.basePos[i * 3] - d.p[0];
+        const dy = this.basePos[i * 3 + 1] - d.p[1];
+        const dz = this.basePos[i * 3 + 2] - d.p[2];
+        const r = Math.hypot(dx, dy, dz);
+        if (r >= R) continue;
+        const k = depth * (1 - r / R) ** 2;
+        pos.array[i * 3] -= d.n[0] * k;
+        pos.array[i * 3 + 1] -= d.n[1] * k;
+        pos.array[i * 3 + 2] -= d.n[2] * k;
+      }
+    }
+    pos.needsUpdate = true;
+  }
+
   applySetup(tune) {
     this.#applyLooks(tune);
+    this.lastLook = tune;
+    if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
     if (this.clay) {
       this.clayMat ??= new THREE.MeshLambertMaterial({ color: 0x808080, flatShading: true, side: THREE.DoubleSide });
       this.body.traverse((o) => {

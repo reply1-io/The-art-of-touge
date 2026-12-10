@@ -8,6 +8,7 @@ import {
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
+import { STRIPES, TONES, BANNERS, STICKERS } from '../render/decals.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -38,7 +39,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'bannerText', 'stickers'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -971,6 +972,11 @@ export class Shop {
 
   #applyCar() {
     seatCar(this.car, CAR, this.tune, this.fake, this.table.userData.lift > 0);
+    // The car on the stand shows its knocks too (until they're repaired).
+    if (this.damage && this.shownDamage !== this.damage.strokes.length + this.damage.dents.length * 1000) {
+      this.shownDamage = this.damage.strokes.length + this.damage.dents.length * 1000;
+      this.car.setDamage(this.damage);
+    }
   }
 
   #change(key, value, rerender = false) {
@@ -1152,6 +1158,17 @@ export class Shop {
     if (this.tab === 'body') {
       return [
         this.#section('Paint', this.#paint()),
+        this.#section(
+          'Livery',
+          this.#chips('Stripes', 'stripes', STRIPES, t.stripes || 'none'),
+          ...(t.stripes && t.stripes !== 'none' ? [this.#swatches('stripeColor', 'Stripe colour')] : []),
+          this.#chips('Two-tone', 'twoTone', TONES, t.twoTone || 'none'),
+          ...(t.twoTone && t.twoTone !== 'none' ? [this.#swatches('toneColor', 'Second colour')] : []),
+          this.#chips('Screen banner', 'banner', BANNERS, t.banner || 'none'),
+          ...(t.banner && t.banner !== 'none' ? [this.#textField('bannerText', 'Banner text', 16, 'ART OF TOUGE')] : []),
+          this.#chips('Stickers', 'stickers', STICKERS, t.stickers || 'none'),
+        ),
+        ...(this.damage ? [this.#repair()] : []),
         this.#section(
           'Number boards',
           this.#chips('On the doors', 'numbers', [[false, 'None'], [true, 'Fitted']]),
@@ -1389,6 +1406,80 @@ export class Shop {
     this.tune.engine = id;
     this.onChange();
     this.onEngine?.();
+  }
+
+  // A row of colour swatches for a livery colour.
+  #swatches(key, label) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const row = document.createElement('div');
+    row.className = 'shop-paint shop-paint-mini';
+    const cur = (this.tune[key] || '#111111').toLowerCase();
+    for (const [nm, hex] of [['Black', '#111111'], ['White', '#f2f2ee'], ...PAINTS.slice(0, 14)]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = nm;
+      b.setAttribute('aria-label', nm);
+      b.style.background = hex;
+      if (cur === hex.toLowerCase()) b.classList.add('sel');
+      b.addEventListener('click', () => this.#change(key, hex, true));
+      row.append(b);
+    }
+    wrap.append(name, row);
+    return wrap;
+  }
+
+  // A short line of text (upper case as you type).
+  #textField(key, label, max, placeholder) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = max;
+    input.placeholder = placeholder;
+    input.className = 'shop-text';
+    input.value = this.tune[key] || '';
+    input.addEventListener('input', () => {
+      input.value = input.value.toUpperCase();
+      this.#change(key, input.value);
+    });
+    wrap.append(name, input);
+    return wrap;
+  }
+
+  // The body shop: knock out the dents and polish out the scrapes.
+  #repair() {
+    const d = this.damage;
+    const cost = d.repairCost;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'big';
+    b.textContent = cost ? `REPAIR ${money(cost)}` : 'NO DAMAGE';
+    b.disabled = !cost;
+    b.addEventListener('click', () => {
+      const w = this.wallet;
+      if (w && !w.unlimited && w.money < cost) {
+        this.flashMsg = `Not enough money: ${money(cost)} needed`;
+        this.render();
+        return;
+      }
+      if (w && !w.unlimited) {
+        w.money -= cost;
+        w.save();
+      }
+      d.repair();
+      this.onRepair?.();
+      this.shownDamage = -1;
+      this.#applyCar();
+      this.flashMsg = 'Good as new';
+      this.render();
+    });
+    const what = d.dents.length ? `${d.dents.length} dent${d.dents.length > 1 ? 's' : ''} and scrapes` : d.strokes.length ? 'Scrapes in the paint' : 'Straight and clean';
+    return this.#section('Body shop', this.#hint(what), b);
   }
 
   // Plate text: up to 7 letters and numbers, upper case as you type.

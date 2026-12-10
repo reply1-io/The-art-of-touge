@@ -119,9 +119,9 @@ export class Race {
 
   #spawnBot(pose) {
     // The rival brings its own car and build for the level (easy / medium / hard).
-    const rv = rivalFor(this.level);
+    const rv = rivalFor(this.level, this.career?.car);
     const setup = rv.setup;
-    const key = JSON.stringify([rv.car.id, setup]);
+    const key = JSON.stringify([rv.car.id, setup, this.career?.id]);
     if (this.bot && this.botKey !== key) {
       this.world.removeRigidBody(this.bot.body);
       this.scene.remove(this.botModel.root);
@@ -132,7 +132,7 @@ export class Race {
       this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
       this.botModel = new CarModel(rv.car);
-      this.botModel.applySetup({ ...setup, ...rv.rival.look, numbers: true, plateStyle: 'yellow', plateText: 'RIVAL' });
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
@@ -344,7 +344,7 @@ export class Race {
       saveRecords(this.records);
     }
     this.wallet.earn(earned);
-    this.result = { mode: this.mode, time, best: this.record.best, pb, earned, won, botTime: this.botTime, close: this.closePct ?? null };
+    this.result = { mode: this.mode, time, best: this.record.best, pb, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null };
     this.onFinish?.(this.result);
     void vehicle;
   }

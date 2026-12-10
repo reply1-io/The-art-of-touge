@@ -88,9 +88,9 @@ export const RIVALS = {
 };
 
 // The rival's car spec, build and driving plan for a level.
-export function rivalFor(level) {
+export function rivalFor(level, carId = null) {
   const r = RIVALS[level] || RIVALS.medium;
-  const car = CARS[r.cars[Math.floor(Math.random() * r.cars.length)]];
+  const car = CARS[carId] || CARS[r.cars[Math.floor(Math.random() * r.cars.length)]];
   const setup = { ...r.build(car), grip: r.skill };
   // The bot plans its corners for its tyres, at the level's pace (against the street-tyre plan
   // it was tuned on).

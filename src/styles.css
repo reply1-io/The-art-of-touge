@@ -2438,3 +2438,81 @@ body.replay-ui-off #toast {
   opacity: 0.85;
   transition: none;
 }
+
+/* Playing with a controller: hide the touch pedals and wheel. */
+body.pad #controls .btn,
+body.pad #steer {
+  display: none;
+}
+
+/* Livery colours: a smaller row of swatches; banner text. */
+.shop-paint.shop-paint-mini button {
+  width: 26px;
+  height: 26px;
+}
+.shop-text {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  text-transform: uppercase;
+  min-width: 0;
+  width: 100%;
+  max-width: 240px;
+}
+
+/* The career ladder in the tandem menu. */
+.career-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.career-card {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+}
+.career-card strong {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+.career-card span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.career-card em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #ffb000;
+}
+.career-card.beaten em {
+  color: #6fd36f;
+}
+.career-card.locked {
+  opacity: 0.45;
+}
+.career-card.locked em {
+  color: #aaa;
+}
+.career-card.boss strong {
+  color: #ffd35a;
+}
+.career-card.sel {
+  border-color: #ffb000;
+  background: rgba(255, 176, 0, 0.18);
+}
+
+/* Tandem is the only event: no need to show the choice. */
+#race .field:has(#race-mode) {
+  display: none;
+}
