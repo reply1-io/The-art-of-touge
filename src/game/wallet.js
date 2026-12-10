@@ -18,7 +18,7 @@ export const PRICES = {
   hoodPins: { false: 0, true: 60 },
   widebody: { false: 0, true: 1800 },
   diff: { open: 150, lsd: 0, welded: 250 },
-  wheel: { bbs: 0, teardrop: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500 },
+  wheel: { bbs: 0, teardrop: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500, e88: 3200 },
   rim: { 14: 0, 15: 350, 16: 600, 17: 850, 18: 1100, 19: 1400, 20: 1800 },
   stretch: { false: 0, true: 120 },
   exhaust: { stock: 0, street: 650, race: 1100 },

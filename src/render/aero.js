@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
+// (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
+// the real part would cost: ld is lift / drag at its real-world downforce.)
 export const DOWNFORCE = {
-  splitter: { lb: 70, axle: 'front', ld: 10 },
-  diffuser: { lb: 50, axle: 'rear', ld: 15 },
-  ducktail: { lb: 35, axle: 'rear', ld: 3 },
-  huge: { lb: 300, axle: 'rear', ld: 5 },
+  splitter: { lb: 140, axle: 'front', ld: 20 },
+  diffuser: { lb: 100, axle: 'rear', ld: 30 },
+  ducktail: { lb: 70, axle: 'rear', ld: 6 },
+  huge: { lb: 600, axle: 'rear', ld: 10 },
 };
 export const LIPS = [
   ['none', 'Stock'],
