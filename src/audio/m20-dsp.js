@@ -434,7 +434,7 @@ export class M20Dsp {
     this.orderEq = Array.from({ length: 12 }, () => new Biquad());
     this.eq = Array.from({ length: 10 }, () => new Biquad()); this.eqFor = '';
     this.rpmEq = [new Biquad(), new Biquad()];
-    this.stIdle = Array.from({ length: 10 }, () => new Biquad()); this.stRev = Array.from({ length: 10 }, () => new Biquad()); this.revW = 0; this.revL = 0; this.cutS = 0;
+    this.stIdle = Array.from({ length: 10 }, () => new Biquad()); this.stRev = Array.from({ length: 10 }, () => new Biquad()); this.revW = 0; this.revL = 0; this.cutS = 0; this.limS = 0; this.limPh = 0;
     this.dcHp = new Biquad().set('hp', 28, 0.7, 0, fs);
     this.raspBp = new Biquad(); this.raspLp1 = new Biquad(); this.raspLp2 = new Biquad(); this.raspHp = new Biquad().set('hp', 900, 0.7, 0, fs);
     this.rumbleBp = new Biquad(); this.rumbleLp = new Biquad().set('lp', 1200, 0.5, 0, fs);
@@ -683,6 +683,19 @@ export class M20Dsp {
       this.rpmS += (rpmIn - this.rpmS) * 0.004;
       const thr = this.thrS;
       let rpm = this.rpmS;
+      // On the rev limiter: the bounce is made here at its real pace (the game only reports the
+      // revs once a frame, far too coarse for a 10-35 Hz limiter): the revs fall through the cut and
+      // climb back as it fires again, limHz times a second, limGap rpm deep.
+      const LT = this.target;
+      this.limS += ((LT.limOn ? 1 : 0) - this.limS) * 0.002;
+      let limCut = 0;
+      if (this.limS > 0.001) {
+        this.limPh = (this.limPh + (LT.limHz || 8) / fs) % 1;
+        const ph = this.limPh, d = 0.45;
+        limCut = LT.limOn && ph < d ? 1 : 0;
+        const saw = ph < d ? ph / d : 1 - (ph - d) / (1 - d);
+        rpm += ((LT.limRpm || rpm) - (LT.limGap || 250) * saw - rpm) * this.limS;
+      }
 
       // idle lope + compression drag while cranking
       // full idle character within 100 rpm of the idle target (an idle control rarely sits
@@ -707,7 +720,7 @@ export class M20Dsp {
       // engines with overrunFire keep firing at idle strength off the throttle (no fuel-cut silence)
       // a limiter cut (set({ cut: 1 })) on engines with fastCut stops combustion at once (a quick limiter
       // can't wait for the throttle smoothing, and overrunFire would otherwise keep it firing)
-      this.cutS += ((this.target.cut && E.fastCut ? 1 : 0) - this.cutS) * 0.05;
+      this.cutS += (((this.target.cut && E.fastCut && !LT.limOn) || limCut ? 1 : 0) - this.cutS) * 0.05;
       const fuel = (overrun && !E.overrunFire ? 0 : 1) * (1 - this.cutS);
       // idle firings hit harder with a free-flowing exhaust (louder, punchier idle)
       const load = ign * fuel * (0.32 * (1 + (X.idleHit - 1) * (E.idleHitScale || 1) * (1 - thr)) + 0.68 * thr);

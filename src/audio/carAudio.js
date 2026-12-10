@@ -797,6 +797,17 @@ export class CarAudio {
     lfo.stop(t + 0.65);
   }
 
+  // Bouncing off the rev limiter (foot down, a cut in the last moment): its pace and depth, for the
+  // synth to play. A tuned ECU's limiter speed sets the gap; lighter engines bounce faster.
+  #limiter(e, vehicle, dt) {
+    this.limT = e.limiterCut ? 0.12 : (this.limT ?? 0) - dt;
+    const s = e.spec;
+    const gap = e.limiterGap ?? s.limiterRpm - s.limiterResumeRpm;
+    const limOn = e.running && this.limT > 0 && vehicle.throttlePedal > 0.5 ? 1 : 0;
+    const limHz = Math.min(40, 8.5 * (250 / gap) ** 0.85 * Math.sqrt(0.22 / (s.inertia || 0.22)));
+    return { limOn, limHz, limGap: gap, limRpm: s.limiterRpm + (e.revExtra || 0) };
+  }
+
   // vehicle: the simulation; ev: exhaust events (see exhaust.js); called once per rendered frame.
   update(vehicle, dt, ev = null) {
     if (!this.ctx) return;
@@ -884,7 +895,8 @@ export class CarAudio {
         starter: cranking ? 1 : 0,
         exhaust: this.exhaust || 'stock', // street/race: rowdier voice and a lopey idle
         intake: this.intake || 'stock',   // 'itb': the stacks' howl and induction air
-        cut: e.limiterCut ? 1 : 0,          // the rev limiter's fuel cut (engines with fastCut stop firing at once)
+        cut: e.limiterCut ? 1 : 0,
+        ...this.#limiter(e, vehicle, dt),          // the rev limiter's fuel cut (engines with fastCut stop firing at once)
         inGear: !!(vehicle.trans && vehicle.trans.gear > 0 && vehicle.trans.coupling > 0.5), // VTEC only under load
         cabin: inCar,
         idleRpm: e.spec?.idleRpm ?? 760,
@@ -920,7 +932,7 @@ export class CarAudio {
       this.popTimer = 0.6;
     }
     const downshift = tr.gear > 0 && this.prevGear > tr.gear && rpm > this.prevRpm + 400;
-    if (running && downshift && this.popTimer <= 0 && !this.m20) {
+    if (running && downshift && this.popTimer <= 0 && (!this.m20 || loud)) {
       this.#crackle(2 + Math.floor(Math.random() * 3), 0.35);
       this.popTimer = 0.4;
     }

@@ -413,7 +413,7 @@ export class Vehicle {
     if (speed < 0.6) this.launching = true;
     else if (speed > 4) this.launching = false;
     const allowStall = tr.mode === 'manual' && !tr.sequential && this.launching;
-    const throttle = tr.throttleCut ? 0 : this.throttlePedal;
+    const throttle = tr.throttleCut ? tr.blipThrottle : this.throttlePedal;
     const brake = this.brakePedal;
     const hand = clamp(input.handbrake, 0, 1);
     for (const w of this.wheels) {

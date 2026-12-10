@@ -47,6 +47,11 @@ export class Transmission {
 
   // In the assisted modes the box lifts the throttle while it changes gear, like a real automatic
   // (otherwise the engine would scream to the limiter with the clutch open and dump into the next gear).
+  // The sequential's auto-blip on a downshift: throttle the box gives while it swaps gears.
+  get blipThrottle() {
+    return this.sequential && this.blip && this.shiftTimer > 0.03 ? 1 : 0;
+  }
+
   get throttleCut() {
     return (this.mode !== 'manual' || this.sequential) && this.shiftTimer > 0;
   }
@@ -90,8 +95,13 @@ export class Transmission {
       this.#flash('GRIND - USE THE CLUTCH');
       return false;
     }
+    const prev = this.gear;
     this.gear = gear;
-    if (this.sequential && this.mode !== 'auto') this.shiftTimer = 0.09; // a quick ignition cut
+    if (this.sequential && this.mode !== 'auto') {
+      // Dog box: a quick ignition cut going up; going down the ECU blips the throttle to match revs.
+      this.blip = gear > 0 && gear < prev;
+      this.shiftTimer = this.blip ? 0.14 : 0.07;
+    }
     else if (this.mode === 'autoClutch') this.shiftTimer = 0.22;
     return true;
   }
@@ -132,6 +142,7 @@ export class Transmission {
 
     let target = 1;
     if (this.gear === 0) target = 0;
+    else if (this.shiftTimer > 0 && this.sequential) target = this.blip ? (this.shiftTimer > 0.04 ? 0 : 1) : 1; // dogs: no clutch to slip
     else if (this.shiftTimer > 0) target = this.shiftTimer > 0.1 ? 0 : 1 - this.shiftTimer / 0.1;
     else if (Math.abs(drive.inputRpm) < 1250) {
       // Launch: slip the clutch, biting harder as the revs rise.
@@ -139,7 +150,7 @@ export class Transmission {
     }
     if (inputs.handbrake > 0.5) target = 0;
     target = Math.min(target, pedalCoupling);
-    const r = 9 * dt;
+    const r = (this.sequential ? 30 : 9) * dt;
     this.coupling += clamp(target - this.coupling, -r * 2, r);
   }
 
