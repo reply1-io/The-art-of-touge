@@ -208,9 +208,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     const hook = (x, y, z, dir) => {
       const m = new THREE.Mesh(tagGeo, tow);
       // Out in front of the bumper's face (it stands a little proud of the nose line).
-      m.position.set(x, y - 0.09, z + dir * 0.07);
-      // Standing up from its mount (the hole at the top), tipped out from the bumper a little.
-      m.rotation.set(-dir * 0.25, dir > 0 ? 0 : Math.PI, Math.PI);
+      m.position.set(x, y + 0.03, z + dir * 0.07);
+      // Hanging from its mount (hole at the bottom), angled out away from the bumper.
+      m.rotation.set(-dir * 0.25, dir > 0 ? 0 : Math.PI, 0);
       m.castShadow = true;
       g.add(m);
     };
