@@ -1023,13 +1023,23 @@ export class CarModel {
   #cutValance(mesh, arr) {
     // Widebody: the arches are cut up to the flares' (higher) line.
     if (this.archCut) {
+      // Clip, rather than drop, the body at the flare's opening: every point inside the opening
+      // (the arch, and straight down both sides to the sill) is pushed out to its edge, so no
+      // part of the body is left showing inside the well.
       for (const az of [this.spec.frontAxleZ, this.spec.rearAxleZ]) {
         const { cy, R, hw } = archOf(this.shape, az);
-        for (let t = 0; t < arr.length; t += 9) {
-          const cx = (arr[t] + arr[t + 3] + arr[t + 6]) / 3;
-          const cyT = (arr[t + 1] + arr[t + 4] + arr[t + 7]) / 3;
-          const cz = (arr[t + 2] + arr[t + 5] + arr[t + 8]) / 3;
-          if (Math.abs(cx) > hw - 0.35 && cyT > cy - 0.12 && Math.hypot(cz - az, cyT - cy) < R) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
+        const Rc = R + 0.004;
+        for (let i = 0; i < arr.length; i += 3) {
+          if (Math.abs(arr[i]) < hw - 0.35) continue;
+          const dy = arr[i + 1] - cy;
+          const dz = arr[i + 2] - az;
+          if (dy >= 0) {
+            const r = Math.hypot(dz, dy);
+            if (r >= Rc) continue;
+            if (r < 1e-6) { arr[i + 1] = cy + Rc; continue; }
+            arr[i + 1] = cy + (dy * Rc) / r;
+            arr[i + 2] = az + (dz * Rc) / r;
+          } else if (Math.abs(dz) < Rc) arr[i + 2] = az + (dz < 0 ? -Rc : Rc);
         }
       }
     }
