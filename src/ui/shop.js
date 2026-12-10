@@ -8,6 +8,7 @@ import {
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
+import { PIXEL_ICONS } from './pixelIcons.js';
 import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
 import { LIPS, WINGS, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
@@ -44,10 +45,10 @@ const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateTex
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
-  car: '<path d="M2.5 15.5v-3l2-.6 3-3.9h8l3 4 3 .7v2.8"/><path d="M11.5 8v4.4M5 12.4h14"/><circle cx="7" cy="15.8" r="1.9"/><circle cx="17" cy="15.8" r="1.9"/><path d="M8.9 15.8h6.2M2.5 15.8h2.6M18.9 15.8h2.6"/>',
+  car: '<path d="M21.2 15.2A2.9 2.9 0 0 0 15.4 15.2H9.6A2.9 2.9 0 0 0 3.8 15.2H2.6L1.8 13.9L2.4 12.4L3.4 11.9L5.6 11.4L8 7.6H13.8L17.4 11.2L21.2 11.6L22.2 12.4L22.6 13.9L22 15.2Z"/><circle cx="6.7" cy="15.4" r="1.9"/><circle cx="18.3" cy="15.4" r="1.9"/>',
   kit: '<path d="M2.5 6v4.5M21.5 6v4.5M2.5 8.2h19"/><path d="M8 8.2v7.6M16 8.2v7.6M6.5 15.8h3M14.5 15.8h3"/>',
   body: '<rect x="7" y="9.5" width="8.5" height="11.5" rx="1.4"/><path d="M9.2 9.5V7h4.1v2.5M11.25 7V5.2h2.6M17.5 5.5l2.5-1.2M17.5 8h3M17.5 10.5l2.5 1.2"/>',
-  wheels: '<path d="M11 3.5a8.5 8.5 0 0 0 0 17"/><circle cx="9.5" cy="12" r="4.2"/><circle cx="9.5" cy="12" r="1"/><path d="M9.5 7.8v3.2M9.5 13v3.2M5.3 12h3.2M10.5 12h2.2"/><rect x="11.5" y="3.5" width="9" height="17" rx="2.5"/><path d="M13.5 7l1.2-1 1.2 1 1.2-1 1.2 1M13.5 10.5l1.2-1 1.2 1 1.2-1 1.2 1M13.5 14l1.2-1 1.2 1 1.2-1 1.2 1M13.5 17.5l1.2-1 1.2 1 1.2-1 1.2 1"/>',
+  wheels: '<path d="M11.2 3.5A8.5 8.5 0 0 0 11.2 20.5Z"/><path d="M11.2 6.6A5.4 5.4 0 0 0 11.2 17.4"/><path d="M11.2 12L7 8.4M11.2 12L5.8 12M11.2 12L7 15.6"/><rect x="12.4" y="3" width="8.6" height="18" rx="2.2"/><path d="M14.2 7.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 11.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 15.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 19.2l1.6-1.8 1.6 1.8 1.6-1.8"/>',
   chassis: '<path d="M7.5 4h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9"/><path d="M20.5 3.5l1.3-1.3M19.6 2.2l.5-1.2M3.5 20.5l-1.3 1.3M4.4 21.8l-.5 1.2"/>',
   brakes: '<circle cx="10.5" cy="13" r="8"/><circle cx="10.5" cy="13" r="2.8"/><path d="M10.5 11.7v.01M9.2 13.4v.01M11.8 13.4v.01"/><path d="M5.5 9.5l.01 0M4.6 13.6l.01 0M6.6 17.4l.01 0M10 19.3l.01 0M14.3 18l.01 0M7.8 7.1l.01 0"/><path d="M12.6 2.8a10.2 10.2 0 0 1 8.6 10.2h-2.6a7.6 7.6 0 0 0-6-7.5z" fill="currentColor"/>',
   ecu: '<rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="M9.5 3.5v3M12 3.5v3M14.5 3.5v3M9.5 17.5v3M12 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 12h3M3.5 14.5h3M17.5 9.5h3M17.5 12h3M17.5 14.5h3"/><path d="M10.4 9.6h3.1l-1.7 2.1c2.2-.1 2.4 3.1-.1 3.1-.7 0-1.2-.3-1.5-.8"/>',
@@ -1890,7 +1891,7 @@ export class Shop {
       b.title = name;
       b.setAttribute('aria-label', name);
       // Line icons (redrawn from the hand-drawn set: same weight, round ends).
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
+      b.innerHTML = PIXEL_ICONS[id] ? `<svg class="pixel" viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="${PIXEL_ICONS[id]}"/></svg>` : `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
       if (this.tab === id) b.classList.add('sel');
       b.addEventListener('click', () => {
         this.tab = id;

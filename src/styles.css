@@ -2532,3 +2532,17 @@ body.pad #steer {
     height: 26px;
   }
 }
+
+/* Pixel-art tab icons: whole pixels, filled with the tab's colour, at a whole-number scale. */
+.shop-rail button svg.pixel {
+  width: 32px;
+  height: 32px;
+  fill: currentColor;
+  stroke: none;
+}
+@media (max-height: 420px) {
+  .shop-rail button svg.pixel {
+    width: 26px;
+    height: 26px;
+  }
+}
