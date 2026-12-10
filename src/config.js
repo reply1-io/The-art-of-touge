@@ -716,8 +716,8 @@ export function wheelSetup(t) {
     lonFront: 1 - 0.035 * Math.max(0, cf - 1),
     lonRear: 1 - 0.035 * Math.max(0, cr - 1),
     // Offset: how far each wheel sits out from stock, widening (or narrowing) the track.
-    pokeFront: clamp(t.offsetFront ?? 0, -20, 60) / 1000,
-    pokeRear: clamp(t.offsetRear ?? 0, -20, 60) / 1000,
+    pokeFront: clamp(t.offsetFront ?? 0, -20, 85) / 1000,
+    pokeRear: clamp(t.offsetRear ?? 0, -20, 85) / 1000,
     relaxFront: t.strutFront ? 0.85 : 1,
     relaxRear: t.strutRear ? 0.85 : 1,
   };

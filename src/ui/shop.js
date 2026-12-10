@@ -1225,8 +1225,8 @@ export class Shop {
         this.#section(
           'Size & fitment',
           this.#chips('Rim size', 'rim', RIM_SIZES.map((r) => [r, `${r}"`])),
-          this.#slider('offsetFront', 'Front offset', -20, 60, 5, offset),
-          this.#slider('offsetRear', 'Rear offset', -20, 60, 5, offset),
+          this.#slider('offsetFront', 'Front offset', -20, 85, 5, offset),
+          this.#slider('offsetRear', 'Rear offset', -20, 85, 5, offset),
         ),
         this.#section(
           'Tyres',
