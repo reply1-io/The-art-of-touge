@@ -43,19 +43,17 @@ function hexToHsl(hex) {
 const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
-// Hand-drawn tab icons (public/icons/tabs).
-const DRAWN_ICONS = { car: 'car', wheels: 'wheels', chassis: 'chassis', brakes: 'brakes', engine: 'engine', ecu: 'ecu', dyno: 'dyno', builds: 'builds' };
 const ICONS = {
-  car: '<path d="M2 16v-3l3-5h10l4 5h3v3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
-  kit: '<path d="M2 7h20M4 7l2 8M18 7l-2 8M2 7v3M22 7v3M3 19h18"/>',
-  body: '<rect x="7" y="9" width="8" height="12"/><path d="M9 9V6h4v3M13 4h3M18 5l2-1M18 8h3"/>',
-  wheels: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>',
-  chassis: '<path d="M12 2v3l5 2-10 3 10 3-10 3 10 3-5 2v3"/>',
-  brakes: '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="3"/><path d="M15 4h5v8h-3"/>',
-  ecu: '<rect x="6" y="6" width="12" height="12"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
-  engine: '<path d="M4 9h3V6h8v3h3l2 3v5h-2v2H7l-3-3z"/><path d="M10 6V3h4"/>',
-  dyno: '<path d="M3 3v18h18"/><path d="M5 17c4-1 5-9 9-10 3-1 4 3 6 2"/>',
-  builds: '<path d="M4 4h13l3 3v13H4z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+  car: '<path d="M2.5 15.5v-3l2-.6 3-3.9h8l3 4 3 .7v2.8"/><path d="M11.5 8v4.4M5 12.4h14"/><circle cx="7" cy="15.8" r="1.9"/><circle cx="17" cy="15.8" r="1.9"/><path d="M8.9 15.8h6.2M2.5 15.8h2.6M18.9 15.8h2.6"/>',
+  kit: '<path d="M2.5 6v4.5M21.5 6v4.5M2.5 8.2h19"/><path d="M8 8.2v7.6M16 8.2v7.6M6.5 15.8h3M14.5 15.8h3"/>',
+  body: '<rect x="7" y="9.5" width="8.5" height="11.5" rx="1.4"/><path d="M9.2 9.5V7h4.1v2.5M11.25 7V5.2h2.6M17.5 5.5l2.5-1.2M17.5 8h3M17.5 10.5l2.5 1.2"/>',
+  wheels: '<path d="M11 3.5a8.5 8.5 0 0 0 0 17"/><circle cx="9.5" cy="12" r="4.2"/><circle cx="9.5" cy="12" r="1"/><path d="M9.5 7.8v3.2M9.5 13v3.2M5.3 12h3.2M10.5 12h2.2"/><rect x="11.5" y="3.5" width="9" height="17" rx="2.5"/><path d="M13.5 7l1.2-1 1.2 1 1.2-1 1.2 1M13.5 10.5l1.2-1 1.2 1 1.2-1 1.2 1M13.5 14l1.2-1 1.2 1 1.2-1 1.2 1M13.5 17.5l1.2-1 1.2 1 1.2-1 1.2 1"/>',
+  chassis: '<path d="M7.5 4h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9"/><path d="M20.5 3.5l1.3-1.3M19.6 2.2l.5-1.2M3.5 20.5l-1.3 1.3M4.4 21.8l-.5 1.2"/>',
+  brakes: '<circle cx="10.5" cy="13" r="8"/><circle cx="10.5" cy="13" r="2.8"/><path d="M10.5 11.7v.01M9.2 13.4v.01M11.8 13.4v.01"/><path d="M5.5 9.5l.01 0M4.6 13.6l.01 0M6.6 17.4l.01 0M10 19.3l.01 0M14.3 18l.01 0M7.8 7.1l.01 0"/><path d="M12.6 2.8a10.2 10.2 0 0 1 8.6 10.2h-2.6a7.6 7.6 0 0 0-6-7.5z" fill="currentColor"/>',
+  ecu: '<rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="M9.5 3.5v3M12 3.5v3M14.5 3.5v3M9.5 17.5v3M12 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 12h3M3.5 14.5h3M17.5 9.5h3M17.5 12h3M17.5 14.5h3"/><path d="M10.4 9.6h3.1l-1.7 2.1c2.2-.1 2.4 3.1-.1 3.1-.7 0-1.2-.3-1.5-.8"/>',
+  engine: '<path d="M3 10.5v4.5M3 12.75h2.5"/><path d="M5.5 9.5v6.5h2.3l2 2h7v-2.3h2v1.5H21V9h-2.2v1.5h-2V8.5l-2-2H9.5v3z"/><path d="M8 4.5h5.5M10.75 4.5v2"/>',
+  dyno: '<path d="M4 3v17.5h17"/><path d="M4 18c5 0 5.5-9.5 10.5-9.5 2.5 0 4 .7 5.5 1.3"/><path d="M4 19.4c6 0 7-6.4 11.5-6.4 2 0 3.5.5 5 1"/>',
+  builds: '<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7.5V4M12.8 5.6v1.8M7 20v-6.5h10V20"/>',
 };
 
 const TABS = [
@@ -1194,7 +1192,7 @@ export class Shop {
           this.#chips('Rear diffuser', 'diffuser', [[false, 'Stock'], [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], !!t.diffuser),
           this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody),
           this.#chips('Wing', 'wing', WINGS, t.wing && t.wing !== 'none' ? 'huge' : 'none'),
-          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. Widebody flares cut the arches back so you can run lower without the tyres hitting.`),
+          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.`),
         ),
         this.#section(
           'Details',
@@ -1891,13 +1889,8 @@ export class Shop {
       b.type = 'button';
       b.title = name;
       b.setAttribute('aria-label', name);
-      // Hand-drawn icons where there's one (tinted like the rest), line icons otherwise.
-      if (DRAWN_ICONS[id]) {
-        const i = document.createElement('span');
-        i.className = 'drawn-icon';
-        i.style.setProperty('--icon', `url(${new URL(`icons/tabs/${DRAWN_ICONS[id]}.png`, document.baseURI).href})`);
-        b.append(i);
-      } else b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
+      // Line icons (redrawn from the hand-drawn set: same weight, round ends).
+      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
       if (this.tab === id) b.classList.add('sel');
       b.addEventListener('click', () => {
         this.tab = id;

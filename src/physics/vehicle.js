@@ -249,7 +249,7 @@ export class Vehicle {
       w.rh = w.front ? heights.front : heights.rear;
       w.mountY = s.wheelMountY - w.rh;
       // A widebody's cut-back arches leave the tyre more room to move up before it hits.
-      w.travel = Math.max(0.1, s.suspensionTravel + w.rh + (this.tune?.widebody ? 0.04 : 0));
+      w.travel = Math.max(0.1, s.suspensionTravel + w.rh + (this.tune?.widebody ? 0.06 : 0));
     }
     const reach = s.suspensionRest + ws.radius;
     // The tyres only ride on the ground (road and terrain meshes), never on a guardrail, wall or

@@ -2138,12 +2138,13 @@ body.replay-ui-off #toast {
 }
 
 .shop-rail button svg {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: square;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-linejoin: miter;
 }
 

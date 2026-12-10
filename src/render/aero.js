@@ -214,10 +214,11 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
           R = d;
           break;
         }
-      const cy = top - R;
+      // Set 60 mm higher than the stock arch, so a car lowered 60 mm still clears it.
+      const cy = top - R + 0.06;
       const ring = new THREE.Shape();
-      const r0 = R - 0.01;
-      const r1 = R + 0.075;
+      const r0 = R - 0.005;
+      const r1 = R + 0.029; // a slim lip (it's the depth outward that shows)
       const a0 = -0.12;
       const a1 = Math.PI + 0.12;
       // (Wound so its faces point out.)

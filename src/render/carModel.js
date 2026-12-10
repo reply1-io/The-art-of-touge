@@ -710,7 +710,8 @@ export class CarModel {
     body.add(this.cabinTop);
     // Rubber side and bumper strips carry a photo of real E30 moulding; the rest of the trim is flat.
     const allTrim = [...shell.trim, ...cabin.trim, ...detail.trim, ...(detail.chrome || [])];
-    body.add(new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat));
+    this.trimMesh = new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat);
+    body.add(this.trimMesh);
     const moldings = allTrim.filter((p) => p.molding);
     if (moldings.length) {
       const pos = [];
@@ -977,6 +978,13 @@ export class CarModel {
   setDamage(damage) {
     if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length) return;
     this.#decals()?.draw(this.decals.look ?? this.lastLook, damage);
+    this.damageNow = damage;
+    this.#refreshBody();
+  }
+
+  // The body panels' shape: dents pushed in, and the rear valance taken off under a diffuser.
+  #refreshBody() {
+    const damage = this.damageNow;
     // Dents: push the paint in, deepest at the middle (a few centimetres at most).
     const g = this.paintMesh.geometry;
     const pos = g.attributes.position;
@@ -997,7 +1005,28 @@ export class CarModel {
         pos.array[i * 3 + 2] -= d.n[2] * k;
       }
     }
+    this.#cutValance(this.paintMesh, pos.array, null);
     pos.needsUpdate = true;
+    const tp = this.trimMesh.geometry.attributes.position;
+    this.trimBase ??= tp.array.slice();
+    tp.array.set(this.trimBase);
+    this.#cutValance(this.trimMesh, tp.array);
+    tp.needsUpdate = true;
+  }
+
+  // With a diffuser fitted, the panel under the rear bumper (the valance) comes off: those
+  // triangles are folded away to nothing.
+  #cutValance(mesh, arr) {
+    if (!this.valanceOff) return;
+    // The valance is the underside sweeping up to the tail: the faces lying along the body's
+    // bottom line in the last 30 cm.
+    const tail = this.shape.tail;
+    const zCut = tail + 0.3;
+    for (let t = 0; t < arr.length; t += 9) {
+      const cy = (arr[t + 1] + arr[t + 4] + arr[t + 7]) / 3;
+      const cz = (arr[t + 2] + arr[t + 5] + arr[t + 8]) / 3;
+      if (cz < zCut && cy < this.shape.section(cz).bottom + 0.035) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
+    }
   }
 
   applySetup(tune) {
@@ -1010,6 +1039,10 @@ export class CarModel {
       if (this.aeroGroup) {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
+      }
+      if (this.valanceOff !== !!tune.diffuser) {
+        this.valanceOff = !!tune.diffuser;
+        this.#refreshBody();
       }
       this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
       this.body.add(this.aeroGroup);
