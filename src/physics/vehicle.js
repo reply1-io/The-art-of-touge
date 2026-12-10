@@ -250,6 +250,25 @@ export class Vehicle {
       w.travel = Math.max(0.1, s.suspensionTravel + w.rh);
     }
     const reach = s.suspensionRest + ws.radius;
+    // The tyres only ride on the ground (road and terrain meshes), never on a guardrail, wall or
+    // another car: a wheel pressed against a rail would otherwise read its top as the road and
+    // kick the car up off it, again and again.
+    this.groundOnly ??= (c) => {
+      let g = this.groundMemo.get(c.handle);
+      if (g === undefined) {
+        // Not ground: anything on a moving body (other cars), and thin boxes (rails, walls,
+        // posts, people). Meshes, heightfields and broad boxes are.
+        const body = c.parent();
+        g = !(body && !body.isFixed());
+        if (g && c.shapeType() === RAPIER.ShapeType.Cuboid) {
+          const e = c.halfExtents();
+          g = Math.min(e.x, e.z) > 0.35;
+        }
+        this.groundMemo.set(c.handle, g);
+      }
+      return g;
+    };
+    this.groundMemo ??= new Map();
     const down = scale(axisY, -1);
     for (const w of this.wheels) {
       const mount = add(pos, rotate(q, [w.x, w.mountY, w.z]));
@@ -259,7 +278,7 @@ export class Vehicle {
       for (const dz of [0, 0.16, -0.16]) {
         const o = dz === 0 ? mount : add(mount, scale(axisZ, dz));
         const ray = new RAPIER.Ray({ x: o[0], y: o[1], z: o[2] }, { x: down[0], y: down[1], z: down[2] });
-        const h = this.world.castRayAndGetNormal(ray, reach, true, undefined, undefined, undefined, b);
+        const h = this.world.castRayAndGetNormal(ray, reach, true, undefined, undefined, undefined, b, this.groundOnly);
         if (h && (!hit || h.timeOfImpact < hit.timeOfImpact - 0.002)) hit = { timeOfImpact: h.timeOfImpact, normal: h.normal, collider: h.collider, centre: dz === 0 };
         if (h && hit && dz === 0) hit.collider = h.collider;
       }
@@ -512,5 +531,19 @@ export class Vehicle {
     }
     const drag = 0.5 * AIR_DENSITY * s.dragArea * speed;
     b.addForce({ x: -drag * linvel[0], y: -drag * linvel[1], z: -drag * linvel[2] }, true);
+    // Body pitch and roll settle (bushes, tyre sidewalls and dampers between them soak it up):
+    // after a knock the car rocks once or twice and is still, instead of hopping on. Yaw is
+    // left alone so slides are untouched.
+    if (this.wheels.some((w) => w.grounded)) {
+      const av = b.angvel();
+      const ax = axisX;
+      const az = axisZ;
+      const pitch = av.x * ax[0] + av.y * ax[1] + av.z * ax[2];
+      const roll = av.x * az[0] + av.y * az[1] + av.z * az[2];
+      const I = this.spec.inertia;
+      const tp = -pitch * I.x * 6;
+      const tr = -roll * I.z * 6;
+      b.addTorque({ x: ax[0] * tp + az[0] * tr, y: ax[1] * tp + az[1] * tr, z: ax[2] * tp + az[2] * tr }, true);
+    }
   }
 }
