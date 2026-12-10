@@ -331,8 +331,8 @@ function renderChoices() {
             ? [['career', 'Earn it'], ['unlimited', 'Unlimited']]
             : key === 'driveMusic'
             ? DRIVE_MUSIC
-            : key === 'shifter'
-              ? [['drag', 'Drag knob'], ['tap', 'Tap gears']]
+            : key === 'shifter' || key === 'shiftStyle'
+              ? [['tap', 'Tap buttons'], ['drag', 'Drag knob']]
               : [['chase', 'Chase'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
     box.innerHTML = '';
     for (const [value, label] of options) {
@@ -389,7 +389,7 @@ function applySettings() {
   pausedFrameDrawn = false; // redraw the frozen picture with the new look
   $('vhs').classList.toggle('off', !settings.vhs);
   $('controls').dataset.steering = settings.steering;
-  shifter?.setMode(settings.shifter);
+  shifter?.setMode(settings.shiftStyle);
   if (vehicle && vehicle.mode !== settings.mode) {
     vehicle.setMode(settings.mode);
     if (settings.mode === 'auto') vehicle.trans.setDrive('D', 0);
@@ -399,7 +399,7 @@ function applySettings() {
   const mode = settings.mode;
   $('shifter').classList.toggle('hidden', mode === 'auto');
   $('dr').classList.toggle('hidden', mode !== 'auto');
-  $('clutch').classList.toggle('hidden', mode !== 'manual');
+  $('clutch').classList.toggle('hidden', mode !== 'manual' || tune.gearbox === 'sequential');
 }
 
 function placeCar(pose) {
@@ -1488,7 +1488,7 @@ function handleEvents(events) {
       tr.setDrive(ev.drive, vehicle.forwardSpeed);
     } else if (ev.type === 'start') {
       if (vehicle.engine.running) continue;
-      if (tr.mode === 'manual' && tr.gear !== 0 && tr.pedal < 0.8) {
+      if (tr.mode === 'manual' && !tr.sequential && tr.gear !== 0 && tr.pedal < 0.8) {
         toast('CLUTCH IN OR NEUTRAL TO START');
         continue;
       }
@@ -2309,6 +2309,7 @@ function frame(now) {
   rig.headSway = 1;
   audio.setInterior?.(running && rig.mode === 'cockpit');
   $('start').classList.toggle('hidden', vehicle.engine.running);
+  $('clutch').classList.toggle('hidden', vehicle.mode !== 'manual' || vehicle.trans.sequential);
   $('clutch').style.setProperty('--engaged', `${Math.round((1 - vehicle.trans.coupling) * 100)}%`);
 
   // Menus open: the road behind them is only backdrop, so spend as little on it as possible and
@@ -2400,7 +2401,7 @@ function frame(now) {
           gear: tr.label,
           showGear: tr.mode === 'auto',
           running: vehicle.engine.running,
-          needClutchToStart: tr.mode === 'manual' && tr.gear !== 0,
+          needClutchToStart: tr.mode === 'manual' && !tr.sequential && tr.gear !== 0,
           lapTime: race.active ? race.hud().time : run.time,
           bestTime: race.active ? race.record?.best ?? null : run.best,
           race: race.hud(),
@@ -2471,7 +2472,8 @@ async function boot() {
     (gear) => vehicle.trans.requestGear(gear, vehicle.forwardSpeed),
     () => vehicle.trans.gears.length,
   );
-  shifter.setMode(settings.shifter);
+  shifter.setMode(settings.shiftStyle);
+  shifter.throwScale = () => (tune.shortShifter ? 0.6 : 1);
   tuning = new TuningPanel($('tuning'), tune, () => saveTuning(tune));
   tuning.toggle(false);
   resetCar();

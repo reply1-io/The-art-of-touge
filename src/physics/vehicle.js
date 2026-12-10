@@ -156,7 +156,7 @@ export class Vehicle {
   // input: { throttle 0/1, brake 0/1, handbrake 0/1, clutch bool, steer -1 (left) .. +1 (right) }
   // The car's spec with the tuning-shop parts applied (rebuilt only when the parts change).
   #applyParts(t) {
-    const key = [t.intake, t.turbo, t.clutch, t.gearbox, t.finalDrive, t.brakes, t.handbrake, t.angleKit, t.weight, t.ecu, t.revLimit, t.limiterSpeed].join('|');
+    const key = [t.intake, t.turbo, t.clutch, t.gearbox, t.finalDrive, t.brakes, t.handbrake, t.angleKit, t.weight, t.ecu, t.revLimit, t.limiterSpeed, t.gearbox].join('|');
     if (key === this.partsKey) return this.partsSpec;
     const p = partsSetup(t);
     this.parts = p;
@@ -412,7 +412,7 @@ export class Vehicle {
     // The engine can only stall when pulling away from (or coming to) a stop, never while driving.
     if (speed < 0.6) this.launching = true;
     else if (speed > 4) this.launching = false;
-    const allowStall = tr.mode === 'manual' && this.launching;
+    const allowStall = tr.mode === 'manual' && !tr.sequential && this.launching;
     const throttle = tr.throttleCut ? 0 : this.throttlePedal;
     const brake = this.brakePedal;
     const hand = clamp(input.handbrake, 0, 1);

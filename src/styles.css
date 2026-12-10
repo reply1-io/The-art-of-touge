@@ -2554,3 +2554,34 @@ body.pad #steer {
   color: #111;
   text-shadow: 0 0 2px #fff;
 }
+
+/* Drag shifter: a gate with a knob in place of the up / down buttons. */
+#shifter .shift-gate {
+  display: none;
+}
+#shifter[data-style='drag'] .btn {
+  display: none;
+}
+#shifter[data-style='drag'] .shift-gate {
+  display: flex;
+  flex: 0 0 42%;
+  margin: 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  touch-action: none;
+  border: 3px solid #ff9a2e;
+  background: rgba(20, 10, 4, 0.75);
+  color: #ffb259;
+  font: 700 16px/1 monospace;
+  padding: 4px 0;
+}
+#shifter .shift-knob {
+  width: 64%;
+  height: 34%;
+  background: #ff9a2e;
+  box-shadow: inset -4px -4px 0 #b4560f, inset 4px 4px 0 #ffd08a;
+}
+#shifter .shift-gate.grind {
+  border-color: #ff5a44;
+}

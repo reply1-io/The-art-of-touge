@@ -34,6 +34,7 @@ export class Transmission {
     this.gears = p.gears;
     this.finalDrive = p.finalDrive;
     this.bite = p.bite;
+    this.sequential = !!p.sequential; // dog box, clutch deleted: shifts need no clutch
   }
 
   setMode(mode) {
@@ -47,7 +48,7 @@ export class Transmission {
   // In the assisted modes the box lifts the throttle while it changes gear, like a real automatic
   // (otherwise the engine would scream to the limiter with the clutch open and dump into the next gear).
   get throttleCut() {
-    return this.mode !== 'manual' && this.shiftTimer > 0;
+    return (this.mode !== 'manual' || this.sequential) && this.shiftTimer > 0;
   }
 
   ratio(gear = this.gear) {
@@ -84,13 +85,14 @@ export class Transmission {
       this.#flash('GRIND - TOO FAST FOR REVERSE');
       return false;
     }
-    if (this.mode === 'manual' && this.pedal < 0.85) {
+    if (this.mode === 'manual' && !this.sequential && this.pedal < 0.85) {
       this.grindTimer = 0.35;
       this.#flash('GRIND - USE THE CLUTCH');
       return false;
     }
     this.gear = gear;
-    if (this.mode === 'autoClutch') this.shiftTimer = 0.22;
+    if (this.sequential && this.mode !== 'auto') this.shiftTimer = 0.09; // a quick ignition cut
+    else if (this.mode === 'autoClutch') this.shiftTimer = 0.22;
     return true;
   }
 
@@ -121,7 +123,7 @@ export class Transmission {
     // Pedal to engagement: bites between 30% and 75% of travel.
     const pedalCoupling = 1 - smoothstep(this.bite[0], this.bite[1], this.pedal);
 
-    if (this.mode === 'manual') {
+    if (this.mode === 'manual' && !this.sequential) {
       this.coupling = pedalCoupling;
       return;
     }
