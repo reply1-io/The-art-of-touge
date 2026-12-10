@@ -41,7 +41,7 @@ export class Hud {
     const R = 17 * u;
     const cx = w / 2;
     const cy = h - 7 * u;
-    const maxRpm = Math.max(7500, Math.ceil((state.redline + 1000) / 1000) * 1000); // room past the redline
+    const maxRpm = Math.max(7500, Math.ceil((state.redline + 700) / 500) * 500); // a little room past the redline
     const a0 = Math.PI * 1.02;
     const a1 = Math.PI * 1.98;
     const ang = (rpm) => a0 + (a1 - a0) * Math.min(1, Math.max(0, rpm) / maxRpm);
@@ -69,7 +69,7 @@ export class Hud {
     g.stroke();
     // Tick marks every 500 rpm, long ones on the thousands.
     g.lineCap = 'butt';
-    for (let k = 0; k <= 15; k++) {
+    for (let k = 0; k <= maxRpm / 500; k++) {
       const rpm = k * 500;
       const a = ang(rpm);
       const long = k % 2 === 0;
@@ -93,7 +93,7 @@ export class Hud {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `800 ${6 * u}px 'VT323', ui-monospace, monospace`;
-    for (let k = 1; k <= 7; k++) {
+    for (let k = 1; k * 1000 <= maxRpm - 500; k++) {
       const a = ang(k * 1000);
       const red = k * 1000 >= state.redline;
       glow(red ? RED : GLOW, 1.8);
