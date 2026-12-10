@@ -422,6 +422,7 @@ export const TIRES = {
     blurb: 'Full race compound. So much grip it never lets go: no wheelspin, no slides, on rails everywhere.',
     // Grip far beyond anything the car can put through it, and none lost past the limit.
     mu: 4, peakAngle: 0.2, peakSlip: 0.2, slide: 1, falloff: 0, gravel: 0.9, grass: 0.8, grassNoise: 0,
+    noLock: true, // the handbrake can't lock them either
   },
 };
 

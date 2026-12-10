@@ -506,7 +506,17 @@ export class Vehicle {
           const slip = (w.omega * r - w.vx) / Math.abs(w.vx);
           if (slip * Math.sign(w.vx) < -0.14) tb *= 0.15;
         }
-        if (!w.front) tb += hand * s.handbrakeTorque;
+        if (!w.front) {
+          let hb = hand * s.handbrakeTorque;
+          // Race slicks never let go: the handbrake can slow the rears but not lock them (it
+          // backs off the moment a wheel starts to slip, like ABS).
+          if (tyre.noLock && hb > 0 && w.grounded && Math.abs(w.vx) > 0.5) {
+            const slip = (w.omega * r - w.vx) / Math.abs(w.vx);
+            if (slip * Math.sign(w.vx) < -0.06) hb = 0;
+            else hb *= 0.35;
+          }
+          tb += hb;
+        }
         if (tb <= 0) continue;
         const d = (tb / Iw) * h;
         w.omega = Math.abs(w.omega) <= d ? 0 : w.omega - Math.sign(w.omega) * d;
