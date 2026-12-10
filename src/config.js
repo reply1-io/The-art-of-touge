@@ -456,6 +456,15 @@ export const TUNABLE_DEFAULTS = {
   steering: 1.0, // steering sensitivity multiplier
   steerSpeedFalloff: 0.55, // fraction of lock removed at high speed
   lsdLock: 0.3, // limited-slip locking ratio (E30 factory LSD is about 25%)
+  // Aero and bolt-ons (Exterior tab).
+  frontLip: 'none', // 'none' | 'lip' | 'splitter'
+  sideSkirts: false,
+  diffuser: false,
+  wing: 'none', // 'none' | 'ducktail' | 'gt' | 'huge'
+  aeroFinish: 'carbon', // 'carbon' | 'body' | 'black'
+  towHook: 'none', // 'none' | 'front' | 'both'
+  towColor: '#38d13a',
+  hoodPins: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
   wheelColor: 'silver', // rim colour (see wheelColorOf: falls back to the wheel's own colour)

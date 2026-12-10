@@ -94,19 +94,25 @@ function text(str, h, color, weight = 900, outline = null) {
   };
 }
 
+// Livery pieces: pick any mix. Stripes take the stripe colour, panels the second colour.
 export const STRIPES = [
-  ['none', 'None'],
-  ['twin', 'Twin'],
-  ['center', 'Centre'],
-  ['side', 'Side'],
-  ['pin', 'Pinstripe'],
+  ['twin', 'Twin stripes'],
+  ['center', 'Centre stripe'],
+  ['side', 'Side stripe'],
 ];
 export const TONES = [
-  ['none', 'None'],
-  ['lower', 'Lower'],
   ['roof', 'Roof'],
   ['hood', 'Bonnet'],
+  ['lower', 'Lower body'],
 ];
+// The pieces a setup has (also reads the older one-of-each settings).
+export function liveryOf(t) {
+  if (Array.isArray(t.livery)) return t.livery;
+  const out = [];
+  if (t.stripes && t.stripes !== 'none' && t.stripes !== 'pin') out.push(t.stripes);
+  if (t.twoTone && t.twoTone !== 'none') out.push(t.twoTone);
+  return out;
+}
 export const BANNERS = [
   ['none', 'None'],
   ['dark', 'Dark'],
@@ -120,7 +126,7 @@ export const STICKERS = [
 ];
 
 export function hasLivery(t) {
-  return (t.stripes && t.stripes !== 'none') || (t.twoTone && t.twoTone !== 'none') || (t.banner && t.banner !== 'none') || (t.stickers && t.stickers !== 'none');
+  return liveryOf(t).length > 0 || (t.banner && t.banner !== 'none') || (t.stickers && t.stickers !== 'none');
 }
 
 // The livery, on a cleared atlas. `glass` is the screen's top edge: { y, z0, z1 }.
@@ -130,37 +136,35 @@ function drawLivery(ctx, t, glass) {
   const Z = RANGE[2];
   const stripeCol = t.stripeColor || '#111111';
   const toneCol = t.toneColor || '#111111';
-  // Two-tone first (stripes go over it).
+  const has = new Set(liveryOf(t));
+  // Panels first (stripes go over them).
   ctx.fillStyle = toneCol;
-  if (t.twoTone === 'lower') for (const vi of [LEFT, RIGHT]) rect(ctx, vi, Z[0], Z[1], Y[0], 0.62);
-  if (t.twoTone === 'lower') for (const vi of [FRONT, BACK]) rect(ctx, vi, X[0], X[1], Y[0], 0.5);
-  if (t.twoTone === 'roof') rect(ctx, TOP, glass.z0 - 0.05, glass.roofRear, X[0], X[1]);
-  if (t.twoTone === 'hood') rect(ctx, TOP, glass.z1 + 0.04, Z[1], X[0], X[1]);
+  if (has.has('lower')) for (const vi of [LEFT, RIGHT]) rect(ctx, vi, Z[0], Z[1], Y[0], 0.62);
+  if (has.has('lower')) for (const vi of [FRONT, BACK]) rect(ctx, vi, X[0], X[1], Y[0], 0.5);
+  if (has.has('roof')) rect(ctx, TOP, glass.z0 - 0.05, glass.roofRear, X[0], X[1]);
+  if (has.has('hood')) rect(ctx, TOP, glass.z1 + 0.04, Z[1], X[0], X[1]);
   ctx.fillStyle = stripeCol;
   const over = (x0, x1) => {
     rect(ctx, TOP, Z[0], Z[1], x0, x1);
     rect(ctx, FRONT, x0, x1, Y[0], Y[1]);
     rect(ctx, BACK, x0, x1, Y[0], Y[1]);
   };
-  if (t.stripes === 'twin') {
+  if (has.has('twin')) {
     over(0.09, 0.25);
     over(-0.25, -0.09);
   }
-  if (t.stripes === 'center') over(-0.16, 0.16);
-  if (t.stripes === 'side')
+  if (has.has('center')) over(-0.16, 0.16);
+  if (has.has('side'))
     for (const vi of [LEFT, RIGHT]) {
       rect(ctx, vi, Z[0], Z[1], 0.6, 0.67);
       rect(ctx, vi, Z[0], Z[1], 0.69, 0.705);
     }
-  if (t.stripes === 'pin') for (const vi of [LEFT, RIGHT]) rect(ctx, vi, Z[0], Z[1], 0.81, 0.822);
   // Screen banner across the top of the windscreen.
   if (t.banner && t.banner !== 'none') {
     const dark = t.banner === 'dark';
     ctx.fillStyle = dark ? 'rgba(18,20,24,0.92)' : 'rgba(240,240,236,0.95)';
     rect(ctx, FRONT, X[0], X[1], glass.y - 0.12, glass.y + 0.02);
     rect(ctx, TOP, glass.z0 - 0.02, glass.z0 + 0.16, X[0], X[1]);
-    const label = (t.bannerText || 'ART OF TOUGE').slice(0, 16).toUpperCase();
-    place(ctx, FRONT, 0, glass.y - 0.05, text(label, 0.075, dark ? '#f0f0ea' : '#121418', 900));
   }
   // Stickers.
   if (t.stickers === 'wakaba' || t.stickers === 'both') {

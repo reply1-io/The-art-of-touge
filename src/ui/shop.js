@@ -8,7 +8,8 @@ import {
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
-import { STRIPES, TONES, BANNERS, STICKERS } from '../render/decals.js';
+import { STRIPES, TONES, BANNERS, STICKERS, liveryOf } from '../render/decals.js';
+import { LIPS, WINGS, AERO_FINISH, TOW_HOOKS } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -39,7 +40,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'bannerText', 'stickers'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'stickers', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'aeroFinish', 'towHook', 'towColor', 'hoodPins'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -1160,13 +1161,27 @@ export class Shop {
         this.#section('Paint', this.#paint()),
         this.#section(
           'Livery',
-          this.#chips('Stripes', 'stripes', STRIPES, t.stripes || 'none'),
-          ...(t.stripes && t.stripes !== 'none' ? [this.#swatches('stripeColor', 'Stripe colour')] : []),
-          this.#chips('Two-tone', 'twoTone', TONES, t.twoTone || 'none'),
-          ...(t.twoTone && t.twoTone !== 'none' ? [this.#swatches('toneColor', 'Second colour')] : []),
+          this.#toggles('Stripes (pick any)', STRIPES),
+          ...(liveryOf(t).some((k) => STRIPES.some(([id]) => id === k)) ? [this.#swatches('stripeColor', 'Stripe colour')] : []),
+          this.#toggles('Panels (pick any)', TONES),
+          ...(liveryOf(t).some((k) => TONES.some(([id]) => id === k)) ? [this.#swatches('toneColor', 'Panel colour')] : []),
           this.#chips('Screen banner', 'banner', BANNERS, t.banner || 'none'),
-          ...(t.banner && t.banner !== 'none' ? [this.#textField('bannerText', 'Banner text', 16, 'ART OF TOUGE')] : []),
           this.#chips('Stickers', 'stickers', STICKERS, t.stickers || 'none'),
+        ),
+        this.#section(
+          'Body kit',
+          this.#chips('Front', 'frontLip', LIPS, t.frontLip || 'none'),
+          this.#chips('Side skirts', 'sideSkirts', [[false, 'None'], [true, 'Fitted']], !!t.sideSkirts),
+          this.#chips('Rear diffuser', 'diffuser', [[false, 'None'], [true, 'Fitted']], !!t.diffuser),
+          this.#chips('Wing', 'wing', WINGS, t.wing || 'none'),
+          this.#chips('Finish', 'aeroFinish', AERO_FINISH, t.aeroFinish || 'carbon'),
+          this.#hint('The splitter and wings add real downforce: more grip the faster you go, and a little more drag.'),
+        ),
+        this.#section(
+          'Details',
+          this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
+          ...(t.towHook && t.towHook !== 'none' ? [this.#swatches('towColor', 'Tow hook colour')] : []),
+          this.#chips('Bonnet pins', 'hoodPins', [[false, 'None'], [true, 'Fitted']], !!t.hoodPins),
         ),
         ...(this.damage ? [this.#repair()] : []),
         this.#section(
@@ -1425,6 +1440,29 @@ export class Shop {
       b.style.background = hex;
       if (cur === hex.toLowerCase()) b.classList.add('sel');
       b.addEventListener('click', () => this.#change(key, hex, true));
+      row.append(b);
+    }
+    wrap.append(name, row);
+    return wrap;
+  }
+
+  // Livery pieces you can mix: each button turns one on or off.
+  #toggles(label, options) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const row = document.createElement('div');
+    const cur = liveryOf(this.tune);
+    for (const [id, text] of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      if (cur.includes(id)) b.classList.add('sel');
+      b.addEventListener('click', () => {
+        const now = liveryOf(this.tune);
+        this.#change('livery', now.includes(id) ? now.filter((k) => k !== id) : [...now, id], true);
+      });
       row.append(b);
     }
     wrap.append(name, row);

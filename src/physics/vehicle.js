@@ -11,6 +11,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Engine, RAD_TO_RPM } from './engine.js';
 import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
+import { aeroOf } from '../render/aero.js';
 import { Transmission } from './transmission.js';
 
 const G = 9.81;
@@ -529,8 +530,30 @@ export class Vehicle {
       const f = add(add(scale(axisY, w.load), scale(w.fwd, w.fx + water)), scale(w.side, w.fy));
       b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: w.contact[0], y: w.contact[1], z: w.contact[2] }, true);
     }
-    const drag = 0.5 * AIR_DENSITY * s.dragArea * speed;
+    // Aero parts: downforce over each axle (grows with speed squared) and a little more drag.
+    const tn = this.tune || {};
+    const aeroKey = `${tn.frontLip}|${tn.wing}|${tn.diffuser}`;
+    if (aeroKey !== this.aeroKey) {
+      this.aeroKey = aeroKey;
+      this.aero = aeroOf(tn);
+    }
+    const aero = this.aero;
+    const drag = 0.5 * AIR_DENSITY * (s.dragArea + aero.drag) * speed;
     b.addForce({ x: -drag * linvel[0], y: -drag * linvel[1], z: -drag * linvel[2] }, true);
+    if (aero.front + aero.rear > 0 && this.wheels.some((w) => w.grounded)) {
+      const q2 = 0.5 * AIR_DENSITY * speed * speed;
+      const at = b.translation();
+      const rq = b.rotation();
+      for (const [cla, z] of [
+        [aero.front, this.spec.frontAxleZ],
+        [aero.rear, this.spec.rearAxleZ],
+      ]) {
+        if (!cla) continue;
+        const pt = add([at.x, at.y, at.z], rotate(rq, [0, 0, z]));
+        const f = scale(axisY, -q2 * cla);
+        b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: pt[0], y: pt[1], z: pt[2] }, true);
+      }
+    }
     // Body pitch and roll settle (bushes, tyre sidewalls and dampers between them soak it up):
     // after a knock the car rocks once or twice and is still, instead of hopping on. Yaw is
     // left alone so slides are untouched.

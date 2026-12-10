@@ -3,6 +3,7 @@
 // origin, which rides about 0.62 m above the ground.
 import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
+import { buildAero } from './aero.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -985,6 +986,17 @@ export class CarModel {
   applySetup(tune) {
     this.#applyLooks(tune);
     this.lastLook = tune;
+    // Aero and bolt-ons (rebuilt only when they change).
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.aeroFinish, tune.towHook, tune.towColor, tune.hoodPins].join('|');
+    if (aeroKey !== this.aeroKey) {
+      this.aeroKey = aeroKey;
+      if (this.aeroGroup) {
+        this.body.remove(this.aeroGroup);
+        this.aeroGroup.traverse((o) => o.geometry?.dispose());
+      }
+      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ]);
+      this.body.add(this.aeroGroup);
+    }
     if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
     if (this.clay) {
       this.clayMat ??= new THREE.MeshLambertMaterial({ color: 0x808080, flatShading: true, side: THREE.DoubleSide });

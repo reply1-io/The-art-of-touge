@@ -10,6 +10,12 @@ export const START_MONEY = 3000;
 export const PRICES = {
   engine: { stock: 0 },
   tire: { drift: 360, stock: 0, street: 640, semi: 1100 },
+  frontLip: { none: 0, lip: 180, splitter: 650 },
+  sideSkirts: { false: 0, true: 320 },
+  diffuser: { false: 0, true: 480 },
+  wing: { none: 0, ducktail: 260, gt: 900, huge: 1400 },
+  towHook: { none: 0, front: 40, both: 70 },
+  hoodPins: { false: 0, true: 60 },
   diff: { open: 150, lsd: 0, welded: 250 },
   wheel: { bbs: 0, teardrop: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500 },
   rim: { 14: 0, 15: 350, 16: 600, 17: 850, 18: 1100, 19: 1400, 20: 1800 },
