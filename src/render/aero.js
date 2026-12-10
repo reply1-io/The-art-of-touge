@@ -223,19 +223,37 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       const { cy, R, sill, hw } = archOf(shape, az);
       const r0 = R - 0.005;
       const r1 = R + 0.029; // a slim lip (it's the depth outward that shows)
-      // From the sill on one side, over the top, down to the sill on the other.
-      const a0 = Math.asin(Math.max(-1, Math.min(0, (sill - cy) / R)));
-      const a1 = Math.PI - a0;
+      const down = Math.min(0, sill - cy); // from the arch's centre down to the sill
+      // Over the top in an arch, then straight down both sides to the sill.
       const ring = new THREE.Shape();
-      ring.absarc(0, 0, r0, a0, a1, false);
-      ring.absarc(0, 0, r1, a1, a0, true);
+      ring.moveTo(r1, down);
+      ring.lineTo(r1, 0);
+      ring.absarc(0, 0, r1, 0, Math.PI, false);
+      ring.lineTo(-r1, down);
+      ring.lineTo(-r0, down);
+      ring.lineTo(-r0, 0);
+      ring.absarc(0, 0, r0, Math.PI, 0, true);
+      ring.lineTo(r0, down);
+      ring.closePath();
       const geo = new THREE.ExtrudeGeometry(ring, { depth: 0.075, bevelEnabled: false, curveSegments: 22 });
       // Painted like the body (shares its colour), lit on both sides.
       const flareMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, envMap: paintMat.envMap, envMapIntensity: 1 });
       flareMat.color = paintMat.color;
-      // The wheel well liner: a dark half-tube inside the new arch.
-      const liner = new THREE.CylinderGeometry(r0, r0, 0.34, 20, 1, true, a0, a1 - a0);
-      const linerMat = new THREE.MeshLambertMaterial({ color: 0x0b0b0c, side: THREE.DoubleSide });
+      // Inside: a black lining following the opening (arch and straight sides), from deep in
+      // the body out to the flare's face, so the well is black all round.
+      const hole = new THREE.Shape();
+      hole.moveTo(r0 - 0.002, down);
+      hole.lineTo(r0 - 0.002, 0);
+      hole.absarc(0, 0, r0 - 0.002, 0, Math.PI, false);
+      hole.lineTo(-(r0 - 0.002), down);
+      hole.closePath();
+      const liner = new THREE.ExtrudeGeometry(hole, { depth: 0.395, bevelEnabled: false, curveSegments: 22 }).toNonIndexed();
+      // No floor: drop the faces lying along the bottom (the wheel comes down through there).
+      {
+        const pa = liner.attributes.position.array;
+        for (let t = 0; t < pa.length; t += 9) if (Math.abs(pa[t + 1] - down) < 1e-4 && Math.abs(pa[t + 4] - down) < 1e-4 && Math.abs(pa[t + 7] - down) < 1e-4) for (let k = 3; k < 9; k++) pa[t + k] = pa[t + (k % 3)];
+      }
+      const linerMats = [new THREE.MeshBasicMaterial({ visible: false }), new THREE.MeshLambertMaterial({ color: 0x0b0b0c, side: THREE.DoubleSide })];
       for (const side of [1, -1]) {
         const m = new THREE.Mesh(geo, flareMat);
         // The ring is drawn in (z, y) and pushed out sideways from the body.
@@ -243,12 +261,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
         m.position.set(side * (hw - 0.02), cy, az);
         m.castShadow = true;
         g.add(m);
-        const l = new THREE.Mesh(liner, linerMat);
-        l.rotation.z = Math.PI / 2;
-        // (After that turn the tube's angle runs from +y round toward +z; start it at the
-        // sill line like the flare.)
-        l.rotation.x = 0;
-        l.position.set(side * (hw - 0.15), cy, az);
+        const l = new THREE.Mesh(liner, linerMats);
+        l.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        l.position.set(side * (hw - 0.34), cy, az);
         g.add(l);
       }
     }
