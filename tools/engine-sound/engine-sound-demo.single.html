@@ -62,7 +62,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--needle); ou
 button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 button:disabled { opacity: .45; cursor: default; }
 
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 10px 14px; }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .seglabel { font-size: 14px; color: var(--muted); min-width: 64px; }
@@ -126,8 +126,8 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
           <div class="seg" role="group" aria-label="Engine">
             <button id="gM20" aria-pressed="true">M20 six</button>
             <button id="gJZ" aria-pressed="false">1JZ six</button>
-            <button id="gLS3" aria-pressed="false">LS3 V8</button>
-            <button id="gROT" aria-pressed="false">13B rotary</button>
+            <button id="gK20" aria-pressed="false">K20 four</button>
+            <button id="gD16" aria-pressed="false">D16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
           </div>
         </div>
@@ -1511,21 +1511,23 @@ const CARS = {
     noteP: 'Like the M20 it fires every 120°, so the main pitch is rpm ÷ 20. But the 2JZ is bigger, smoother and more even, and as it revs its 3rd, 4th and 6th harmonics ring out with a metallic edge near 640 Hz: the 2JZ howl.',
     peakNm: 285, peakRpm: 4800, spread: 5500, mass: 1450, freeRev: 9000,
   },
-  rotary13b: {
-    eyebrow: 'Mazda RX-7 FC · 13B two-rotor Wankel · 160 hp', title: '13B Rotary Sound',
-    intro: 'No recordings are used. Two rotors with three faces each fire twice per turn of the eccentric shaft, through ports the rotor uncovers all at once. Press Start, then hold the gas.',
-    bankA: 'Front rotor, faces A-C', bankB: 'Rear rotor, faces A-C',
-    noteH: 'Why it braps',
-    noteP: 'The rotors fire twice per shaft turn, so the main pitch is rpm ÷ 30, like a four-cylinder. But each face fires only every third turn, and no two faces seal alike, so the pattern repeats over 1,080°. With sharp port openings and no valves, that gives the raspy rotary brap.',
-    peakNm: 190, peakRpm: 4500, spread: 6000, mass: 1250, freeRev: 12000,
+  k20: {
+    eyebrow: 'Honda K20A · 2.0 inline-four, i-VTEC · 220 hp', title: 'K20 Engine Sound',
+    intro: 'No recordings are used, but it is matched to a recording of the owner\'s own Honda: revs held from idle to 6,600 rpm and a full-throttle pass. A strong, clean firing note carries it, dark low down and opening up above 5,000. In Drive mode, hold the gas past 5,800 rpm in gear and VTEC steps it up. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'Why it sounds like your car',
+    noteP: 'A four fires every 180°, so the main pitch is rpm ÷ 30 (27 Hz at idle, 280 Hz at the 8,400 limiter). On the recording that firing note leads at every rpm, with little rasp; the loudness climbs about 16 dB from idle to 6,600, and the synth follows it within about 1 dB.',
+    peakNm: 206, peakRpm: 7000, spread: 6500, mass: 1200, freeRev: 12000,
+    decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
   },
-  ls3: {
-    eyebrow: 'E30 with an LS3 swap · GM 6.2 V8 · 430 hp', title: 'LS3 Engine Sound',
-    intro: 'No recordings are used. Eight cylinders fire in the order 1-8-7-2-6-5-4-3 on a cross-plane crank, each bank down its own pipe. Press Start, then hold the gas.',
-    bankA: 'Left bank: 1, 3, 5, 7', bankB: 'Right bank: 2, 4, 6, 8',
-    noteH: 'Why it burbles',
-    noteP: 'The V8 fires every 90°, so the main pitch is rpm ÷ 15. But each bank fires unevenly (gaps of 180, 270, 180 and 90°) and has its own pipe. Heard from behind, that lopsided beat is the classic V8 burble.',
-    peakNm: 575, peakRpm: 4600, spread: 6500, mass: 1300, freeRev: 9500,
+  d16: {
+    eyebrow: 'Honda D16A6 · 1.6 inline-four, SOHC · 108 hp', title: 'D16 Engine Sound',
+    intro: 'No recordings are used, but it has the same voice as the K20, matched to a recording of the owner\'s own Honda: a strong, clean firing note, dark low down. No VTEC, and it runs out at 6,800. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'Why it sounds like your car',
+    noteP: 'A four fires every 180°, so the main pitch is rpm ÷ 30 (25 Hz at idle, 227 Hz at the limiter). Matched hold by hold to the recording: the loudness climb within about 1 dB, and its main 150-400 Hz band within about 1 dB at most revs.',
+    peakNm: 135, peakRpm: 4500, spread: 5000, mass: 1050, freeRev: 11000,
+    decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
   },
 };
 // five K24 versions to compare: same car model, each its own voice
@@ -1706,13 +1708,14 @@ function setEngineChoice(name) {
   const E = ENGINES[name], C = CARS[name];
   REDLINE = E.redline; IDLE = E.idleRpm; MASS = C.mass;
   $('gM20').setAttribute('aria-pressed', String(name === 'm20'));
-  $('gLS3').setAttribute('aria-pressed', String(name === 'ls3'));
+  $('gK20').setAttribute('aria-pressed', String(name === 'k20'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
-  $('gROT').setAttribute('aria-pressed', String(name === 'rotary13b'));
+  $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
   $('k24Row').hidden = !name.startsWith('k24');
   for (const v of 'abcde') $('v' + v.toUpperCase()).setAttribute('aria-pressed', String(name === 'k24' + v));
-  MAXDIAL = E.redline > 6900 ? 8000 : 7000;
+  $('sRpm').max = E.redline + 300; $('sRpm').min = Math.min(600, E.idleRpm - 200);
+  MAXDIAL = E.redline > 7900 ? 9000 : E.redline > 6900 ? 8000 : 7000;
   $('scopeTitle').textContent = (E.cycleDeg || 720) === 720
     ? 'One engine cycle (720° of crank), live output'
     : `One full rotor cycle (${(E.cycleDeg).toLocaleString()}° of shaft), live output`;
@@ -1724,9 +1727,9 @@ function setEngineChoice(name) {
   drawTach();
 }
 $('gM20').onclick = () => setEngineChoice('m20');
-$('gLS3').onclick = () => setEngineChoice('ls3');
+$('gK20').onclick = () => setEngineChoice('k20');
 $('gJZ').onclick = () => setEngineChoice('jz1');
-$('gROT').onclick = () => setEngineChoice('rotary13b');
+$('gD16').onclick = () => setEngineChoice('d16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);
 for (const v of 'abcde') $('v' + v.toUpperCase()).onclick = () => { k24Version = v; setEngineChoice('k24' + v); };
 
@@ -1745,7 +1748,7 @@ addEventListener('keydown', (e) => { const w = keyMap[e.code]; if (!w || e.targe
 addEventListener('keyup', (e) => { const w = keyMap[e.code]; if (!w) return; held[w].delete(e.code); if (!held[w].size) $(w === 'gas' ? 'pGas' : 'pBrake').classList.remove('down'); });
 
 // ---------- tiny car model ----------
-// M20B25: 222 Nm @ 4,300. LS3: 575 Nm @ 4,600.
+// M20B25: 222 Nm @ 4,300. K20A: 206 Nm @ 7,000.
 const torque = (rpm) => { const C = CARS[eng]; return Math.max(C.peakNm * 0.5, C.peakNm * (1 - ((rpm - C.peakRpm) / C.spread) ** 2)); };
 const wheelRpm = (v, g) => v / (2 * Math.PI * TYRE_R) * 60 * GEARS[g - 1] * FINAL;
 
