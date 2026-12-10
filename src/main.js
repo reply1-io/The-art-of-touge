@@ -604,7 +604,7 @@ $('btn-tp-go').addEventListener('click', () => {
 });
 
 // ---------- Race menu and results ----------
-const raceChoice = { mode: 'attack', ghost: settings.ghost !== false };
+const raceChoice = { mode: 'tandem', ghost: settings.ghost !== false };
 function renderRaceMenu() {
   for (const b of document.querySelectorAll('#race-mode button')) b.classList.toggle('sel', b.dataset.mode === raceChoice.mode);
   for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
@@ -615,6 +615,8 @@ function renderRaceMenu() {
   $('race-info').textContent =
     raceChoice.mode === 'attack'
       ? `${best}. Pays up to ${money(Math.round(pz.base * 1.6))}, plus ${money(250)} for a new best.${rec ? '' : ' Your first run becomes the ghost.'}`
+      : raceChoice.mode === 'tandem'
+      ? `The rival leads in your car, same power and weight. Stay on its bumper most of the way down to win ${money(pz.win)}. Pass it if you can.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
 }
 function openRaceMenu() {
@@ -628,10 +630,13 @@ function openRaceMenu() {
 $('btn-race').addEventListener('click', () => {
   settings.driveMode = 'touge';
   saveSettings(settings);
-  raceChoice.mode = 'battle';
+  raceChoice.mode = 'tandem';
   openRaceMenu();
 });
-$('btn-race2').addEventListener('click', openRaceMenu);
+$('btn-race2').addEventListener('click', () => {
+  raceChoice.mode = 'tandem';
+  openRaceMenu();
+});
 for (const b of document.querySelectorAll('#race-mode button'))
   b.addEventListener('click', () => {
     raceChoice.mode = b.dataset.mode;
@@ -1556,8 +1561,8 @@ function screenFeel(dt) {
       ndc.normalize().multiplyScalar(200).add(camera.position).project(camera);
       if (ndc.z < 1) {
         vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
-        // Motion blur: from 5 mph, half by 40, full by 100.
-        amount = Math.max(0, Math.min(1, (mph - 5) / 95)) ** 0.69 * 0.09;
+        // Motion blur: from 20 mph, building gradually, full by 120.
+        amount = Math.max(0, Math.min(1, (mph - 20) / 100)) ** 1.4 * 0.09;
       }
     }
   }

@@ -10,7 +10,7 @@ const G = 9.81;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export class BotDriver {
-  constructor(road, { grip = 0.65, hairpinGrip = 0.54, brake = 6.2, topSpeed = 42, drift = false } = {}) {
+  constructor(road, { grip = 0.72, hairpinGrip = 0.62, brake = 7.2, topSpeed = 42, drift = false } = {}) {
     // drift: it hangs the tail out a little through the corners where that makes sense (medium
     // and tight bends taken with some speed), the way a touge driver would in a tandem.
     this.drift = drift;
@@ -24,14 +24,77 @@ export class BotDriver {
     this.topSpeed = topSpeed;
     this.line = 0; // current lateral target (m, + = left)
     this.hint = 0;
+    this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
+    this.#racingLine();
+  }
+
+  // The racing line: the smoothest path down the whole road (outside, clip the inside, out wide
+  // again), found by pulling every point toward the middle of its neighbours (an elastic band)
+  // within the road edges. Its curvature, much gentler than the road's, sets the corner speeds.
+  #racingLine() {
+    const road = this.road;
+    const n = road.count;
+    const half = road.w.HALF - 1.0;
+    const cx = new Float64Array(n);
+    const cz = new Float64Array(n);
+    const nx = new Float64Array(n);
+    const nz = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const [x, , z] = road.pointAt(i, 0);
+      cx[i] = x;
+      cz[i] = z;
+      nx[i] = Math.cos(road.heading[i]);
+      nz[i] = -Math.sin(road.heading[i]);
+    }
+    const l = new Float64Array(n);
+    for (const [k, iters] of [
+      [14, 60],
+      [8, 60],
+      [4, 80],
+    ]) {
+      for (let it = 0; it < iters; it++) {
+        for (let i = k; i < n - k; i++) {
+          const mx = (cx[i - k] + nx[i - k] * l[i - k] + cx[i + k] + nx[i + k] * l[i + k]) / 2;
+          const mz = (cz[i - k] + nz[i - k] * l[i - k] + cz[i + k] + nz[i + k] * l[i + k]) / 2;
+          const want = (mx - cx[i]) * nx[i] + (mz - cz[i]) * nz[i];
+          l[i] = clamp(l[i] + (want - l[i]) * 0.6, -half, half);
+        }
+      }
+    }
+    // Curvature of the line (signed like the road's: + turns left), from three points 10 m apart,
+    // then smoothed (a polyline's corners would read as spikes).
+    const raw = new Float32Array(n);
+    const kL = new Float32Array(n);
+    for (let i = 5; i < n - 5; i++) {
+      const ax = cx[i - 5] + nx[i - 5] * l[i - 5], az = cz[i - 5] + nz[i - 5] * l[i - 5];
+      const bx = cx[i] + nx[i] * l[i], bz = cz[i] + nz[i] * l[i];
+      const qx = cx[i + 5] + nx[i + 5] * l[i + 5], qz = cz[i + 5] + nz[i + 5] * l[i + 5];
+      const cross = (bx - ax) * (qz - bz) - (bz - az) * (qx - bx);
+      const d1 = Math.hypot(bx - ax, bz - az), d2 = Math.hypot(qx - bx, qz - bz), d3 = Math.hypot(qx - ax, qz - az);
+      raw[i] = (-2 * cross) / Math.max(1e-6, d1 * d2 * d3);
+    }
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      let c = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++, c++) sum += raw[j];
+      kL[i] = sum / c;
+    }
+    // (Sign check against the road: where the road bends hard, the line bends the same way.)
+    let agree = 0;
+    for (let i = 0; i < n; i++) agree += Math.sign(kL[i]) * Math.sign(road.kappa[i]) * Math.abs(road.kappa[i]);
+    if (agree < 0) for (let i = 0; i < n; i++) kL[i] = -kL[i];
+    this.rl = Float32Array.from(l);
+    this.rk = kL;
   }
 
   // Corner speed the bot allows at sample j. (On the narrow roads there is no room to run wide,
   // so it keeps well inside the car's grip.)
   #cornerSpeed(j) {
-    const k = Math.abs(this.road.kappa[j]);
+    // The racing line's bend (never quite straighter than a third of the road's: the line is an
+    // estimate and the car isn't exactly on it).
+    const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.33);
     if (k < 1e-4) return this.topSpeed;
-    const g = k > 1 / 18 ? this.hairpinGrip : this.grip;
+    const g = (k > 1 / 18 ? this.hairpinGrip : this.grip) * this.push;
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 
@@ -47,19 +110,33 @@ export class BotDriver {
       const vc = this.#cornerSpeed(j);
       target = Math.min(target, Math.sqrt(vc * vc + 2 * this.brake * d));
     }
-    // Racing line: drift toward the inside of the corner ahead.
-    const ahead = Math.min(road.count - 1, q.index + 12);
+    // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
-    let line = clamp(Math.sign(road.kappa[ahead]) * Math.min(1, Math.abs(road.kappa[ahead]) * 40) * half * 0.45, -half, half);
-    // Defend: with the rival close behind, move across to cover its line, unless it is already
-    // alongside (then leave it room).
+    let line = clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
+    // Defend, fairly. With you close behind (not yet overlapping) it covers the inside of the
+    // next bend, the way you'd have to come past, so overtaking is hard. Once your car overlaps
+    // its car it never moves toward you: it holds its line or makes room (a car's width).
+    let overlap = false;
     if (rival) {
-      const gap = rival.s - q.s; // < 0: the rival is behind
-      if (gap < -1 && gap > -22) line = clamp(rival.lateral, -half, half);
-      else if (gap >= -1 && gap < 4.5) line = clamp(q.lateral + Math.sign(q.lateral - rival.lateral || 1) * 0.6, -half, half);
+      const gap = rival.s - q.s; // < 0: you're behind it
+      overlap = Math.abs(gap) < 5;
+      if (!overlap && gap < -5 && gap > -20) {
+        const kIn = this.#bendAhead(q, 4, 30);
+        // Cover the inside of the coming bend (or your side, on a straight).
+        const cover = Math.abs(kIn) > 1 / 120 ? Math.sign(kIn) * half * 0.8 : rival.lateral;
+        line = clamp(line * 0.3 + cover * 0.7, -half, half);
+      }
+      if (overlap) {
+        const side = Math.sign(rival.lateral - q.lateral) || 1; // + : you're on its left
+        const room = rival.lateral - side * 2.3; // as close to you as it may be
+        line = side > 0 ? Math.min(line, q.lateral, room) : Math.max(line, q.lateral, room);
+        line = clamp(line, -half, half);
+      }
     }
-    const rate = 1.4 / 60; // metres per step it will move across the road
+    const rate = (rival ? 2.2 : 6) / 60; // metres per step it will move across the road
     this.line += clamp(line - this.line, -rate, rate);
+    // Overlapping: no drifting toward you either (straight to the target away from you).
+    if (overlap) this.line = line;
     // Pure pursuit to a point on that line in front of the car.
     // Aiming far ahead cuts the inside of a tight corner (into the inside rail), so the aim point
     // comes in close in hairpins: the cut is about L^2 * curvature / 2.
@@ -67,7 +144,10 @@ export class BotDriver {
     for (let j = q.index; j < Math.min(road.count - 1, q.index + 10); j++) kMax = Math.max(kMax, Math.abs(road.kappa[j]));
     const L = clamp(Math.min(6 + v * 0.7, Math.sqrt(3 / kMax)), 8, 40);
     const la = Math.min(road.count - 1, q.index + Math.max(1, Math.round(L / 2)));
-    const [tx, , tz] = road.pointAt(la, this.line);
+    // Aim at the racing line where it will be at the aim point (shifted by any defending offset).
+    const half2 = road.w.HALF - 0.95;
+    const aimLat = clamp(this.line + (this.rl[la] - this.rl[Math.min(road.count - 1, q.index + 2)]), -half2, half2);
+    const [tx, , tz] = road.pointAt(la, aimLat);
     const p = vehicle.body.translation();
     const r = vehicle.body.rotation();
     const yaw = Math.atan2(2 * (r.w * r.y + r.x * r.z), 1 - 2 * (r.y * r.y + r.x * r.x));
@@ -75,12 +155,16 @@ export class BotDriver {
     while (err > Math.PI) err -= 2 * Math.PI;
     while (err < -Math.PI) err += 2 * Math.PI;
     let steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
+    // Well off its line (pushed wide, or a moment): back off until it's tidy again.
+    if (Math.abs(q.lateral - this.line) > 1.3) target = Math.min(target, Math.max(9, v - 1.5));
     if (this.drift) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
     }
+    // Traction control of a sort: ease off if the tail is stepping out on its own.
+    const tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
     return {
-      throttle: v < target - 0.5 ? 1 : v < target ? 0.4 : 0,
+      throttle: (v < target - 0.5 ? 1 : v < target ? 0.4 : 0) * tc,
       brake: v > target + 1.2 ? 1 : 0,
       handbrake: 0,
       clutch: false,
@@ -105,7 +189,7 @@ export class BotDriver {
     const k = this.#bendAhead(q, 2, 12);
     const R = Math.abs(k) > 1e-4 ? 1 / Math.abs(k) : 1e9;
     // A bend worth sliding: tighter than ~90 m radius, not a crawl, and the car has some pace.
-    const worth = R < 90 && R > 10 && v > 10;
+    const worth = R < 42 && R > 12 && v > 10;
     this.cool = Math.max(0, (this.cool || 0) - dt);
     if (this.dState === 'grip') {
       // Settle between bends before the next slide (no flicking straight into the next one).
@@ -118,9 +202,9 @@ export class BotDriver {
     this.dTimer += dt;
     const bendNow = this.#bendAhead(q, -2, 8);
     const latOff = Math.abs(q.lateral - this.line);
-    const done = Math.abs(bendNow) < 1 / 130 || Math.sign(bendNow) !== this.dSign || v < 7 || latOff > 2;
+    const done = Math.abs(bendNow) < 1 / 130 || Math.sign(bendNow) !== this.dSign || v < 7 || latOff > 1.3;
     // Gone too far (or about to run out of road): let go and drive it out on grip.
-    if (Math.abs(slide) > 0.6) {
+    if (Math.abs(slide) > 0.45) {
       this.dState = 'grip';
       this.cool = 0.8;
       return null;
@@ -133,7 +217,7 @@ export class BotDriver {
       return null;
     }
     // Wanted slide (tail toward the outside of the bend): a little more in tighter corners.
-    const want = -this.dSign * this.dAmt * clamp(0.18 + (70 - Math.min(70, R)) * 0.004, 0.18, 0.36);
+    const want = -this.dSign * this.dAmt * clamp(0.13 + (42 - Math.min(42, R)) * 0.005, 0.13, 0.26);
     const body = vehicle.body;
     const w = body.angvel();
     // Yaw rate the road asks for (turning left is +), plus a correction toward the wanted angle.

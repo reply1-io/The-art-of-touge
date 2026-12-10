@@ -234,7 +234,10 @@ export class Race {
       const gap = (this.botQ.s ?? 0) - (this.q.s ?? 0); // + : the rival is ahead
       // Leading a tandem: no blocking, and it waits a little if you drop well back.
       this.driver.topSpeed = tandem && gap > 30 ? 26 : 42;
-      let input = this.driver.drive(this.bot, this.botQ, tandem ? null : this.q);
+      // Like a real leader: with you on its bumper it digs a little deeper (and defends the
+      // inside); with you dropping back it settles.
+      this.driver.push = gap > 0 && gap < 12 ? 1.03 : 1;
+      let input = this.driver.drive(this.bot, this.botQ, this.q);
       if (tandem && gap > 45) input = { ...input, throttle: Math.min(input.throttle, 0.2) };
       if (tandem && this.phase === 'running' && gap > -3 && gap < 14) this.closeTime += dt;
       if (this.phase === 'countdown') input = { ...input, throttle: 0, brake: 1, handbrake: 1 };
