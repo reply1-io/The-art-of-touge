@@ -44,7 +44,7 @@ const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateTex
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 // Hand-drawn tab icons (public/icons/tabs).
-const DRAWN_ICONS = { car: 'car', wheels: 'wheels', chassis: 'chassis', brakes: 'engine', engine: 'turbo', ecu: 'ecu', dyno: 'dyno', builds: 'builds' };
+const DRAWN_ICONS = { car: 'car', wheels: 'wheels', chassis: 'chassis', brakes: 'brakes', engine: 'engine', ecu: 'ecu', dyno: 'dyno', builds: 'builds' };
 const ICONS = {
   car: '<path d="M2 16v-3l3-5h10l4 5h3v3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
   kit: '<path d="M2 7h20M4 7l2 8M18 7l-2 8M2 7v3M22 7v3M3 19h18"/>',
