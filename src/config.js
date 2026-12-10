@@ -442,6 +442,7 @@ export const TUNABLE_DEFAULTS = {
   revLimit: 0, // rpm added to the rev limiter (tuned ECU, up to REV_LIMIT_MAX)
   popAmount: 4, // pops after each lift-off (tuned ECU; 0 = none)
   popSpeed: 5, // 1 slow burble .. 10 machine-gun
+  limiterSpeed: 5, // tuned ECU: how fast the rev limiter bounces, 1 slow .. 10 fast (5 = stock)
   flames: false, // flames with the pops (tuned ECU)
   tire: 'street',
   diff: 'lsd',
@@ -523,6 +524,14 @@ export const ECUS = {
 };
 export const REV_LIMIT_MAX = 1750; // most the tuned ECU can raise the limiter by (rpm)
 // How much a tuned ECU raises the rev limit (0 on the stock map).
+// How far the revs drop before a tuned ECU lets the engine fire again off the limiter (rpm):
+// a small gap bounces quickly (a buzz), a big one slowly (a lazy bwap-bwap). null = stock.
+export const LIMITER_GAPS = [700, 520, 400, 310, 250, 190, 140, 100, 70, 45];
+export function limiterGap(t) {
+  if (t?.ecu !== 'tuned') return null;
+  const k = Math.max(1, Math.min(10, Math.round(t.limiterSpeed ?? 5)));
+  return LIMITER_GAPS[k - 1];
+}
 export function revExtra(t) {
   return t?.ecu === 'tuned' ? Math.max(0, Math.min(REV_LIMIT_MAX, t.revLimit || 0)) : 0;
 }
@@ -620,6 +629,7 @@ export function partsSetup(t) {
     turbo,
     intake,
     revExtra: revExtra(t),
+    limiterGap: limiterGap(t),
   };
 }
 
