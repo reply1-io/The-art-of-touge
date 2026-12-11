@@ -122,7 +122,8 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   const yb = sf.bottom;
   if (t.frontLip === 'street') {
     // A plain 10 mm carbon blade under the bumper: 5 mm past each side, 10 mm past the front.
-    const depth = 0.28;
+    // As deep as fits ahead of the front wheel arches (never into them).
+    const depth = Math.max(0.08, Math.min(0.28, nose + 0.01 - (fa + 0.42)));
     add(box(sf.hw * 2 + 0.01, 0.01, depth), aeroMat, 0, yb - 0.005, nose + 0.01 - depth / 2);
   }
   if (t.frontLip === 'splitter') {
