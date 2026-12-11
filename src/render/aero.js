@@ -2,7 +2,8 @@
 // diffuser, a ducktail or a big GT wing, tow hooks and bonnet pins. Built to each body's own
 // shape (its sections, nose and tail), in car space (x left, y up from the ground, z forward).
 import * as THREE from 'three';
-import { designPolys } from './shapes/custom.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { designPolys, partMesh } from './shapes/custom.js';
 import { E30_KIT } from './kitE30.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
@@ -115,6 +116,21 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     const m = new THREE.Mesh(geo, paintMat);
     m.castShadow = true;
     g.add(m);
+    // Each bumper's corners, filled in: one solid piece wrapping from its side piece round to its
+    // front (or back), so the two read as one bumper.
+    for (const parts of [t.frontLip === 'custom' ? E30_KIT.front : null, t.diffuser === 'custom' ? E30_KIT.rear : null]) {
+      if (!parts) continue;
+      const pts = [];
+      for (const part of parts) for (const v of partMesh(part, false).verts) if (v[0] > 0.6) pts.push(v);
+      if (pts.length < 4) continue;
+      for (const side of [1, -1]) {
+        const hull = new ConvexGeometry(pts.map((v) => new THREE.Vector3(v[0] * side, v[1], v[2])));
+        hull.setAttribute('color', new THREE.Float32BufferAttribute(new Array(hull.attributes.position.count * 3).fill(1), 3));
+        const c = new THREE.Mesh(hull, paintMat);
+        c.castShadow = true;
+        g.add(c);
+      }
+    }
   }
 
   // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
