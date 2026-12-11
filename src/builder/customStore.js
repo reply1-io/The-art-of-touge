@@ -20,13 +20,13 @@ export function loadDesigns() {
   }
 }
 
-// One-time clean-up (Dec 2026): of the many cars called "My E30", keep only the one saved last.
-const TIDY_KEY = 'touge.customCars.tidy1';
+// One-time clean-up (Dec 2026): remove every saved "My E30" and "My M3" (the M3 now ships with
+// the game as the E30 M3, which is not stored here).
+const TIDY_KEY = 'touge.customCars.tidy2';
+const GONE = new Set(['my e30', 'my m3']);
 function tidy(list) {
   if (localStorage.getItem(TIDY_KEY)) return list;
-  const mine = list.filter((d) => (d.name || '').trim().toLowerCase() === 'my e30');
-  const keep = mine[mine.length - 1]; // saving moves a car to the end, so the last is the newest
-  const out = list.filter((d) => !mine.includes(d) || d === keep);
+  const out = list.filter((d) => !GONE.has((d.name || '').trim().toLowerCase()));
   localStorage.setItem(TIDY_KEY, '1');
   if (out.length !== list.length) localStorage.setItem(STORE_KEY, JSON.stringify(out));
   return out;
