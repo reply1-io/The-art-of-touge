@@ -126,6 +126,7 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
           <div class="seg" role="group" aria-label="Engine">
             <button id="gM20" aria-pressed="true">M20 six</button>
             <button id="gJZ" aria-pressed="false">1JZ six</button>
+            <button id="gS14" aria-pressed="false">S14 four</button>
             <button id="gK20" aria-pressed="false">K20 four</button>
             <button id="gD16" aria-pressed="false">D16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
@@ -468,6 +469,25 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 // VTEC, a shorter rev range and a lazier idle at 750.
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
+
+// BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
+// uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
+// than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
+// a little differently: the hard-edged, once-a-turn bark of a big four. A short-stroke race engine,
+// it idles at 900 and revs to 7,250.
+ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
+  firing: [1, 3, 4, 2],
+  angles: [0, 180, 360, 540],
+  bank: [0, 1, 0, 1],                        // 1+4 and 3+2 share a header pair
+  cylGain: [1.05, 0.9, 1.06, 0.93],          // the pairs differ: the once-a-turn beat
+  cylTiming: [0, 1.5, -1, 1],
+  idleRpm: 900, redline: 7250, crankFlare: 1600, starterRatio: 12,
+  header: [0.0013, 0.0016],                  // short, equal-ish primaries
+  width: [30, 8],                            // a little sharper than the six's pulses: a harder bark
+  chop: [1.1, 0.9, 1.2, 0.5, 1.05, 1, 1.15, 0.8], // its cammed idle over two cycles (8 firings)
+  itb: null,                                 // the six's solo ITB trim doesn't fit a four: standard ITB voice
+  rpmDb: [[900, -4.5], [3000, -1], [5000, 1.5], [7250, 3]], // as loud as the six through the revs: fewer, bigger pulses are loud at idle
+  level: 0.95 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
@@ -1536,6 +1556,14 @@ const CARS = {
     noteP: 'Like the M20 it fires every 120°, so the main pitch is rpm ÷ 20. But the 2JZ is bigger, smoother and more even, and as it revs its 3rd, 4th and 6th harmonics ring out with a metallic edge near 640 Hz: the 2JZ howl.',
     peakNm: 285, peakRpm: 4800, spread: 5500, mass: 1450, freeRev: 9000,
   },
+  s14: {
+    eyebrow: 'E30 M3 · S14B23 2.3 inline-four · 195 hp', title: 'S14 Engine Sound',
+    intro: 'No recordings are used. The M20\'s voice, its muffler and manifold ring, made a four: four cylinders firing 1-3-4-2 through a 4-2-1 header, revving to 7,250. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'Why it barks',
+    noteP: 'A four fires every 180°, so the main pitch is rpm ÷ 30: a third lower than the six at the same revs (30 Hz at idle, 242 Hz at the limiter). The two header pairs pulse a little differently, which adds a once-a-turn beat under the hard, raspy M20 bark.',
+    peakNm: 240, peakRpm: 4750, spread: 5000, mass: 1200, freeRev: 11000,
+  },
   k20: {
     eyebrow: 'Honda K20A · 2.0 inline-four, i-VTEC · 220 hp', title: 'K20 Engine Sound',
     intro: 'No recordings are used, but it is matched to a recording of the owner\'s own Honda: revs held from idle to 6,600 rpm and a full-throttle pass. A strong, clean firing note carries it, dark low down and opening up above 5,000. In Drive mode, hold the gas past 5,800 rpm in gear and VTEC steps it up. Press Start, then hold the gas.',
@@ -1734,6 +1762,7 @@ function setEngineChoice(name) {
   REDLINE = E.redline; IDLE = E.idleRpm; MASS = C.mass;
   $('gM20').setAttribute('aria-pressed', String(name === 'm20'));
   $('gK20').setAttribute('aria-pressed', String(name === 'k20'));
+  $('gS14').setAttribute('aria-pressed', String(name === 's14'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
   $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
@@ -1753,6 +1782,7 @@ function setEngineChoice(name) {
 }
 $('gM20').onclick = () => setEngineChoice('m20');
 $('gK20').onclick = () => setEngineChoice('k20');
+$('gS14').onclick = () => setEngineChoice('s14');
 $('gJZ').onclick = () => setEngineChoice('jz1');
 $('gD16').onclick = () => setEngineChoice('d16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);

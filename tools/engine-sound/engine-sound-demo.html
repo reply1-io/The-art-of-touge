@@ -126,6 +126,7 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
           <div class="seg" role="group" aria-label="Engine">
             <button id="gM20" aria-pressed="true">M20 six</button>
             <button id="gJZ" aria-pressed="false">1JZ six</button>
+            <button id="gS14" aria-pressed="false">S14 four</button>
             <button id="gK20" aria-pressed="false">K20 four</button>
             <button id="gD16" aria-pressed="false">D16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
@@ -251,6 +252,14 @@ const CARS = {
     noteH: 'Why it howls',
     noteP: 'Like the M20 it fires every 120°, so the main pitch is rpm ÷ 20. But the 2JZ is bigger, smoother and more even, and as it revs its 3rd, 4th and 6th harmonics ring out with a metallic edge near 640 Hz: the 2JZ howl.',
     peakNm: 285, peakRpm: 4800, spread: 5500, mass: 1450, freeRev: 9000,
+  },
+  s14: {
+    eyebrow: 'E30 M3 · S14B23 2.3 inline-four · 195 hp', title: 'S14 Engine Sound',
+    intro: 'No recordings are used. The M20\'s voice, its muffler and manifold ring, made a four: four cylinders firing 1-3-4-2 through a 4-2-1 header, revving to 7,250. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'Why it barks',
+    noteP: 'A four fires every 180°, so the main pitch is rpm ÷ 30: a third lower than the six at the same revs (30 Hz at idle, 242 Hz at the limiter). The two header pairs pulse a little differently, which adds a once-a-turn beat under the hard, raspy M20 bark.',
+    peakNm: 240, peakRpm: 4750, spread: 5000, mass: 1200, freeRev: 11000,
   },
   k20: {
     eyebrow: 'Honda K20A · 2.0 inline-four, i-VTEC · 220 hp', title: 'K20 Engine Sound',
@@ -450,6 +459,7 @@ function setEngineChoice(name) {
   REDLINE = E.redline; IDLE = E.idleRpm; MASS = C.mass;
   $('gM20').setAttribute('aria-pressed', String(name === 'm20'));
   $('gK20').setAttribute('aria-pressed', String(name === 'k20'));
+  $('gS14').setAttribute('aria-pressed', String(name === 's14'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
   $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
@@ -469,6 +479,7 @@ function setEngineChoice(name) {
 }
 $('gM20').onclick = () => setEngineChoice('m20');
 $('gK20').onclick = () => setEngineChoice('k20');
+$('gS14').onclick = () => setEngineChoice('s14');
 $('gJZ').onclick = () => setEngineChoice('jz1');
 $('gD16').onclick = () => setEngineChoice('d16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);

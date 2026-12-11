@@ -348,6 +348,25 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
+// BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
+// uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
+// than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
+// a little differently: the hard-edged, once-a-turn bark of a big four. A short-stroke race engine,
+// it idles at 900 and revs to 7,250.
+ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
+  firing: [1, 3, 4, 2],
+  angles: [0, 180, 360, 540],
+  bank: [0, 1, 0, 1],                        // 1+4 and 3+2 share a header pair
+  cylGain: [1.05, 0.9, 1.06, 0.93],          // the pairs differ: the once-a-turn beat
+  cylTiming: [0, 1.5, -1, 1],
+  idleRpm: 900, redline: 7250, crankFlare: 1600, starterRatio: 12,
+  header: [0.0013, 0.0016],                  // short, equal-ish primaries
+  width: [30, 8],                            // a little sharper than the six's pulses: a harder bark
+  chop: [1.1, 0.9, 1.2, 0.5, 1.05, 1, 1.15, 0.8], // its cammed idle over two cycles (8 firings)
+  itb: null,                                 // the six's solo ITB trim doesn't fit a four: standard ITB voice
+  rpmDb: [[900, -4.5], [3000, -1], [5000, 1.5], [7250, 3]], // as loud as the six through the revs: fewer, bigger pulses are loud at idle
+  level: 0.95 };
+
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
 // degrees, so each trumpet's gulp ends as the next begins: short, separate gulps with hard edges,
