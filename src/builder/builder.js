@@ -1,3 +1,4 @@
+import { MY_M3 } from './myM3.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
 // garage and drive it. Works by touch: tap a shape to pick it, then drag it to move it, drag its
 // handles to size it, or drag its corners to reshape it (the E30 and RX-7 bodies too).
@@ -34,7 +35,8 @@ let design;
 try {
   // car-builder.html?start=s13 (or civic, e30, plain) opens a fresh car of that kind.
   const start = new URLSearchParams(location.search).get('start');
-  design = (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
+  // ?start=mym3 opens the game's own My M3, exactly as it ships, to carry on from.
+  design = start === 'mym3' ? { ...structuredClone(MY_M3), id: newId() } : (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
 } catch {
   design = blank();
 }
