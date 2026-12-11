@@ -213,7 +213,10 @@ const E30M3 = {
   design: MY_M3,
   name: 'My M3',
   blurb: 'Your Car Builder M3. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
-  tuneDefaults: { diff: 'lsd', rim: 15, profile: 50 },
+  tuneDefaults: { diff: 'lsd', rim: 16, profile: 45, tireWidthFront: 10, tireWidthRear: 10 }, // 225/45 R16
+  trackFront: 1.412,
+  trackRear: 1.424,
+  wheelRadius: 0.304,
   mass: 1260,
   centerOfMass: { x: 0, y: -0.19, z: 0.05 },
   inertia: { x: 1600, y: 1900, z: 470 },
