@@ -392,9 +392,18 @@ export function section(z) {
       if (Math.abs(dz) < ARCH_R) bottom = Math.max(bottom, WHEEL_R + Math.sqrt(ARCH_R * ARCH_R - dz * dz));
     }
   }
-  const belt = lerpTable(BELT, z);
-  return { hw: lerpTable(HALF_WIDTH, z), bottom, belt, top: lerpTable(TOP, z), rub: Math.max(bottom + 0.02, 0.44) };
+  let belt = lerpTable(BELT, z);
+  let top = lerpTable(TOP, z);
+  // The bonnet: one straight slope from the base of the windscreen down to the nose.
+  if (z > HOOD_BACK) {
+    const t = (z - HOOD_BACK) / (NOSE - HOOD_BACK);
+    const t0 = lerpTable(TOP, HOOD_BACK);
+    top = t0 + (lerpTable(TOP, NOSE) - t0) * t;
+    belt = top - (lerpTable(TOP, HOOD_BACK) - lerpTable(BELT, HOOD_BACK));
+  }
+  return { hw: lerpTable(HALF_WIDTH, z), bottom, belt, top, rub: Math.max(bottom + 0.02, 0.44) };
 }
+const HOOD_BACK = 0.7; // where the bonnet meets the windscreen
 
 // One cross-section, left side, from the sill up and over to the centreline: smooth slab sides,
 // a soft rounded shoulder, and a nearly flat bonnet.
