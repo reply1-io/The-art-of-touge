@@ -1216,7 +1216,7 @@ $('b-cars').onclick = () => {
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button><button type="button" data-start="mym3">E30 M3</button></div>`);
+      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="s13">THE S13</button><button type="button" data-start="civic">THE CIVIC</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         remember();

@@ -36,7 +36,15 @@ function stockPolys(model) {
   const disc = (x, y, z, r, color) => ({ pts: Array.from({ length: 14 }, (_, k) => [x + Math.cos((k / 14) * Math.PI * 2) * r, y + Math.sin((k / 14) * Math.PI * 2) * r, z]), color, out: [0, 0, 1] });
   const res = {
     paint: fix([...shell.paint, ...(shell.cabinTop || []), ...(cabin.paint || []), ...(detail.paint || [])], [1, 1, 1]),
-    trim: fix([...shell.trim, ...(cabin.trim || []), ...(detail.trim || []), ...(detail.chrome || []), ...tag(detail.grille, 'grille'), ...tag(detail.kidney, 'kidney')]),
+    trim: [
+      ...fix([...shell.trim, ...(cabin.trim || []), ...(detail.trim || []), ...(detail.chrome || []), ...tag(detail.grille, 'grille'), ...tag(detail.kidney, 'kidney')]),
+      // Picture panels (lamps, vents, the tail band): grey in the builder, their own picture in
+      // the game (with its corners' place in the picture, uv).
+      ...fix(detail.decals || [], [0.72, 0.74, 0.77]).map((p, i) => {
+        const d = detail.decals[i];
+        return { ...p, tex: 'decal', decal: { tex: d.tex, glow: d.glow, lamp: d.lamp }, uv: d.uv };
+      }),
+    ],
     glass: fix(cabin.glass),
     tail: fix([...(detail.tail || []), ...tag(detail.tailLens, 'tailLens')]),
     // Round headlamps (E30) with their chrome rings.
@@ -184,7 +192,7 @@ function weld(tris) {
     const f = t.pts.map(id);
     if (f[0] === f[1] || f[1] === f[2] || f[0] === f[2]) continue; // squashed flat
     faces.push(f);
-    meta.push({ bucket: t.bucket, color: t.color, tex: t.tex, lamp: t.lamp });
+    meta.push({ bucket: t.bucket, color: t.color, tex: t.tex, lamp: t.lamp, decal: t.decal, uv: t.uv });
   }
   // Each corner's mirror image across the middle of the car (for editing both sides at once).
   const mirror = verts.map((v) => index.get(KEY([-v[0], v[1], v[2]])) ?? -1);
@@ -228,9 +236,13 @@ function stockTris(model) {
     for (const p of list) {
       for (let k = 1; k < p.pts.length - 1; k++) {
         let pts = [p.pts[0], p.pts[k], p.pts[k + 1]];
+        let uv = p.uv && [p.uv[0], p.uv[k], p.uv[k + 1]];
         const n = normal(pts);
-        if (n[0] * p.out[0] + n[1] * p.out[1] + n[2] * p.out[2] < 0) pts = [pts[0], pts[2], pts[1]];
-        tris.push({ pts, bucket, color: p.color, tex: p.tex, lamp: p.lamp });
+        if (n[0] * p.out[0] + n[1] * p.out[1] + n[2] * p.out[2] < 0) {
+          pts = [pts[0], pts[2], pts[1]];
+          if (uv) uv = [uv[0], uv[2], uv[1]];
+        }
+        tris.push({ pts, bucket, color: p.color, tex: p.tex, lamp: p.lamp, decal: p.decal, uv });
       }
     }
   }
@@ -392,7 +404,7 @@ export function triLook(part, meta) {
 
 // The design's parts as polygons, sorted the way CarModel wants them.
 export function designPolys(design) {
-  const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [] };
+  const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [], decals: [] };
   for (const part of design.parts) {
     for (const mirrored of copies(part)) {
       const { verts, faces, meta } = partMesh(part, mirrored);
@@ -404,6 +416,11 @@ export function designPolys(design) {
         // Stock pieces keep the real car's photo textures: the slatted grille, the kidneys,
         // the tail lamp lenses, the rubber mouldings and the round headlamps.
         const tex = part.type === 'stock' ? meta[k]?.tex : part.mat === 'grille' ? 'grille' : undefined;
+        if (tex === 'decal') {
+          const { decal, uv } = meta[k];
+          out.decals.push({ ...decal, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
+          return;
+        }
         if (tex === 'grille' || tex === 'kidney' || tex === 'tailLens') {
           out[tex].push({ pts, color, out: n });
           return;
@@ -492,7 +509,7 @@ export function customShape(design) {
     build: () => ({
       shell: { paint: polys.paint, cabinTop: [], trim: polys.trim },
       cabin: { paint: [], trim: [], glass: polys.glass },
-      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens, factoryWing: polys.wing },
+      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens, factoryWing: polys.wing, decals: polys.decals },
     }),
     // Round headlamps carried over from a stock body: centre, radius.
     lamps: [...polys.lamps.values()].map((L) => {
