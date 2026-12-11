@@ -14,10 +14,22 @@ export const STORE_KEY = 'touge.customCars.v1';
 export function loadDesigns() {
   try {
     const list = JSON.parse(localStorage.getItem(STORE_KEY));
-    return Array.isArray(list) ? list.filter((d) => d && d.id && Array.isArray(d.parts)) : [];
+    return Array.isArray(list) ? tidy(list.filter((d) => d && d.id && Array.isArray(d.parts))) : [];
   } catch {
     return [];
   }
+}
+
+// One-time clean-up (Dec 2026): of the many cars called "My E30", keep only the one saved last.
+const TIDY_KEY = 'touge.customCars.tidy1';
+function tidy(list) {
+  if (localStorage.getItem(TIDY_KEY)) return list;
+  const mine = list.filter((d) => (d.name || '').trim().toLowerCase() === 'my e30');
+  const keep = mine[mine.length - 1]; // saving moves a car to the end, so the last is the newest
+  const out = list.filter((d) => !mine.includes(d) || d === keep);
+  localStorage.setItem(TIDY_KEY, '1');
+  if (out.length !== list.length) localStorage.setItem(STORE_KEY, JSON.stringify(out));
+  return out;
 }
 
 export function saveDesigns(list) {
