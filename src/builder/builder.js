@@ -24,7 +24,7 @@ function blank(start = 'e30') {
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
   const paint = stock === 'rx7' ? '#c8241d' : '#efeee6';
-  const label = { e30: 'E30', rx7: 'RX-7', s13: 'S13', civic: 'Civic' }[stock];
+  const label = { e30: 'E30', e30m3: 'E30 M3', rx7: 'RX-7', s13: 'S13', civic: 'Civic' }[stock];
   return { id: newId(), name: start === 'plain' ? 'My car' : `My ${label}`, base: start === 'plain' ? 'e30' : stock, paint, parts };
 }
 function stockPart(model) {

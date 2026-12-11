@@ -237,6 +237,12 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
   rpmEq: [[460, 1.1, 2.5, 3000, 6000], [1500, 1.0, -3, 3000, 6000]],
   vtec: null, zing: null, factoryTurbo: 'factory', level: 1.05 };
 
+// BMW S14B23 2.3 (E30 M3): a big, rough-edged motorsport four on individual throttles with no
+// turbo or VTEC: a hard, gravelly bark that keeps hardening all the way to 7,250.
+ENGINES.s14 = { ...ENGINES.k24, label: 'BMW S14B23 2.3 inline-four', idleRpm: 900, redline: 7250, crankFlare: 1550,
+  rpmEq: [[420, 1.1, 3, 3000, 6500], [1800, 1.0, 2, 3500, 7000]],
+  vtec: null, zing: null, level: 1.08 };
+
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the K20's voice with the D16's own character. A
 // smaller, softer four: no VTEC (the howl never switches over, it just builds), a shorter rev
 // range to 7,200, a raspier, thinner top end and a lazier idle at 750.

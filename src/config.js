@@ -201,7 +201,61 @@ const S13 = {
   sound: 'sr20',
 };
 
-export const CARS = { e30: E30, civic: CIVIC, s13: S13 };
+// BMW M3 (E30, 1986-91): the homologation special. S14B23 2.3 four, 200 hp at 6,750 and 240 N m
+// at 4,750, redline 7,250; box-flared wings, a raised boot lid and bench spoiler, LSD as standard;
+// lighter than the 325i, with the weight spread more evenly.
+const E30M3 = {
+  ...E30,
+  id: 'e30m3',
+  shape: 'e30m3',
+  name: 'BMW E30 M3',
+  blurb: '2.3 S14 four, 200 hp, 7,250 rpm. Box flares, bench spoiler and an LSD: a high-revving, balanced homologation special.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 50 },
+  mass: 1260,
+  halfExtents: { x: 0.84, y: 0.32, z: 2.12 },
+  centerOfMass: { x: 0, y: -0.19, z: 0.05 },
+  inertia: { x: 1600, y: 1900, z: 470 },
+  dragArea: 0.62, // Cd 0.33 x 1.88 m2
+  trackFront: 1.45, // wide-wheeled to fill the flares
+  trackRear: 1.46,
+  wheelRadius: 0.307, // 225/45 R16
+  wheelWidth: 0.225,
+  engine: {
+    idleRpm: 945,
+    idleMaxThrottle: 0.25,
+    redline: 7250,
+    limiterRpm: 7350,
+    limiterResumeRpm: 7120,
+    stallRpm: 450,
+    inertia: 0.16, // a light four with a light flywheel
+    torqueCurve: [
+      [0, 95],
+      [800, 140],
+      [1500, 168],
+      [2500, 196],
+      [3500, 218],
+      [4750, 240],
+      [5500, 236],
+      [6000, 228],
+      [6750, 211],
+      [7250, 193],
+      [7700, 170],
+    ],
+    frictionTorque: 20,
+    frictionPerRpm: 0.0075,
+  },
+  gears: [3.83, 2.2, 1.4, 1.0, 0.81], // Getrag 265 dog-leg
+  finalDrive: 4.1,
+  clutchTorque: 330,
+  brakeTorqueFront: 1950,
+  brakeTorqueRear: 880,
+  paint: 0xc22a22, // Henna Red
+  engineName: 'S14B23',
+  engineKg: 150,
+  sound: 's14',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13 };
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {

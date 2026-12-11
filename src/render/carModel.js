@@ -22,7 +22,31 @@ import { WHITE, BLACK, TRIM, GLASS, CHROME, UNDER, AMBER, polyGeometry, mirror, 
 const FRONT_AXLE = 1.28;
 const REAR_AXLE = -1.29;
 const WHEEL_R = 0.305;
-const ARCH_R = 0.37;
+const ARCH_R0 = 0.37;
+// The E30 body comes in two versions: the 325i, and the M3 built on it with boxy flared wings,
+// low flared sills, a higher boot lid, a bench spoiler and a deeper nose. V is the one being
+// built or measured (set around each call by the shape that owns it).
+const E30_V = { flare: 0, archR: ARCH_R0, trunk: 0, skirt: 0, m3: false };
+const M3_V = { flare: 0.05, archR: 0.385, trunk: 0.075, skirt: 0.05, m3: true };
+let V = E30_V;
+const inV = (v, f) => (...a) => {
+  const prev = V;
+  V = v;
+  try {
+    return f(...a);
+  } finally {
+    V = prev;
+  }
+};
+// How far out the M3's box flares stand at z: full over and past each wheel, out to the bumpers,
+// with a short, sharp step in to the door.
+function flareAt(z) {
+  if (!V.flare) return 0;
+  const ramp = (x) => Math.max(0, Math.min(1, x / 0.14));
+  return V.flare * Math.max(ramp(z - (FRONT_AXLE - V.archR - 0.2)), ramp(REAR_AXLE + V.archR + 0.2 - z));
+}
+// The boot lid's extra height at z (the M3's raised deck), easing in behind the rear window.
+const trunkAt = (z) => V.trunk * Math.max(0, Math.min(1, (-1.45 - z) / 0.3));
 const NOSE = 1.83; // short front overhang: the bumper ends about 0.63 m ahead of the front axle
 const TAIL = -2.17;
 
@@ -64,22 +88,30 @@ const TOP = [
 
 function section(z) {
   let bottom = lerpTable(BOTTOM, z);
+  // M3 sills: dropped and flared out between the wheels.
+  const sill = V.skirt && z < FRONT_AXLE - V.archR - 0.02 && z > REAR_AXLE + V.archR + 0.02;
+  if (sill) bottom -= V.skirt;
   for (const zc of [FRONT_AXLE, REAR_AXLE]) {
     const dz = z - zc;
-    if (Math.abs(dz) < ARCH_R) bottom = Math.max(bottom, WHEEL_R + Math.sqrt(ARCH_R * ARCH_R - dz * dz));
+    if (Math.abs(dz) < V.archR) bottom = Math.max(bottom, WHEEL_R + Math.sqrt(V.archR * V.archR - dz * dz));
   }
-  const belt = lerpTable(BELT, z);
-  return { hw: lerpTable(HALF_WIDTH, z), bottom, belt, top: lerpTable(TOP, z), rub: Math.max(bottom + 0.02, 0.47) };
+  const tr = trunkAt(z);
+  const belt = lerpTable(BELT, z) + tr;
+  const hwBelt = lerpTable(HALF_WIDTH, z);
+  const flare = flareAt(z);
+  return { hw: hwBelt + flare, hwBelt, flare, sill, bottom, belt, top: lerpTable(TOP, z) + tr, rub: Math.max(bottom + 0.02, 0.47) };
 }
 
 function ring(z) {
   const s = section(z);
+  // With M3 flares the wall stands out below a shelf under the shoulder line.
+  const wallTop = s.flare ? s.belt - 0.085 : s.belt - 0.05;
   return [
-    [s.hw * 0.95, s.bottom, z],
-    [s.hw, Math.min(s.rub, s.belt - 0.06), z],
-    [s.hw, s.belt - 0.05, z],
-    [s.hw * 0.97, s.belt, z],
-    [s.hw * 0.55, s.top - 0.004, z],
+    [s.sill ? s.hw + 0.012 : s.hw * 0.95 + s.flare * 0.05, s.bottom, z],
+    [s.hw, Math.min(s.rub, s.belt - 0.06, wallTop - 0.01), z],
+    [s.hw, wallTop, z],
+    [s.hwBelt * 0.97, s.belt, z],
+    [s.hwBelt * 0.55, s.top - 0.004, z],
     [0, s.top, z],
   ];
 }
@@ -90,7 +122,9 @@ function bodyPolys() {
   const zs = new Set([NOSE, TAIL]);
   for (const t of [HALF_WIDTH, BOTTOM, BELT]) for (const [z] of t) zs.add(z);
   for (let z = NOSE; z > TAIL; z -= 0.12) zs.add(+z.toFixed(3));
-  for (const zc of [FRONT_AXLE, REAR_AXLE]) for (let k = 0; k <= 12; k++) zs.add(+(zc - ARCH_R + (2 * ARCH_R * k) / 12).toFixed(3));
+  for (const zc of [FRONT_AXLE, REAR_AXLE]) for (let k = 0; k <= 12; k++) zs.add(+(zc - V.archR + (2 * V.archR * k) / 12).toFixed(3));
+  // The ends of each flare's step, so the box flares get a crisp edge.
+  if (V.flare) for (const z of [FRONT_AXLE - V.archR - 0.2, FRONT_AXLE - V.archR - 0.06, REAR_AXLE + V.archR + 0.2, REAR_AXLE + V.archR + 0.06]) zs.add(+z.toFixed(3));
   const stations = [...zs].filter((z) => z <= NOSE && z >= TAIL).sort((a, b) => b - a);
   const rings = stations.map((z) => {
     const l = ring(z);
@@ -136,9 +170,9 @@ function bodyPolys() {
     const pts = [];
     for (let k = 0; k <= 12; k++) {
       const a = (Math.PI * k) / 12;
-      pts.push([0, WHEEL_R + Math.sin(a) * ARCH_R, zc + Math.cos(a) * ARCH_R]);
+      pts.push([0, WHEEL_R + Math.sin(a) * V.archR, zc + Math.cos(a) * V.archR]);
     }
-    pts.push([0, 0.15, zc - ARCH_R], [0, 0.15, zc + ARCH_R]);
+    pts.push([0, 0.15, zc - V.archR], [0, 0.15, zc + V.archR]);
     for (const side of [1, -1]) trim.push({ pts: pts.map((p) => [side * 0.6, p[1], p[2]]), color: UNDER, out: [side, 0, 0] });
   }
   return { paint, trim, cabinTop };
@@ -181,7 +215,7 @@ function greenhousePolys() {
   const rings = zs.map((z) => {
     const s = section(z);
     const t = cabinTop(z);
-    return { z, lb: [s.hw * 0.96, s.belt, z], lt: [t.hw, t.y, z] };
+    return { z, lb: [s.hwBelt * 0.96, s.belt, z], lt: [t.hw, t.y, z] };
   });
   const off = (p, dx, dy = 0) => [p[0] + dx, p[1] + dy, p[2]];
   for (let i = 0; i < rings.length - 1; i++) {
@@ -201,7 +235,7 @@ function greenhousePolys() {
   // C-pillar and rear window.
   const r = rings[rings.length - 1];
   const sC = section(-1.42);
-  const cBase = [sC.hw * 0.96, sC.belt, -1.42];
+  const cBase = [sC.hwBelt * 0.96, sC.belt, -1.42];
   const rwBottom = [0.66, section(-1.58).top, -1.58];
   for (const p of both({ pts: [r.lb, r.lt, cBase], out: [1, 0.2, 0] })) paint.push(p);
   for (const p of both({ pts: [r.lt, rwBottom, cBase], out: [0.4, 1, -0.4] })) paint.push(p);
@@ -257,20 +291,53 @@ function detailPolys() {
     b.push({ pts: [[hw, m - half, z1 + d * 0.004], [hw, m + half, z1 + d * 0.004], [-hw, m + half, z1 + d * 0.004], [-hw, m - half, z1 + d * 0.004]], color: TRIM, out: [0, 0, d], molding: true });
     return b;
   };
-  chrome.push(...bumper(NOSE - 0.04, NOSE + 0.08, 0.445, 0.525, 0.835));
-  chrome.push(...bumper(TAIL + 0.06, TAIL - 0.09, 0.37, 0.55, 0.835));
+  const bw = 0.835 + V.flare;
+  chrome.push(...bumper(NOSE - 0.04, NOSE + 0.08, 0.445, 0.525, bw));
+  chrome.push(...bumper(TAIL + 0.06, TAIL - 0.09, 0.37, 0.55, bw));
   // Amber indicators set into the front bumper corners.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.6, 0.462, NOSE + 0.086], [side * 0.78, 0.462, NOSE + 0.086], [side * 0.78, 0.508, NOSE + 0.086], [side * 0.6, 0.508, NOSE + 0.086]], color: AMBER, out: [0, 0, 1] });
   }
   // Body-coloured air dam under the bumper, with dark vents and a black lip along the bottom.
   const zd = NOSE + 0.05;
-  dam.push({ pts: [[0.81, 0.25, zd], [0.81, 0.445, NOSE + 0.03], [-0.81, 0.445, NOSE + 0.03], [-0.81, 0.25, zd]], out: [0, -0.15, 1] });
-  for (const side of [1, -1]) dam.push({ pts: [[side * 0.81, 0.25, zd], [side * 0.81, 0.445, NOSE + 0.03], [side * 0.81, 0.445, NOSE - 0.08], [side * 0.81, 0.25, NOSE - 0.08]], out: [side, 0, 0] });
-  for (const [x0, x1] of [[0.62, 0.36], [0.2, -0.2], [-0.36, -0.62]]) {
-    grille.push({ pts: [[x0, 0.3, zd + 0.004], [x0, 0.36, zd - 0.0], [x1, 0.36, zd - 0.0], [x1, 0.3, zd + 0.004]], color: BLACK, out: [0, -0.15, 1] });
+  const dw = 0.81 + V.flare;
+  // The M3's dam runs deeper, down to an angled body-colour splitter.
+  const yd = V.m3 ? 0.2 : 0.25;
+  dam.push({ pts: [[dw, yd, zd], [dw, 0.445, NOSE + 0.03], [-dw, 0.445, NOSE + 0.03], [-dw, yd, zd]], out: [0, -0.15, 1] });
+  for (const side of [1, -1]) dam.push({ pts: [[side * dw, yd, zd], [side * dw, 0.445, NOSE + 0.03], [side * dw, 0.445, NOSE - 0.08], [side * dw, yd, NOSE - 0.08]], out: [side, 0, 0] });
+  if (V.m3) {
+    // Lower grille: a wide slatted opening across the middle, and a brake-cooling vent either side.
+    grille.push({ pts: [[0.34, 0.255, zd + 0.004], [0.34, 0.39, zd + 0.002], [-0.34, 0.39, zd + 0.002], [-0.34, 0.255, zd + 0.004]], color: BLACK, out: [0, -0.1, 1] });
+    for (const side of [1, -1]) {
+      const [x0, x1] = [side * 0.72, side * 0.46];
+      grille.push({ pts: [[x0, 0.27, zd + 0.004], [x0, 0.37, zd + 0.002], [x1, 0.37, zd + 0.002], [x1, 0.27, zd + 0.004]], color: BLACK, out: [0, -0.1, 1] });
+      // Slim vents in the bumper face, outboard of the indicators.
+      trim.push({ pts: [[side * 0.82, 0.468, NOSE + 0.086], [side * 0.79, 0.468, NOSE + 0.086], [side * 0.79, 0.502, NOSE + 0.086], [side * 0.82, 0.502, NOSE + 0.086]], color: BLACK, out: [0, 0, 1] });
+    }
+    // The splitter: a body-colour blade angled down and forward under the dam.
+    const zs = zd + 0.11;
+    const ys = 0.165;
+    dam.push({ pts: [[dw, yd, zd], [-dw, yd, zd], [-dw + 0.04, ys, zs], [dw - 0.04, ys, zs]], out: [0, 1, 0.6] });
+    dam.push({ pts: [[dw - 0.04, ys, zs], [-dw + 0.04, ys, zs], [-dw + 0.04, ys - 0.02, zs], [dw - 0.04, ys - 0.02, zs]], out: [0, 0, 1] });
+    dam.push({ pts: [[dw, yd - 0.02, zd - 0.02], [dw - 0.04, ys - 0.02, zs], [-dw + 0.04, ys - 0.02, zs], [-dw, yd - 0.02, zd - 0.02]], out: [0, -1, 0] });
+    for (const side of [1, -1]) dam.push({ pts: [[side * dw, yd, zd], [side * (dw - 0.04), ys, zs], [side * (dw - 0.04), ys - 0.02, zs], [side * dw, yd - 0.02, zd - 0.02]], out: [side, 0, 0] });
+    // Bonnet-edge cooling vents on top of the front wings, just behind the lamps.
+    for (const side of [1, -1]) {
+      for (let k = 0; k < 3; k++) {
+        const z0 = 1.5 - k * 0.07;
+        const se = section(z0);
+        const y = se.belt + 0.002;
+        const xi = side * (se.hwBelt * 0.72);
+        const xo = side * (se.hwBelt * 0.88);
+        trim.push({ pts: [[xo, y, z0], [xi, y + 0.01, z0], [xi, y + 0.01, z0 - 0.035], [xo, y, z0 - 0.035]], color: BLACK, out: [0, 1, 0] });
+      }
+    }
+  } else {
+    for (const [x0, x1] of [[0.62, 0.36], [0.2, -0.2], [-0.36, -0.62]]) {
+      grille.push({ pts: [[x0, 0.3, zd + 0.004], [x0, 0.36, zd - 0.0], [x1, 0.36, zd - 0.0], [x1, 0.3, zd + 0.004]], color: BLACK, out: [0, -0.15, 1] });
+    }
+    trim.push({ pts: [[0.8, 0.235, zd + 0.01], [0.8, 0.258, zd + 0.005], [-0.8, 0.258, zd + 0.005], [-0.8, 0.235, zd + 0.01]], color: BLACK, out: [0, -0.3, 1] });
   }
-  trim.push({ pts: [[0.8, 0.235, zd + 0.01], [0.8, 0.258, zd + 0.005], [-0.8, 0.258, zd + 0.005], [-0.8, 0.235, zd + 0.01]], color: BLACK, out: [0, -0.3, 1] });
 
   // Facelift tail lamps: wide banded units, red over amber and white, with dark ribs.
   const zt = TAIL - 0.006;
@@ -300,12 +367,14 @@ function detailPolys() {
     const s1 = section(z1);
     const y0 = s0.belt - 0.085;
     const y1 = s1.belt - 0.085;
+    if (s0.flare || s1.flare) continue; // the M3's flares carry no crease
     for (const p of both({ pts: [[s0.hw + 0.004, y0, z], [s0.hw + 0.004, y0 + 0.012, z], [s1.hw + 0.004, y1 + 0.012, z1], [s1.hw + 0.004, y1, z1]], color: [0.62, 0.62, 0.6], out: [1, 0, 0] })) trim.push(p);
   }
   // Door handles and front wing side repeaters.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.825, 0.79, -0.25], [side * 0.825, 0.81, -0.25], [side * 0.825, 0.81, -0.38], [side * 0.825, 0.79, -0.38]], color: BLACK, out: [side, 0, 0] });
-    trim.push({ pts: [[side * 0.824, 0.66, 1.75], [side * 0.824, 0.69, 1.75], [side * 0.824, 0.69, 1.67], [side * 0.824, 0.66, 1.67]], color: AMBER, out: [side, 0, 0] });
+    const xr = side * (0.824 + flareAt(1.71));
+    trim.push({ pts: [[xr, 0.66, 1.75], [xr, 0.69, 1.75], [xr, 0.69, 1.67], [xr, 0.66, 1.67]], color: AMBER, out: [side, 0, 0] });
   }
   // Door mirrors at the front corner of the door glass.
   for (const side of [1, -1]) {
@@ -609,7 +678,16 @@ const E30_SHAPE = {
   door: -0.3,
   lamps: HEADLAMPS,
 };
-export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE, s13: S13_SHAPE };
+// The E30 M3: the same body with its own wings, sills, deck and nose (see M3_V).
+const E30M3_SHAPE = {
+  ...E30_SHAPE,
+  id: 'e30m3',
+  build: inV(M3_V, () => ({ shell: bodyPolys(), cabin: greenhousePolys(), detail: detailPolys() })),
+  section: inV(M3_V, section),
+  plate: { y: 0.7, z: TAIL - 0.014 },
+  bench: true, // its stock bench spoiler (aero.js), unless another wing is fitted
+};
+export const SHAPES = { e30: E30_SHAPE, e30m3: E30M3_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE, s13: S13_SHAPE };
 registerStockShapes(SHAPES); // so a Car Builder design can start from either body
 
 // Real reflections: each car keeps a tiny cube map of what is around it (the garage, the road, the

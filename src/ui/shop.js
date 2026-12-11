@@ -922,8 +922,10 @@ export class Shop {
       const model = new CarModel(spec);
       const own = { ...TUNABLE_DEFAULTS, paint: '#' + spec.paint.toString(16).padStart(6, '0'), finalDrive: spec.finalDrive, ...(carSave('tuning', spec.id) || {}) };
       const holder = new THREE.Group();
-      holder.position.set(5.4 - slot * 0.2, -0.08, 0.6 - slot * 5.2);
-      holder.rotation.y = Math.PI + 0.12;
+      // Two cars fit nose to tail along the wall; three are parked on a slant so they all fit.
+      const many = Object.keys(CARS).length > 3;
+      holder.position.set(many ? 5.0 : 5.4 - slot * 0.2, -0.08, many ? 3.8 - slot * 3.6 : 0.6 - slot * 5.2);
+      holder.rotation.y = Math.PI + (many ? 0.6 : 0.12);
       holder.add(model.root);
       this.scene.add(holder);
       seatCar(model, spec, own, fakeWheels(spec));
