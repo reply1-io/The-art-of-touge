@@ -164,14 +164,19 @@ function rebuild(light = false) {
 }
 
 function showSelection(light = false) {
+  if (selected < 0) grouping = false;
   selBox.visible = selected >= 0 && !!meshes[selected] && mode !== 'shape';
   if (selected >= 0 && meshes[selected]) {
     selBox.box.makeEmpty();
-    for (const m of meshes[selected]) {
-      m.geometry.computeBoundingBox();
-      selBox.box.union(m.geometry.boundingBox);
+    for (const i of [selected, ...groupMates(selected)]) {
+      for (const m of meshes[i] || []) {
+        m.geometry.computeBoundingBox();
+        selBox.box.union(m.geometry.boundingBox);
+      }
     }
   }
+  $('b-group').textContent = grouping ? 'DONE' : design.parts[selected]?.g ? `GROUP (${1 + groupMates(selected).length})` : 'GROUP';
+  $('b-group').classList.toggle('on', grouping);
   $('panel').classList.toggle('open', selected >= 0);
   document.body.classList.toggle('editing', selected >= 0);
   $('hint').style.display = selected >= 0 ? 'none' : '';
@@ -329,7 +334,18 @@ function nudge(k, dir) {
   if (mode === 'size') v = Math.max(isStock() ? 0.5 : 0.01, isStock() ? Math.min(1.5, v) : v);
   if (mode === 'move' && k === 1) v = Math.max(-0.2, v);
   if (mode === 'turn') v = ((((v + 180) % 360) + 360) % 360) - 180;
+  const old = arr[k];
   arr[k] = Math.round(v * 1000) / 1000;
+  // The rest of its group follows a move or a size (a turn is just this shape).
+  for (const j of groupMates(selected)) {
+    const q = design.parts[j];
+    if (mode === 'move') q.p[k] = Math.round((q.p[k] + arr[k] - old) * 1000) / 1000;
+    if (mode === 'size' && old) {
+      const f = arr[k] / old;
+      q.s[k] = Math.round(q.s[k] * f * 1000) / 1000;
+      q.p[k] = Math.round((part.p[k] + (q.p[k] - part.p[k]) * f) * 1000) / 1000;
+    }
+  }
   rebuild(true);
   if (valEls[k]) valEls[k].textContent = fmt(arr[k]);
 }
@@ -372,6 +388,44 @@ $('b-split').onclick = () => {
   rebuild();
   toast(`Split into ${pieces.length} pieces: tap any one to move, reshape or delete it`);
 };
+// ---------- Groups: shapes that size and move together ----------
+// Parts with the same g are a group: moving or sizing any one of them does the same to the rest.
+let grouping = false; // tapping shapes adds them to (or takes them out of) the picked one's group
+function groupMates(i) {
+  const g = design.parts[i]?.g;
+  if (!g) return [];
+  const out = [];
+  design.parts.forEach((q, j) => {
+    if (j !== i && q.g === g) out.push(j);
+  });
+  return out;
+}
+$('b-group').onclick = () => {
+  const part = design.parts[selected];
+  if (!part) return;
+  if (!grouping) {
+    grouping = true;
+    remember();
+    part.g ??= `g${Date.now().toString(36)}`;
+    toast('Tap the shapes to group with this one (tap again to take one out), then DONE');
+  } else {
+    grouping = false;
+    // A group of one is no group.
+    if (!groupMates(selected).length) delete part.g;
+    const n = 1 + groupMates(selected).length;
+    toast(n > 1 ? `${n} shapes grouped: size or move one and they all follow` : 'Not grouped');
+  }
+  rebuild();
+};
+function groupTap(i) {
+  const g = design.parts[selected].g;
+  const q = design.parts[i];
+  remember();
+  if (q.g === g) delete q.g;
+  else q.g = g;
+  rebuild();
+}
+
 $('b-del').onclick = () => {
   remember();
   design.parts.splice(selected, 1);
@@ -381,6 +435,7 @@ $('b-del').onclick = () => {
 $('b-dup').onclick = () => {
   remember();
   const copy = JSON.parse(JSON.stringify(design.parts[selected]));
+  delete copy.g;
   copy.p[1] += 0.1;
   design.parts.push(copy);
   selected = design.parts.length - 1;
@@ -588,6 +643,8 @@ function startDrag(e) {
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, hit.point);
     drag = { kind: 'move', plane, start: hit.point.clone(), p0: [...part.p], flip: hit.object.userData.mirrored ? -1 : 1 };
   } else return false;
+  // The rest of its group, as they were when the drag began.
+  drag.mates = groupMates(selected).map((j) => ({ part: design.parts[j], p0: [...design.parts[j].p], s0: [...design.parts[j].s] }));
   remember();
   return true;
 }
@@ -601,6 +658,9 @@ function moveDrag(e) {
     if (!p) return;
     const d = p.sub(drag.start);
     part.p = [mm(drag.p0[0] + d.x * drag.flip), mm(Math.max(-0.2, drag.p0[1] + d.y)), mm(drag.p0[2] + d.z)];
+    // ...and the rest of its group the same way.
+    const dp = part.p.map((v, k) => v - drag.p0[k]);
+    for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k]));
   } else if (drag.kind === 'size') {
     const t = alongLine(drag.o, drag.dir);
     if (t == null) return;
@@ -616,6 +676,17 @@ function moveDrag(e) {
     const before = drag.opp.clone().applyMatrix4(partMatrix({ ...part, s: drag.s0 }));
     const after = drag.opp.clone().applyMatrix4(partMatrix(part));
     part.p = [mm(drag.p0[0] + before.x - after.x), mm(drag.p0[1] + before.y - after.y), mm(drag.p0[2] + before.z - after.z)];
+    // The rest of its group grows by the same factor the same way, spreading out from the same
+    // fixed side, so the group keeps its shape.
+    const f = part.s[a] / drag.s0[a];
+    const dir = drag.dir.clone().normalize();
+    for (const m of drag.mates) {
+      const s = [...m.s0];
+      s[a] = m.part.type === 'stock' ? Math.min(1.6, Math.max(0.5, s[a] * f)) : Math.max(0.001, s[a] * f);
+      m.part.s = s.map((v) => Math.round(v * 1000) / 1000);
+      const off = new THREE.Vector3(...m.p0).sub(before).dot(dir) * (f - 1);
+      m.part.p = [mm(m.p0[0] + dir.x * off), mm(m.p0[1] + dir.y * off), mm(m.p0[2] + dir.z * off)];
+    }
   } else if (drag.kind === 'corner') {
     const p = onSheet(drag.plane);
     if (!p) return;
@@ -718,6 +789,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hit = ray.intersectObjects(partsGroup.children)[0];
   // In SHAPE mode a tap that misses the shape keeps it picked (it is easy to miss a dot).
   if (!hit && mode === 'shape' && selected >= 0) return;
+  if (grouping && selected >= 0) {
+    if (hit && hit.object.userData.part !== selected) groupTap(hit.object.userData.part);
+    return;
+  }
   selected = hit ? hit.object.userData.part : -1;
   showSelection();
 });
@@ -1335,6 +1410,19 @@ window.__builder = {
     let best = 0;
     verts.forEach((v, i) => v[1] + v[0] * 0.3 > verts[best][1] + verts[best][0] * 0.3 && (best = i));
     const p = new THREE.Vector3(...verts[best]).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+  },
+  // Where on the screen a size handle (axis 0-2, sign +-1), or a part's middle, is.
+  handleScreen: (axis, sign) => {
+    const h = handles.children.find((c) => c.userData.axis === axis && c.userData.sign === sign);
+    if (!h) return null;
+    const p = h.getWorldPosition(new THREE.Vector3()).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+  },
+  partScreen: (i) => {
+    const p = new THREE.Vector3(...design.parts[i].p).project(camera);
     const r = renderer.domElement.getBoundingClientRect();
     return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
   },
