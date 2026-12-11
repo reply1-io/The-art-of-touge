@@ -138,7 +138,70 @@ const CIVIC = {
   sound: 'd16',
 };
 
-export const CARS = { e30: E30, civic: CIVIC };
+// Nissan Silvia K's (S13, 1991-93): SR20DET 2.0 turbo, 205 PS at 6,000 rpm and 275 N m at
+// 4,000, 1,170 kg, rear-drive with a viscous LSD. Long, low and balanced: the drift car.
+const S13 = {
+  ...E30,
+  id: 's13',
+  shape: 's13',
+  name: "Nissan Silvia K's (S13)",
+  blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  mass: 1240, // with driver and fuel
+  halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
+  centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
+  inertia: { x: 1550, y: 1900, z: 430 },
+  dragArea: 0.57, // Cd 0.33 x 1.73 m2
+  wheelbase: 2.475,
+  trackFront: 1.465,
+  trackRear: 1.46,
+  frontAxleZ: 1.22,
+  rearAxleZ: -1.255,
+  wheelRadius: 0.3, // 195/60 R15
+  wheelWidth: 0.195,
+  maxSteer: (37 * Math.PI) / 180,
+  engine: {
+    idleRpm: 845, // settles about 45 below: an 800 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 7000,
+    limiterRpm: 7500,
+    limiterResumeRpm: 7250,
+    stallRpm: 450,
+    inertia: 0.15,
+    // rpm -> N m at full throttle, factory boost included: soft until the turbo spools around
+    // 3,000, then a strong mid-range (275 N m at 4,000) that tapers past 6,000.
+    torqueCurve: [
+      [0, 100],
+      [800, 135],
+      [1500, 158],
+      [2500, 200],
+      [3000, 240],
+      [3500, 265],
+      [4000, 275],
+      [5000, 270],
+      [6000, 244],
+      [6500, 228],
+      [7000, 205],
+      [7500, 178],
+      [8000, 150],
+    ],
+    frictionTorque: 18,
+    frictionPerRpm: 0.007,
+  },
+  gears: [3.321, 1.902, 1.308, 1.0, 0.759],
+  reverse: 3.382,
+  finalDrive: 4.083,
+  clutchTorque: 330,
+  brakeTorqueFront: 1700,
+  brakeTorqueRear: 900,
+  handbrakeTorque: 1900,
+  paint: 0xe9e9e4, // white
+  engineName: 'SR20DET',
+  engineKg: 155,
+  sound: 'sr20',
+};
+
+export const CARS = { e30: E30, civic: CIVIC, s13: S13 };
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {
@@ -354,6 +417,11 @@ export const TIRES = {
     blurb: 'Near-race rubber. Huge grip that almost never lets go on asphalt, but nervous and unpredictable on grass.',
     mu: 1.42, peakAngle: 0.11, peakSlip: 0.11, slide: 0.8, falloff: 1.4, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
   },
+  race: {
+    name: 'Race slick',
+    blurb: 'GT3-style slick: enormous grip (about 1.7 g in a corner), peaks at a small slip angle and drops off past it. Useless on grass.',
+    mu: 1.75, peakAngle: 0.12, peakSlip: 0.12, slide: 0.84, falloff: 1.1, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
+  },
 };
 
 export const DIFFS = {
@@ -374,6 +442,7 @@ export const TUNABLE_DEFAULTS = {
   revLimit: 0, // rpm added to the rev limiter (tuned ECU, up to REV_LIMIT_MAX)
   popAmount: 4, // pops after each lift-off (tuned ECU; 0 = none)
   popSpeed: 5, // 1 slow burble .. 10 machine-gun
+  limiterSpeed: 5, // tuned ECU: how fast the rev limiter bounces, 1 slow .. 10 fast (5 = stock)
   flames: false, // flames with the pops (tuned ECU)
   tire: 'street',
   diff: 'lsd',
@@ -393,6 +462,16 @@ export const TUNABLE_DEFAULTS = {
   steering: 1.0, // steering sensitivity multiplier
   steerSpeedFalloff: 0.55, // fraction of lock removed at high speed
   lsdLock: 0.3, // limited-slip locking ratio (E30 factory LSD is about 25%)
+  // Aero and bolt-ons (Exterior tab).
+  frontLip: 'none', // 'none' | 'splitter'
+  sideSkirts: false,
+  diffuser: false,
+  wing: 'none', // 'none' | 'ducktail' | 'gt' | 'huge'
+  towHook: 'none', // 'none' | 'front' | 'both'
+  towColor: '#38d13a',
+  flareColor: '', // widebody fenders: '' = same as the body
+  hoodPins: false,
+  widebody: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
   wheelColor: 'silver', // rim colour (see wheelColorOf: falls back to the wheel's own colour)
@@ -445,6 +524,14 @@ export const ECUS = {
 };
 export const REV_LIMIT_MAX = 1750; // most the tuned ECU can raise the limiter by (rpm)
 // How much a tuned ECU raises the rev limit (0 on the stock map).
+// How far the revs drop before a tuned ECU lets the engine fire again off the limiter (rpm):
+// a small gap bounces quickly (a buzz), a big one slowly (a lazy bwap-bwap). null = stock.
+export const LIMITER_GAPS = [700, 520, 400, 310, 250, 190, 140, 100, 70, 45];
+export function limiterGap(t) {
+  if (t?.ecu !== 'tuned') return null;
+  const k = Math.max(1, Math.min(10, Math.round(t.limiterSpeed ?? 5)));
+  return LIMITER_GAPS[k - 1];
+}
 export function revExtra(t) {
   return t?.ecu === 'tuned' ? Math.max(0, Math.min(REV_LIMIT_MAX, t.revLimit || 0)) : 0;
 }
@@ -466,7 +553,9 @@ export const CLUTCHES = {
 export const GEARBOXES = {
   stock: { name: 'Stock', blurb: 'Getrag 260: 3.83 / 2.20 / 1.40 / 1.00 / 0.81.' },
   close: { name: 'Close-ratio', blurb: 'Gears packed together: 3.35 / 2.17 / 1.58 / 1.24 / 1.00. Stays in the power band through the bends.' },
+  sequential: { name: 'Sequential', blurb: 'Dog-engaged sequential, clutch deleted: bang through the gears with no clutch, a split-second ignition cut on each shift. Motorsport ratios: 3.60 / 2.35 / 1.66 / 1.24 / 0.98, a clear drop on every shift.' },
 };
+
 export const FINAL_DRIVES = [3.46, 3.64, 3.73, 3.91, 4.1, 4.27, 4.45];
 export const BRAKES = {
   stock: { name: 'Stock', blurb: 'Fine for the road. Fades if you lean on them run after run.' },
@@ -537,11 +626,13 @@ export function partsSetup(t) {
     clutchTorque: { stock: 340, sport: 440, race: 600 }[clutch],
     // Pedal travel over which the clutch bites (fraction pressed): narrower = grabbier.
     bite: { stock: [0.25, 0.8], sport: [0.33, 0.72], race: [0.44, 0.6] }[clutch],
-    gears: t.gearbox === 'close' ? [3.35, 2.17, 1.58, 1.24, 1.0] : CAR.gears,
+    gears: t.gearbox === 'close' ? [3.35, 2.17, 1.58, 1.24, 1.0] : t.gearbox === 'sequential' ? [3.6, 2.35, 1.66, 1.24, 0.98] : CAR.gears,
+    sequential: t.gearbox === 'sequential',
     finalDrive: FINAL_DRIVES.includes(t.finalDrive) ? t.finalDrive : CAR.finalDrive,
     turbo,
     intake,
     revExtra: revExtra(t),
+    limiterGap: limiterGap(t),
   };
 }
 
@@ -558,6 +649,7 @@ export const WHEELS = {
   bottlecap: { name: 'Factory Bottle Caps', blurb: 'The E30\'s standard 14-inch alloys: a flat silver face with a ring of slots and a metal centre cap.', face: '#c3c5ca', lip: '#c3c5ca', dish: '#2a2b2f', spokes: 'bottlecap', image: 'wheels/bottlecap.png', colors: { silver: 'wheels/bottlecap.png' } },
   watanabe: { name: 'Watanabe 8-Spoke', blurb: 'Eight slender spokes in gunmetal with a red centre cap. Old-school Japanese street racing.', face: '#6f716c', lip: '#7a7c78', dish: '#1a1b1c', spokes: 'watanabe', image: 'wheels/watanabe.png', colors: { gunmetal: 'wheels/watanabe_gunmetal.png', silver: 'wheels/watanabe_silver.png', gold: 'wheels/watanabe_gold.png', bronze: 'wheels/watanabe_bronze.png' } },
   teardrop: { name: 'Honda teardrop', blurb: 'The EF Civic Si\'s own 14-inch alloys: eight teardrop holes round a flat silver face.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/teardrop.png', colors: { silver: 'wheels/teardrop.png' } },
+  e88: { name: 'BBS E88', blurb: 'Two-piece forged mesh: twenty Y spokes in a deep, polished stepped lip. The motorsport classic.', face: '#c9cbce', lip: '#e2e4e8', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/e88_silver.png', colors: { silver: 'wheels/e88_silver.png', gold: 'wheels/e88_gold.png', bronze: 'wheels/e88_bronze.png', black: 'wheels/e88_black.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
@@ -604,7 +696,7 @@ export function wheelSetup(t) {
   const rim = RIM_SIZES.includes(t.rim) ? t.rim : 14;
   // Stretched tyres (stance): a tyre two sizes narrower than the rim, pulled over it so the
   // sidewalls angle in. Not made in semi-slick.
-  const stretched = !!t.stretch && t.tire !== 'semi';
+  const stretched = !!t.stretch && t.tire !== 'semi' && t.tire !== 'race';
   const rimWidth = TYRE_WIDTH[rim];
   const width = stretched ? rimWidth - 30 : rimWidth;
   const profile = clamp(t.profile ?? 65, 30, 75);
@@ -644,8 +736,8 @@ export function wheelSetup(t) {
     lonFront: 1 - 0.035 * Math.max(0, cf - 1),
     lonRear: 1 - 0.035 * Math.max(0, cr - 1),
     // Offset: how far each wheel sits out from stock, widening (or narrowing) the track.
-    pokeFront: clamp(t.offsetFront ?? 0, -20, 60) / 1000,
-    pokeRear: clamp(t.offsetRear ?? 0, -20, 60) / 1000,
+    pokeFront: clamp(t.offsetFront ?? 0, -20, 85) / 1000,
+    pokeRear: clamp(t.offsetRear ?? 0, -20, 85) / 1000,
     relaxFront: t.strutFront ? 0.85 : 1,
     relaxRear: t.strutRear ? 0.85 : 1,
   };

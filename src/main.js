@@ -21,6 +21,11 @@ import { CarAudio } from './audio/carAudio.js';
 import { ExhaustEvents } from './audio/exhaust.js';
 import { DriftScore } from './game/drift.js';
 import { Race } from './game/race.js';
+import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
+import { RIVALS } from './game/rivals.js';
+import { CAREER, careerState, beatRival } from './game/career.js';
+import { Damage } from './game/damage.js';
+import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money } from './game/wallet.js';
 import { Sparks } from './render/sparks.js';
@@ -38,8 +43,14 @@ import { Shop } from './ui/shop.js';
 import { MapView } from './ui/mapView.js';
 import { MiniMap } from './ui/miniMap.js';
 import { Rain } from './render/rain.js';
+import { HeadBeams } from './render/beams.js';
+import { puddlesFor, puddleAt, onPaint } from './world/wet.js';
+import { Spray } from './render/spray.js';
+import { buildPuddles } from './render/puddles.js';
+import { TownLights } from './render/townLights.js';
 import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens } from './game/replay.js';
 import { medalTimes, medalFor } from './game/medals.js';
+import { withWeather } from './world/timeOfDay.js';
 import { loadSettings, saveSettings, loadTuning, saveTuning, CAM_DEFAULTS } from './settings.js';
 import { MenuAudio, DRIVE_MUSIC } from './audio/menuAudio.js';
 
@@ -51,8 +62,10 @@ const settings = loadSettings();
 // Options no longer in the menu: always the default (camera stays on the CAMERA button).
 if (settings.mode === 'autoClutch') settings.mode = 'manual';
 Object.assign(settings, { picture: 'sharp', vhs: true, sound: true });
-// Day, sunset or night (the old rain setting goes back to night).
-if (!['day', 'sunset', 'night'].includes(settings.time)) settings.time = 'night';
+// Morning, day, sunset or night; rain is its own switch now (the old rain time becomes rain at day).
+if (settings.time === 'rain') Object.assign(settings, { time: 'day', weather: 'rain' });
+if (!['morning', 'day', 'sunset', 'night'].includes(settings.time)) settings.time = 'night';
+if (!['clear', 'rain'].includes(settings.weather)) settings.weather = 'clear';
 const tune = loadTuning();
 // Menu music and button clicks.
 const menuAudio = new MenuAudio(import.meta.env?.BASE_URL ?? './');
@@ -136,6 +149,10 @@ function lowBeamTexture() {
   return t;
 }
 const sky = new Sky(scene);
+const beams = new HeadBeams();
+const spray = new Spray(scene);
+let puddleMesh = null;
+let townLights = null;
 const flare = new LensFlare($('flare'));
 const sunDir = new THREE.Vector3(0, 1, 0);
 let timePreset = TIMES.night;
@@ -143,7 +160,7 @@ let timePreset = TIMES.night;
 // Sun (or moon) direction for this road: low over the road's general direction of travel, so you
 // drive toward it a good part of the time.
 function sunDirection(preset) {
-  const az = mountain.sunAz;
+  const az = mountain.sunAz + (preset.sunAzOffset || 0);
   const el = (preset.sunElevation * Math.PI) / 180;
   return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
 }
@@ -160,7 +177,7 @@ function behindRange(from) {
 
 function applyTime() {
   if (!mountain) return;
-  const p = TIMES[settings.time] || TIMES.night;
+  const p = withWeather(TIMES[settings.time] || TIMES.night, settings.weather === 'rain');
   timePreset = p;
   scene.background.setHex(p.fog);
   scene.fog.color.setHex(p.fog);
@@ -177,9 +194,19 @@ function applyTime() {
   hemi.intensity = p.hemiIntensity;
   headlight.visible = p.lights;
   sky.setTime(p, sunDir);
-  smoke?.setTint({ day: 0xeeeef0, sunset: 0xf3c9b0, night: 0x7d8496, rain: 0xc9ced6 }[settings.time] ?? 0xeeeef0);
+  Object.assign(vhs.look, { lift: [0, 0, 0], gain: [1, 1, 1], sat: 1, contrast: 1, glow: 1, rays: 0 }, p.look || {});
+  vhs.sun.color.setRGB(...p.flareTint.map((c) => c / 255));
+  smoke?.setTint(p.rain ? 0xc9ced6 : { morning: 0xf0ebe6, day: 0xeeeef0, sunset: 0xf3c9b0, night: 0x7d8496 }[settings.time] ?? 0xeeeef0);
   mountain.setTime(p);
   wildlife?.setTime(p);
+  // Puddles on the road and spray off the tyres when it rains.
+  puddles ??= puddlesFor(mountain.road);
+  puddleMesh ??= buildPuddles(scene, mountain.road, puddles);
+  puddleMesh.visible = !!p.rain;
+  spray.setTint(p.night ? 0x5a6170 : 0xd8dde2);
+  // Towns twinkling down in the valleys after dark.
+  townLights ??= new TownLights(scene, mountain.ranges);
+  townLights.setAmount(p.night ? (p.rain ? 0.45 : 1) : settings.time === 'sunset' ? 0.3 : 0);
   camera.updateProjectionMatrix();
 }
 
@@ -200,6 +227,7 @@ function blobShadow() {
 
 const hud = new Hud($('hud'));
 const input = new Input($('controls'));
+input.onPad = () => toast('CONTROLLER CONNECTED', 2);
 const rig = new CameraRig(camera);
 const audio = new CarAudio();
 const exhaustEvents = new ExhaustEvents();
@@ -286,7 +314,11 @@ function renderChoices() {
         : key === 'map'
           ? Object.entries(TRACKS).map(([id, t]) => [id, t.name])
           : key === 'time'
-          ? [['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]
+          ? [['morning', 'Morning'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]
+          : key === 'weather'
+          ? [['clear', 'Clear'], ['rain', 'Rain']]
+          : key === 'traffic'
+          ? [['off', 'No traffic'], ['light', 'Light traffic'], ['heavy', 'Heavy traffic']]
           : key === 'picture'
           ? [['sharp', 'Sharp'], ['retro', 'Retro pixels']]
           : key === 'sound' || key === 'vhs'
@@ -367,7 +399,7 @@ function applySettings() {
   const mode = settings.mode;
   $('shifter').classList.toggle('hidden', mode === 'auto');
   $('dr').classList.toggle('hidden', mode !== 'auto');
-  $('clutch').classList.toggle('hidden', mode !== 'manual');
+  $('clutch').classList.toggle('hidden', mode !== 'manual' || tune.gearbox === 'sequential');
 }
 
 function placeCar(pose) {
@@ -576,10 +608,12 @@ $('btn-tp-go').addEventListener('click', () => {
 });
 
 // ---------- Race menu and results ----------
-const raceChoice = { mode: 'attack', ghost: settings.ghost !== false };
+const raceChoice = { mode: 'tandem', ghost: settings.ghost !== false, level: settings.rivalLevel || 'medium' };
 function renderRaceMenu() {
   for (const b of document.querySelectorAll('#race-mode button')) b.classList.toggle('sel', b.dataset.mode === raceChoice.mode);
   for (const b of document.querySelectorAll('#race-ghost button')) b.classList.toggle('sel', (b.dataset.ghost === 'on') === raceChoice.ghost);
+  for (const b of document.querySelectorAll('#race-level button')) b.classList.toggle('sel', !raceChoice.career && b.dataset.level === raceChoice.level);
+  renderCareer();
   $('race-ghost-field').classList.toggle('hidden', raceChoice.mode !== 'attack');
   const rec = race?.record;
   const pz = race?.prize;
@@ -587,8 +621,61 @@ function renderRaceMenu() {
   $('race-info').textContent =
     raceChoice.mode === 'attack'
       ? `${best}. Pays up to ${money(Math.round(pz.base * 1.6))}, plus ${money(250)} for a new best.${rec ? '' : ' Your first run becomes the ghost.'}`
+      : raceChoice.mode === 'tandem' && raceChoice.career
+      ? `${raceChoice.career.name}, ${raceChoice.career.title.toLowerCase()}: ${raceChoice.career.line} ${RIVALS[raceChoice.level].name} level. Stay on the bumper most of the way down, or get past, to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}.`
+      : raceChoice.mode === 'tandem'
+      ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the way down to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
 }
+// The career: every rival in order, beaten ones ticked, the next one open, the rest locked. A
+// rival on another road takes you there (the game reloads onto that road).
+function renderCareer() {
+  const box = $('race-career');
+  box.textContent = '';
+  CAREER.forEach((r, k) => {
+    const state = careerState(k);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `career-card ${state}${raceChoice.career?.id === r.id ? ' sel' : ''}${r.boss ? ' boss' : ''}`;
+    const road = TRACKS[r.road]?.name || r.road;
+    b.innerHTML = '<strong></strong><span></span><em></em>';
+    b.querySelector('strong').textContent = state === 'locked' ? '???' : r.name;
+    b.querySelector('span').textContent = state === 'locked' ? road : `${road} · ${RIVALS[r.level].name}`;
+    b.querySelector('em').textContent = state === 'beaten' ? 'BEATEN' : state === 'next' ? (r.boss ? 'FINAL' : 'NEXT') : 'LOCKED';
+    b.addEventListener('click', () => {
+      if (state === 'locked') {
+        toast('BEAT THE RIVALS BEFORE THEM FIRST', 1.8);
+        return;
+      }
+      if (r.road !== settings.map) {
+        // Off to that rival's road.
+        settings.map = r.road;
+        settings.stage = -1;
+        saveSettings(settings);
+        try {
+          sessionStorage.setItem('touge.openCareer', r.id);
+        } catch {
+          // (You'll pick them again from the menu.)
+        }
+        location.reload();
+        return;
+      }
+      raceChoice.career = raceChoice.career?.id === r.id ? null : r;
+      if (raceChoice.career) raceChoice.level = r.level;
+      renderRaceMenu();
+    });
+    box.append(b);
+  });
+}
+for (const b of document.querySelectorAll('#race-level button'))
+  b.addEventListener('click', () => {
+    raceChoice.career = null;
+    raceChoice.level = b.dataset.level;
+    settings.rivalLevel = raceChoice.level;
+    saveSettings(settings);
+    renderRaceMenu();
+  });
+
 function openRaceMenu() {
   document.body.classList.add('in-menu');
   $('title').classList.add('hidden');
@@ -600,10 +687,13 @@ function openRaceMenu() {
 $('btn-race').addEventListener('click', () => {
   settings.driveMode = 'touge';
   saveSettings(settings);
-  raceChoice.mode = 'battle';
+  raceChoice.mode = 'tandem';
   openRaceMenu();
 });
-$('btn-race2').addEventListener('click', openRaceMenu);
+$('btn-race2').addEventListener('click', () => {
+  raceChoice.mode = 'tandem';
+  openRaceMenu();
+});
 for (const b of document.querySelectorAll('#race-mode button'))
   b.addEventListener('click', () => {
     raceChoice.mode = b.dataset.mode;
@@ -629,6 +719,8 @@ function startRace() {
   run.phase = 'race';
   run.time = 0;
   drift.reset();
+  race.level = raceChoice.level;
+  race.career = raceChoice.mode === 'tandem' ? raceChoice.career : null;
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
@@ -639,10 +731,21 @@ $('btn-res-free').addEventListener('click', () => {
   resetCar();
 });
 function showResults(r) {
-  $('res-title').textContent = r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
+  // Career: beating a rival unlocks the next.
+  let careerNote = '';
+  if (r.mode === 'tandem' && r.career) {
+    if (r.won) {
+      const next = beatRival(r.career.id);
+      careerNote = r.career.boss ? ' The mountain is yours.' : next ? ` Next up: ${next.name} on ${TRACKS[next.road]?.name || next.road}.` : '';
+      if (raceChoice.career?.id === r.career.id) raceChoice.career = next && next.road === settings.map ? next : null;
+    } else careerNote = ` ${r.career.name} got away. Again?`;
+  }
+  $('res-title').textContent = r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
   $('res-detail').textContent =
-    r.mode === 'battle'
+    r.mode === 'tandem'
+      ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
+      : r.mode === 'battle'
       ? r.botTime !== null
         ? `Rival: ${formatTime(r.botTime)}`
         : 'The rival was still on the mountain.'
@@ -772,7 +875,7 @@ shop.onCar = (id) => {
 const recorder = new Recorder();
 const freeCam = new FreeCam();
 let director = null;
-const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'vhs', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false };
+const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'vhs', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false, photo: false, blur: 0.4, look: 'tape', snap: false, saved: null };
 const rcar = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rprev = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rvel = new THREE.Vector3();
@@ -818,7 +921,7 @@ function openReplay(from) {
   document.body.classList.add('in-replay');
   $('replay').classList.remove('hidden');
   const d = new Date();
-  const hour = { day: '2:14 PM', sunset: '6:47 PM', night: '11:08 PM', rain: '4:32 PM' }[settings.time] || '9:41 PM';
+  const hour = { morning: '6:12 AM', day: '2:14 PM', sunset: '6:47 PM', night: '11:08 PM' }[settings.time] || '9:41 PM';
   $('replay').querySelector('.osd-date').textContent = `${d.toLocaleString('en-US', { month: 'short' }).toUpperCase()}.${String(d.getDate()).padStart(2, '0')} ${d.getFullYear()}  ${hour}`;
   $('replay').querySelector('.osd-road').textContent = `VOL.03 · ${(mountain.track.name || '').toUpperCase()}`;
   audio.start();
@@ -827,7 +930,99 @@ function openReplay(from) {
   renderReplayUi();
 }
 
+// Photo mode: the moment you paused, frozen, with the flying camera; set the time, rain, blur and
+// look, then take the picture (saved to the device, or shared on a phone).
+function openPhoto() {
+  if (recorder.count < HZ * 2) {
+    toast('NOTHING TO SHOOT YET: GO FOR A DRIVE', 2.2);
+    return;
+  }
+  openReplay('pause');
+  rp.photo = true;
+  rp.saved = { time: settings.time, weather: settings.weather };
+  rp.mode = 'edit';
+  rp.view = 'free';
+  rp.playing = false;
+  rp.t = Math.max(0, recorder.seconds - 0.05);
+  recorder.sample(rp.t, rcar);
+  freeCam.placeBehind(rcar.pos, rcar.quat);
+  $('replay').classList.add('photo');
+  renderPhotoUi();
+  renderReplayUi();
+}
+
+function renderPhotoUi() {
+  for (const b of document.querySelectorAll('#ph-time button')) b.classList.toggle('sel', b.dataset.v === settings.time);
+  for (const b of document.querySelectorAll('#ph-rain button')) b.classList.toggle('sel', b.dataset.v === settings.weather);
+  for (const b of document.querySelectorAll('#ph-look button')) b.classList.toggle('sel', b.dataset.v === rp.look);
+  $('ph-blur').value = String(Math.round(rp.blur * 100));
+  $('ph-blur-val').textContent = `${Math.round(rp.blur * 100)}%`;
+}
+
+// The picture's colour for the chosen look (on top of the time of day's own grade).
+function applyPhotoLook() {
+  applyTime();
+  if (rp.look === 'mono') Object.assign(vhs.look, { sat: 0, contrast: (vhs.look.contrast || 1) * 1.12 });
+  if (rp.look === 'warm') {
+    vhs.look.gain = vhs.look.gain.map((g, k) => g * [1.08, 1.0, 0.86][k]);
+    vhs.look.sat = (vhs.look.sat || 1) * 1.1;
+  }
+}
+
+function savePhoto() {
+  const name = `touge-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  renderer.domElement.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], name, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Art of Touge' });
+        return;
+      }
+    } catch {
+      // (Share closed: fall through to a download.)
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, 'image/png');
+}
+
+for (const [id, apply] of [
+  ['ph-time', (v) => (settings.time = v)],
+  ['ph-rain', (v) => (settings.weather = v)],
+  ['ph-look', (v) => (rp.look = v)],
+])
+  for (const b of document.querySelectorAll(`#${id} button`))
+    b.addEventListener('click', () => {
+      apply(b.dataset.v);
+      applyPhotoLook();
+      renderPhotoUi();
+    });
+$('ph-blur').addEventListener('input', () => {
+  rp.blur = Number($('ph-blur').value) / 100;
+  renderPhotoUi();
+});
+$('ph-snap').addEventListener('click', () => {
+  rp.snap = true;
+  const f = $('photo-flash');
+  f.classList.add('on');
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+});
+$('ph-exit').addEventListener('click', () => closeReplay());
+$('btn-photo').addEventListener('click', openPhoto);
+
 function closeReplay() {
+  if (rp.photo) {
+    // Back to the time and weather you were driving in.
+    rp.photo = false;
+    Object.assign(settings, rp.saved || {});
+    $('replay').classList.remove('photo');
+  }
   rp.active = false;
   rp.uiOff = false;
   rp.lastCam = null;
@@ -978,7 +1173,21 @@ function replayFrame(dt, now) {
   wildlife.update(dt, camera, Math.round(rcar.index));
   updateWeatherFx(dt);
   vhs.strength = settings.vhs || rp.mode !== 'edit' ? 1 : 0;
+  screenFeel(dt);
+  if (rp.photo) {
+    vhs.strength = rp.look === 'tape' ? 1 : 0;
+    // Motion blur as set, smeared along the way the car was going; the car stays sharp.
+    vhs.sharp = carModel.root;
+    vhs.blur.amount = rp.blur * 0.09;
+    const dir = rcar.pos.clone().addScaledVector(rvel.lengthSq() > 1 ? rvel.clone().normalize() : new THREE.Vector3(0, 0, 1).applyQuaternion(rcar.quat), 200).project(camera);
+    if (dir.z < 1) vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (dir.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (dir.y + 1) / 2)));
+    else vhs.blur.amount = 0;
+  }
   vhs.render(scene, camera, now / 1000);
+  if (rp.snap) {
+    rp.snap = false;
+    savePhoto();
+  }
   flare.draw(dt, camera, sunDir, 0, timePreset.flareTint, false);
 }
 
@@ -1176,6 +1385,9 @@ function exhaustFlames(model, ev, dt, st) {
 
 // engine sound as on the road, with whatever intake, turbo and exhaust are fitted.
 let revCar = null;
+let traffic;
+let damage = null;
+let cheerTimer = 0;
 const revExhaust = new ExhaustEvents();
 shop.onRev = () => {
   if (!revCar) {
@@ -1258,11 +1470,25 @@ function handleEvents(events) {
   for (const ev of events) {
     if (ev.type === 'gear' && tr.mode !== 'auto') {
       if (tr.requestGear(ev.gear, vehicle.forwardSpeed)) shifter.setGear(ev.gear);
+    } else if (ev.type === 'shift') {
+      // Controller bumpers: up and down through the gears (manual), or D / R in an automatic.
+      if (tr.mode === 'auto') {
+        if (ev.dir < 0 && vehicle.forwardSpeed < 1) tr.setDrive('R', vehicle.forwardSpeed);
+        else if (ev.dir > 0) tr.setDrive('D', vehicle.forwardSpeed);
+        continue;
+      }
+      const g = Math.max(-1, Math.min(tr.gears.length, tr.gear + ev.dir));
+      if (g === -1 && vehicle.forwardSpeed > 1) continue;
+      if (tr.requestGear(g, vehicle.forwardSpeed)) shifter.setGear(g);
+    } else if (ev.type === 'pause') {
+      setPaused(!paused);
+    } else if (ev.type === 'camera') {
+      $('btn-cam').click();
     } else if (ev.type === 'drive') {
       tr.setDrive(ev.drive, vehicle.forwardSpeed);
     } else if (ev.type === 'start') {
       if (vehicle.engine.running) continue;
-      if (tr.mode === 'manual' && tr.gear !== 0 && tr.pedal < 0.8) {
+      if (tr.mode === 'manual' && !tr.sequential && tr.gear !== 0 && tr.pedal < 0.8) {
         toast('CLUTCH IN OR NEUTRAL TO START');
         continue;
       }
@@ -1357,10 +1583,83 @@ function updateRun(dt) {
   }
 }
 
+// ---------- The wet road under each tyre: paint and puddles ----------
+let puddles = null;
+const wetQ = {};
+const wetHere = { paint: false, puddle: 0 };
+function wetAt(x, z) {
+  const r = mountain.road;
+  puddles ??= puddlesFor(r);
+  r.query(x, z, roadQ.index, wetQ);
+  wetHere.paint = Math.abs(wetQ.lateral) < r.w.PAVED && onPaint(r, wetQ.s, wetQ.lateral);
+  wetHere.puddle = Math.abs(wetQ.lateral) < r.w.PAVED ? puddleAt(puddles, wetQ.s, wetQ.lateral) : 0;
+  return wetHere;
+}
+
+// ---------- What the road and the place sound like ----------
+let lastSeam = null;
+let echoNow = 0;
+function soundPlace(dt) {
+  const r = mountain.road;
+  const speed = vehicle.speed;
+  const onMain = onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < r.w.PAVED;
+  // Off the tarmac: how many tyres are on grass or gravel.
+  const off = vehicle.wheels.filter((w) => w.grounded && w.surface && w.surface !== 'asphalt').length / 4;
+  // Rock walls close beside the road throw the sound back (checked a few times a second).
+  if (Math.random() < dt * 6 && roadQ.index != null) {
+    let walls = 0;
+    for (const side of [1, -1]) {
+      const [x, , z] = r.pointAt(roadQ.index, side * 11);
+      walls += Math.max(0, Math.min(1, (mountain.terrain.natural(x, z) - r.y[roadQ.index] - 2) / 8));
+    }
+    echoNow = walls / 2;
+  }
+  audio.setEnvironment({ wet: timePreset.rain ? 1 : 0, offroad: off, echo: echoNow, tunnel: mountain.tunnelAt?.(roadQ.s ?? -1) ?? 0 });
+  // The tar seams across the road every 40 m: a thump from the front tyres, then the rears.
+  const k = onMain ? Math.floor(roadQ.s / 40) : null;
+  if (k !== null && lastSeam !== null && k !== lastSeam && speed > 3) {
+    const st = Math.min(1, 0.35 + speed / 40);
+    audio.thump(st);
+    audio.thump(st * 0.8, (CAR.wheelbase ?? 2.5) / speed);
+  }
+  lastSeam = k;
+}
+
+// ---------- The picture's sense of speed and the sun's beams ----------
+const ndc = new THREE.Vector3();
+function screenFeel(dt) {
+  // Where the sun is in the picture, and how far in front of you: the sunbeams come from there.
+  ndc.copy(camera.position).addScaledVector(sunDir, 1000).project(camera);
+  const inFront = ndc.z < 1;
+  const edge = Math.max(Math.abs(ndc.x), Math.abs(ndc.y));
+  vhs.sun.uv.set((ndc.x + 1) / 2, (ndc.y + 1) / 2);
+  const want = inFront ? Math.max(0, Math.min(1, (1.6 - edge) / 0.6)) : 0;
+  vhs.sun.on += (want - vhs.sun.on) * Math.min(1, dt * 4);
+  // Motion blur: from 5 mph the world smears past (the car stays sharp), stronger with speed.
+  let amount = 0;
+  if (running && !rp.active && !paused) {
+    const v = vehicle.body.linvel();
+    const mph = Math.hypot(v.x, v.z) * 2.237;
+    ndc.set(v.x, v.y, v.z);
+    if (ndc.lengthSq() > 1) {
+      ndc.normalize().multiplyScalar(200).add(camera.position).project(camera);
+      if (ndc.z < 1) {
+        vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (ndc.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (ndc.y + 1) / 2)));
+        // Motion blur: from 20 mph, building gradually, full by 120.
+        amount = Math.max(0, Math.min(1, (mph - 20) / 100)) ** 1.4 * 0.09;
+      }
+    }
+  }
+  vhs.blur.amount += (amount - vhs.blur.amount) * Math.min(1, dt * 1.5);
+  vhs.sharp = carModel?.root ?? null;
+}
+
 // ---------- Weather: mist over the lakes at night, and rain ----------
 let rain = null;
+let inTunnel = 0;
 let mist = 0;
 const mistColor = new THREE.Color(0x5a6a8a);
+const MIST = { night: 0x5a6a8a, morning: 0xdfe2e6 };
 function updateWeather(dt) {
   const p = timePreset;
   rain ??= new Rain(scene);
@@ -1371,14 +1670,28 @@ function updateWeather(dt) {
     if (mountain.track.stages?.[mountain.track.stageAt(roadQ.s ?? 0)]?.name === 'Lakeside') want = 1;
     else if (mountain.terrain.inLake(pos.x, pos.z, 90)) want = 0.6;
   }
+  // Morning: low mist hangs in the air everywhere, thicker over water.
+  if (settings.time === 'morning') {
+    const pos = vehicle.body.translation();
+    want = mountain.terrain.inLake(pos.x, pos.z, 90) ? 0.7 : 0.3;
+  }
   mist += (want - mist) * Math.min(1, dt * 0.4);
   const swirl = 1 + 0.18 * Math.sin(performance.now() / 3200);
   scene.fog.density = p.fogDensity * (1 + mist * 5 * swirl);
+  mistColor.setHex(MIST[settings.time] ?? 0x5a6a8a);
   scene.fog.color.setHex(p.fog).lerp(mistColor, mist * 0.75);
   scene.background.copy(scene.fog.color);
-  rain.update(dt, !!p.rain, camera, vehicle.body.linvel());
-  // A wet road has about four fifths of the grip.
-  vehicle.weatherGrip = p.rain ? 0.8 : 1;
+  // Tunnels: the lamps' light rides along with you, daylight and sky light fade out inside (and
+  // the rain stops), so the tunnel is dark and the far end glows.
+  const inT = mountain.tunnels ? (mountain.tunnels.update(onRoad.link < 0 ? roadQ.s ?? -1e9 : -1e9, carModel.root.position), mountain.tunnels.inside) : 0;
+  moon.intensity = p.sunIntensity * (1 - 0.94 * inT);
+  hemi.intensity = p.hemiIntensity * (1 - 0.82 * inT);
+  inTunnel = inT;
+  rain.update(dt, !!p.rain && inT < 0.5, camera, vehicle.body.linvel());
+  // A wet road: less grip, slippery paint and puddles (see the tyres in vehicle.js).
+  vehicle.weatherGrip = 1;
+  vehicle.wetness = p.rain ? 1 : 0;
+  vehicle.wetAt ??= wetAt;
 }
 
 // In a replay: rain still falls round the camera (the car itself is only a recording).
@@ -1438,6 +1751,69 @@ function passBy() {
       const near = side > 0 ? 1 : 0.55;
       audio.whoosh(((speed - 15) / 30) * near, -side * 0.7);
     }
+  }
+}
+
+// ---------- Damage: scrapes and dents that stay on the car ----------
+const dmgP = new THREE.Vector3();
+const dmgV = new THREE.Vector3();
+const dmgQ = new THREE.Quaternion();
+let dmgClock = 0;
+let dmgDraw = 0;
+let dmgSave = 0;
+let dmgPrevV = null;
+// A contact at world point (x, y, z): score the paint where it touched, and dent it on a hard hit.
+function hurt(x, y, z, strength, hard, dt) {
+  if (!damage) return;
+  dmgP.set(x, y, z);
+  carModel.body.worldToLocal(dmgP);
+  // Keep it on the body (contacts can sit a little outside the panels).
+  const p = [Math.max(-0.9, Math.min(0.9, dmgP.x)), Math.max(0.25, Math.min(1.3, dmgP.y)), Math.max(-2.25, Math.min(2.25, dmgP.z))];
+  if (hard > 0) damage.dent(p, hard);
+  if (dmgClock <= 0 && strength > 0.05) {
+    const v = vehicle.body.linvel();
+    dmgV.set(-v.x, 0, -v.z);
+    dmgQ.copy(carModel.root.quaternion).invert();
+    dmgV.applyQuaternion(dmgQ);
+    const sp = dmgV.length();
+    if (sp > 2) damage.scrape(p, [dmgV.x / sp, 0, dmgV.z / sp], sp * 0.14, Math.min(1, strength));
+  }
+}
+
+function updateDamage(dt) {
+  if (!damage) return;
+  const v = vehicle.body.linvel();
+  // A sudden change of velocity that the tyres didn't make: something hit the car.
+  const dv = dmgPrevV ? Math.hypot(v.x - dmgPrevV.x, v.y - dmgPrevV.y, v.z - dmgPrevV.z) : 0;
+  dmgPrevV = { x: v.x, y: v.y, z: v.z };
+  const speed = Math.hypot(v.x, v.z);
+  dmgClock -= dt;
+  if (speed > 2) {
+    for (const c of barrier.contacts) hurt(c.x, c.y, c.z, c.f / 40000, barrier.impact > 32000 && dv > 2.5 ? Math.min(1, (barrier.impact - 32000) / 60000 + dv / 14) : 0, dt);
+    for (const col of [vehicle.collider, vehicle.cabinCollider]) {
+      world.contactPairsWith(col, (other) => {
+        world.contactPair(col, other, (m) => {
+          for (let i = 0; i < Math.min(2, m.numSolverContacts()); i++) {
+            const pt = m.solverContactPoint(i);
+            hurt(pt.x, pt.y, pt.z, 0.7, dv > 3 ? Math.min(1, dv / 12) : 0, dt);
+          }
+        });
+      });
+    }
+  }
+  if (dmgClock <= 0) dmgClock = 0.14;
+  if (damage.dirty) {
+    dmgDraw -= dt;
+    if (dmgDraw <= 0) {
+      dmgDraw = 0.3;
+      damage.dirty = false;
+      carModel.setDamage(damage);
+      dmgSave = 2;
+    }
+  }
+  if (dmgSave > 0) {
+    dmgSave -= dt;
+    if (dmgSave <= 0) damage.save();
   }
 }
 
@@ -1554,7 +1930,7 @@ function setupOnline() {
     });
   // The room decides the road and time for everyone in it.
   online.onRoom = (room) => {
-    if (room.time && room.time !== settings.time && ['day', 'sunset', 'night'].includes(room.time)) {
+    if (room.time && room.time !== settings.time && ['morning', 'day', 'sunset', 'night'].includes(room.time)) {
       settings.time = room.time;
       saveSettings(settings);
       applySettings();
@@ -1659,7 +2035,7 @@ function updateTitleSub() {
   b.textContent = t.name;
   const st = t.stages && (settings.stage ?? -1) >= 0 ? t.stages[settings.stage] : null;
   // (The road and its description are in the panel; here just your car and the light.)
-  $('title-sub').append(`${CAR.name} · ${time.name}`);
+  $('title-sub').append(`${CAR.name} · ${time.name}${settings.weather === 'rain' ? ' · Rain' : ''}`);
   for (const f of document.querySelectorAll('.stage-field')) f.classList.toggle('hidden', !t.stages);
 }
 
@@ -1789,6 +2165,7 @@ function droneFrame(s) {
   renderer.shadowMap.needsUpdate = true;
   vhs.barrel = 0;
   Object.assign(vhs.lens, { fish: 0, hood: 0, circle: 0, cy: 0.5 });
+  vhs.blur.amount = 0;
   vhs.render(scene, camera, s / 10);
   return renderer.domElement.toDataURL('image/jpeg', 0.86);
 }
@@ -1838,6 +2215,10 @@ function frame(now) {
   const portrait = window.innerHeight > window.innerWidth && matchMedia('(pointer: coarse)').matches;
   const active = running && !paused && !portrait;
   const controls = input.poll(dt);
+  // A controller's Start unpauses (and pauses) from anywhere in the game.
+  if (!active && running && controls.events.some((e) => e.type === 'pause')) setPaused(!paused);
+  // With a controller in use, the on-screen pedals and wheel get out of the way.
+  document.body.classList.toggle('pad', !!controls.pad);
   if (active) {
     handleEvents(controls.events);
     accumulator += dt;
@@ -1867,6 +2248,7 @@ function frame(now) {
     updateWeather(dt);
     checkHome();
     throwSparks();
+    updateDamage(dt);
     passBy();
     deer.update(dt, run.hint, Math.max(0, vehicle.forwardSpeed));
     drift.update(dt, vehicle, barrier.touching && barrier.impact > 9000);
@@ -1886,15 +2268,37 @@ function frame(now) {
     audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
     audio.setBigBrakes(tune.brakes === 'bbk');
     audio.setEcuPops(ecuPops(tune));
+    soundPlace(dt);
     audio.update(vehicle, dt, ev);
     exhaustFlames(carModel, ev, dt, roadFlames);
   }
   carModel.updateFx(dt);
   online.update(dt, vehicle, controls, timePreset.lights);
+  // Traffic, both ways (not in a touge battle, where the road is closed).
+  const wantTraffic = race.active ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
+  if (traffic.count !== wantTraffic || traffic.road !== mountain.road) traffic.reset(mountain.road, wantTraffic, STEP);
+  if (active || !running) traffic.update(active ? dt : 0, vehicle.body, onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < 12 ? roadQ.s : null, roadQ.lateral, timePreset.lights);
   sparks.update(dt);
   wildlife.update(dt, camera, run.hint);
-  if (active || !running) smoke.update(active ? dt : 0, vehicle);
-  if (active) ambience.update(dt, settings.time);
+  // No tyre smoke on a wet road (the spray takes its place).
+  if (active || !running) smoke.update(active ? dt : 0, timePreset.rain ? { body: vehicle.body, wheels: [] } : vehicle);
+  spray.update(active ? dt : 0, timePreset.rain ? 1 : 0, vehicle, (st) => audio.splash?.(st));
+  if (active) ambience.update(dt, settings.time, !!timePreset.rain);
+  // Galleries cheer as you go by: quick and close gets the biggest roar (and a slide, more).
+  cheerTimer -= dt;
+  if (active && cheerTimer <= 0 && mountain.cheerAt) {
+    const cp = carModel.root.position;
+    const mph = vehicle.body.linvel();
+    const spd = Math.hypot(mph.x, mph.z);
+    if (spd > 11) {
+      const n = mountain.cheerAt(cp.x, cp.z, 16);
+      if (n >= 3) {
+        const slide = Math.min(1, Math.abs(vehicle.slideAngle) * 2.5);
+        ambience.cheer(Math.min(1, 0.35 + n / 20 + slide * 0.3 + (spd - 11) / 40));
+        cheerTimer = 4;
+      }
+    }
+  }
   // In-car view: cockpit on, arms follow the wheel, the shifter and the handbrake.
   carModel.setInterior(running && rig.mode === 'cockpit' && !window.__touge?.debugCam);
   if (vehicle.trans.gear !== lastGear) {
@@ -1905,6 +2309,7 @@ function frame(now) {
   rig.headSway = 1;
   audio.setInterior?.(running && rig.mode === 'cockpit');
   $('start').classList.toggle('hidden', vehicle.engine.running);
+  $('clutch').classList.toggle('hidden', vehicle.mode !== 'manual' || vehicle.trans.sequential);
   $('clutch').style.setProperty('--engaged', `${Math.round((1 - vehicle.trans.coupling) * 100)}%`);
 
   // Menus open: the road behind them is only backdrop, so spend as little on it as possible and
@@ -1925,6 +2330,8 @@ function frame(now) {
     shop.update(dt);
     shopEngine(dt);
     Object.assign(vhs.lens, { fish: 0, hood: 0, circle: 0, cy: 0.5 }); // the workshop: a plain lens
+    vhs.blur.amount = 0;
+    vhs.sun.on = 0;
     vhs.render(shop.scene, shop.camera, now / 1000);
     flare.draw(dt, camera, sunDir, 0, [0, 0, 0], false);
     hud.draw(null);
@@ -1940,7 +2347,13 @@ function frame(now) {
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);
   moon.position.copy(carModel.root.position).addScaledVector(sunDir, 80);
-  carModel.setLights(timePreset.lights, controls.brake > 0);
+  // Lights on in a tunnel, even by day.
+  const lightsOn = timePreset.lights || inTunnel > 0.2;
+  headlight.visible = lightsOn;
+  carModel.setLights(lightsOn, controls.brake > 0);
+  // Headlight beams in the air, and bugs in them on warm nights.
+  beams.attach(carModel.root, scene);
+  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), lightsOn, 0); // no bugs or dust specks in the beams
   const nose = new THREE.Vector3(0, -0.05, 2.1).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
   headlight.position.copy(nose);
   headlight.target.position.copy(new THREE.Vector3(0, -1.3, 45).applyQuaternion(carModel.root.quaternion).add(carModel.root.position));
@@ -1950,7 +2363,7 @@ function frame(now) {
   sky.update(camera);
   mountain.update(camera.position, timePreset.detailRange, timePreset.groundRange, dt);
   // Dust streaks in the air from 50 mph.
-  speedLines.update(camera, vehicle.body.linvel(), glintTint.setRGB(...timePreset.flareTint.map((c) => c / 255)));
+  // (Speed-line motes are off: the motion blur gives the sense of speed, with no white specks.)
   // Driving: the field of view setting bends the lens like the replay dial does (the same amount
   // up to 120, held there beyond), but never a lens hood or a round picture.
   {
@@ -1959,6 +2372,7 @@ function frame(now) {
     // In the car: an action camera's wide, bowed lens.
     vhs.barrel = running && rig.mode === 'cockpit' ? 0.5 : 0;
   }
+  screenFeel(dt);
   vhs.render(scene, camera, now / 1000);
   // Lens flare when facing the sun, unless the mountain is in the way.
   let sunVisible = false;
@@ -1987,7 +2401,7 @@ function frame(now) {
           gear: tr.label,
           showGear: tr.mode === 'auto',
           running: vehicle.engine.running,
-          needClutchToStart: tr.mode === 'manual' && tr.gear !== 0,
+          needClutchToStart: tr.mode === 'manual' && !tr.sequential && tr.gear !== 0,
           lapTime: race.active ? race.hud().time : run.time,
           bestTime: race.active ? race.record?.best ?? null : run.best,
           race: race.hud(),
@@ -2025,6 +2439,10 @@ async function boot() {
     return true;
   });
   carModel = new CarModel(CAR);
+  damage = new Damage(CAR.id);
+  carModel.setDamage(damage);
+  shop.damage = damage;
+  shop.onRepair = () => carModel.setDamage(damage);
   carModel.applySetup(tune);
   headlight.color.setHex(HEADLIGHTS.white[1]);
   scene.add(carModel.root);
@@ -2032,6 +2450,7 @@ async function boot() {
   glints = new Glints(carModel.root);
   smoke = new TyreSmoke(scene);
   speedLines = new SpeedLines(scene);
+  speedLines.lines.visible = false;
   carModel.root.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
@@ -2039,7 +2458,8 @@ async function boot() {
   wildlife = new Wildlife(scene, mountain.road, mountain.terrain);
   wildlife.setTime(timePreset);
   online = new Online(scene, world, RAPIER);
-  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune) });
+  traffic = new Traffic(scene, world, RAPIER);
+  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune });
   race.onFinish = showResults;
   run.best = race.record?.best ?? null;
   setupOnline();
@@ -2064,6 +2484,17 @@ async function boot() {
   miniMap = new MiniMap($('minimap'), mountain);
   $('loading').textContent = '';
   try {
+    const careerId = sessionStorage.getItem('touge.openCareer');
+    if (careerId) {
+      sessionStorage.removeItem('touge.openCareer');
+      const r = CAREER.find((x) => x.id === careerId);
+      if (r) {
+        raceChoice.mode = 'tandem';
+        raceChoice.career = r;
+        raceChoice.level = r.level;
+        openRaceMenu();
+      }
+    }
     if (sessionStorage.getItem('touge.openShop')) {
       sessionStorage.removeItem('touge.openShop');
       const tab = sessionStorage.getItem('touge.shopTab');
@@ -2076,7 +2507,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, THREE, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

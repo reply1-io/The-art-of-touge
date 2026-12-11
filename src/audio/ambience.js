@@ -99,21 +99,27 @@ export class Ambience {
   }
 
   // time: 'day' | 'sunset' | 'night'
-  update(dt, time) {
+  // time: 'morning' | 'day' | 'sunset' | 'night'; rain: whether it is raining.
+  update(dt, time, rain = false) {
     const a = this.audio;
     if (!a.ctx) return;
     if (!this.ready) this.#setup();
     const ctx = a.ctx;
     const t = ctx.currentTime;
     if (time !== this.time) this.time = time;
-    this.cricketGain.gain.setTargetAtTime(time === 'night' ? 0.012 : time === 'sunset' ? 0.006 : 0, t, 1);
-    this.rainGain.gain.setTargetAtTime(time === 'rain' ? 0.05 : 0, t, 1.5);
-    this.patterGain.gain.setTargetAtTime(time === 'rain' ? 0.035 : 0, t, 1.5);
-    if (time === 'day' || time === 'sunset') {
+    // Crickets after sunset and through the night, still faintly going at first light.
+    const crickets = { night: 0.012, sunset: 0.006, morning: 0.004 }[time] ?? 0;
+    this.cricketGain.gain.setTargetAtTime(crickets * (rain ? 0.4 : 1), t, 1);
+    this.rainGain.gain.setTargetAtTime(rain ? 0.05 : 0, t, 1.5);
+    this.patterGain.gain.setTargetAtTime(rain ? 0.035 : 0, t, 1.5);
+    if (time === 'morning' || time === 'day' || time === 'sunset') {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
-        this.#bird();
-        this.birdTimer = time === 'day' ? rand(0.6, 2.6) : rand(2.5, 7);
+        // The dawn chorus: birds all round, some singing longer warbling songs.
+        if (time === 'morning' && Math.random() < 0.45) this.#warble();
+        else this.#bird();
+        const gap = time === 'morning' ? rand(0.25, 1.3) : time === 'day' ? rand(0.6, 2.6) : rand(2.5, 7);
+        this.birdTimer = gap * (rain ? 3 : 1); // fewer in the rain
       }
     }
     // Other cars on the mountain: full runs through the gears, and shorter moments in between.
@@ -129,9 +135,10 @@ export class Ambience {
     // More of the forest: a woodpecker or crows by day, frogs at dusk and night, an owl at night.
     this.critterTimer = (this.critterTimer ?? rand(6, 12)) - dt;
     if (this.critterTimer <= 0) {
-      if (time === 'day') (Math.random() < 0.5 ? this.#woodpecker() : this.#crow());
+      if (rain) this.#frogs();
+      else if (time === 'day') (Math.random() < 0.5 ? this.#woodpecker() : this.#crow());
       else if (time === 'sunset') (Math.random() < 0.5 ? this.#frogs() : this.#crow());
-      else if (time === 'rain') this.#frogs();
+      else if (time === 'morning') (Math.random() < 0.6 ? this.#woodpecker() : this.#crow());
       else (Math.random() < 0.55 ? this.#frogs() : this.#owl());
       this.critterTimer = rand(7, 16);
     }
@@ -141,6 +148,40 @@ export class Ambience {
     const p = this.audio.ctx.createStereoPanner();
     p.pan.value = v;
     return p;
+  }
+
+  // A longer song: a run of quick trilled notes that rise and fall, like a robin or a wren.
+  #warble() {
+    const ctx = this.audio.ctx;
+    const pan = this.#pan(rand(-0.95, 0.95));
+    const far = ctx.createGain();
+    far.gain.value = rand(0.35, 1); // some near, some across the valley
+    far.connect(pan).connect(this.out);
+    let at = ctx.currentTime + 0.05;
+    const base = rand(2200, 3800);
+    const n = 5 + Math.floor(Math.random() * 7);
+    for (let k = 0; k < n; k++) {
+      const o = ctx.createOscillator();
+      const vib = ctx.createOscillator();
+      const vibAmt = ctx.createGain();
+      const g = ctx.createGain();
+      const len = rand(0.05, 0.12);
+      const f = base * (1 + 0.35 * Math.sin(k * 1.7 + rand(0, 1)));
+      o.frequency.setValueAtTime(f, at);
+      o.frequency.exponentialRampToValueAtTime(f * rand(0.8, 1.3), at + len);
+      vib.frequency.value = rand(30, 70); // the trill
+      vibAmt.gain.value = f * 0.06;
+      vib.connect(vibAmt).connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.014, at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g).connect(far);
+      o.start(at);
+      vib.start(at);
+      o.stop(at + len + 0.02);
+      vib.stop(at + len + 0.02);
+      at += len + rand(0.015, 0.06);
+    }
   }
 
   // A short phrase of two to four quick whistles.
@@ -237,6 +278,56 @@ export class Ambience {
     }
     v.g.gain.linearRampToValueAtTime(0.0001, t + 0.5);
     v.stop(t + 0.6);
+  }
+
+  // A roadside gallery cheering as you go past: a roar of voices (shaped noise), a couple of
+  // whistles and whoops on top. strength 0..1 (how many, how close, how fast).
+  cheer(strength = 1, pan = 0) {
+    if (!this.ready) return;
+    const ctx = this.audio.ctx;
+    const t0 = ctx.currentTime + 0.02;
+    const p = this.#pan(Math.max(-0.9, Math.min(0.9, pan)));
+    p.connect(this.out);
+    const len = 1.6 + strength * 1.2;
+    for (const [f, q, lvl] of [
+      [520, 1.2, 0.09],
+      [1150, 2, 0.05],
+      [2300, 3, 0.02],
+    ]) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.audio.noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f * rand(0.9, 1.1);
+      bp.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(lvl * strength, t0 + 0.18);
+      g.gain.setValueAtTime(lvl * strength * 0.8, t0 + len * 0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      src.connect(bp).connect(g).connect(p);
+      src.start(t0, Math.random());
+      src.stop(t0 + len + 0.1);
+    }
+    // Whistles and whoops.
+    const n = 1 + Math.floor(strength * 3);
+    for (let k = 0; k < n; k++) {
+      const t = t0 + rand(0.05, len * 0.6);
+      const o = ctx.createOscillator();
+      o.type = Math.random() < 0.5 ? 'sine' : 'triangle';
+      const whistle = Math.random() < 0.5;
+      const f0 = whistle ? rand(1800, 2400) : rand(380, 620);
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f0 * (whistle ? rand(1.2, 1.5) : rand(1.4, 1.9)), t + 0.22);
+      if (whistle) o.frequency.exponentialRampToValueAtTime(f0 * 0.9, t + 0.5);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime((whistle ? 0.025 : 0.035) * strength, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (whistle ? 0.55 : 0.35));
+      o.connect(g).connect(p);
+      o.start(t);
+      o.stop(t + 0.6);
+    }
   }
 
   // Tyres screaming through a corner somewhere across the valley.

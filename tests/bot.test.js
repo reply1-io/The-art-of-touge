@@ -8,21 +8,25 @@ import { TRACKS } from '../src/world/tracks.js';
 import { Terrain } from '../src/world/terrain.js';
 import { buildMountainPhysics } from '../src/world/mountainPhysics.js';
 import { BotDriver } from '../src/game/bot.js';
+import { RIVALS, rivalFor } from '../src/game/rivals.js';
 
-async function botRun(id) {
+async function botRun(id, level) {
   await RAPIER.init();
   const road = TRACKS[id].road();
   const terrain = new Terrain(road, { margin: road.length > 6000 ? 180 : 260, relief: TRACKS[id].relief });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = 1 / 60;
   const layout = buildMountainPhysics(world, road, terrain);
-  const car = new Vehicle(world, CAR, { ...TUNABLE_DEFAULTS }, 'auto');
+  // As in a tandem: the level's own car and build (see rivals.js).
+  const rv = rivalFor(level);
+  const car = new Vehicle(world, rv.car, rv.setup, 'auto');
   car.surfaceOf = layout.surfaceOf;
   const i0 = road.startIndex - 12;
   const p = road.pointAt(i0, road.w.LANE);
   car.reset([p[0], p[1] + 0.8, p[2]], road.heading[i0]);
   car.trans.setDrive('D', 0);
-  const bot = new BotDriver(road);
+  const bot = new BotDriver(road, { drift: rv.drift });
+  bot.gripScale = rv.gripScale;
   const q = { index: i0, lateral: 0, s: 0 };
   let hint = i0;
   const barrier = new SoftBarrier((x, z, out) => {
@@ -52,10 +56,10 @@ async function botRun(id) {
   return { done: q.index >= road.finishIndex, t, railHits, s: q.s };
 }
 
-for (const id of ['dragon']) {
-  test(`the rival bot drives ${id} top to bottom cleanly`, async () => {
-    const r = await botRun(id);
-    console.log(id, JSON.stringify(r));
+for (const [id, level] of [['dragon', 'hard'], ['dragon', 'medium']]) {
+  test(`the ${level} rival drives ${id} top to bottom cleanly`, async () => {
+    const r = await botRun(id, level);
+    console.log(id, level, JSON.stringify(r));
     assert.ok(r.done, `stopped at s=${r.s}`);
     // Grass grip has a random wobble, so the odd brush varies run to run; 3 s over a whole run is fine.
     assert.ok(r.railHits < 180, `rail contact for ${r.railHits} steps`);

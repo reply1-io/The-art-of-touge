@@ -1,0 +1,306 @@
+// Aero and small bolt-ons for the body: front lip or time-attack splitter, side skirts, a rear
+// diffuser, a ducktail or a big GT wing, tow hooks and bonnet pins. Built to each body's own
+// shape (its sections, nose and tail), in car space (x left, y up from the ground, z forward).
+import * as THREE from 'three';
+
+// Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
+// (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
+// the real part would cost: ld is lift / drag at its real-world downforce.)
+export const DOWNFORCE = {
+  splitter: { lb: 140, axle: 'front', ld: 20 },
+  diffuser: { lb: 100, axle: 'rear', ld: 30 },
+  ducktail: { lb: 70, axle: 'rear', ld: 6 },
+  huge: { lb: 600, axle: 'rear', ld: 10 },
+};
+export const LIPS = [
+  ['none', 'Stock'],
+  ['splitter', `Time attack +${DOWNFORCE.splitter.lb} lb`],
+];
+export const WINGS = [
+  ['none', 'Stock'],
+  ['ducktail', `Ducktail +${DOWNFORCE.ducktail.lb} lb`],
+  ['huge', `Time attack +${DOWNFORCE.huge.lb} lb`],
+];
+export const TOW_HOOKS = [
+  ['none', 'None'],
+  ['front', 'Front'],
+  ['both', 'Front and rear'],
+];
+
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+// A wheel arch with a widebody: its centre (raised 60 mm over stock so a car dropped 60 mm still
+// clears), radius, the sill height below it and the body's half width there.
+export function archOf(shape, az) {
+  const top = shape.section(az).bottom;
+  const sill = Math.min(shape.section(az - 0.7).bottom, shape.section(az + 0.7).bottom);
+  let R = 0.3;
+  for (let d = 0.2; d < 0.6; d += 0.01)
+    if (shape.section(az + d).bottom <= sill + 0.02 && shape.section(az - d).bottom <= sill + 0.02) {
+      R = d;
+      break;
+    }
+  return { cy: top - R + 0.06, R, sill, hw: shape.section(az).hw };
+}
+
+// A rod between two points.
+function rod(a, b, r, mat) {
+  const A = new THREE.Vector3(...a);
+  const B = new THREE.Vector3(...b);
+  const len = A.distanceTo(B);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 6), mat);
+  m.position.copy(A).add(B).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+  return m;
+}
+
+// Carbon weave texture.
+let carbonTex = null;
+function carbon() {
+  if (!carbonTex && typeof document !== 'undefined') {
+    // A seamless 2x2 twill tile cut from a real carbon sheet.
+    carbonTex = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? '/'}carbon.png`);
+    carbonTex.wrapS = carbonTex.wrapT = THREE.RepeatWrapping;
+    carbonTex.repeat.set(8, 3);
+    carbonTex.anisotropy = 4;
+    carbonTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return carbonTex;
+}
+
+// Build the parts for a setup. paintMat: the body's paint (for body-coloured parts).
+// axles: [front z, rear z].
+export function buildAero(shape, t, paintMat, axles, roof = null) {
+  // (Older saves may have a ducktail or GT wing: those are the time-attack wing now.)
+  if (t.wing === 'gt') t = { ...t, wing: 'huge' };
+  const g = new THREE.Group();
+  // All in bare carbon.
+  const aeroMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: carbon(), roughness: 0.4, metalness: 0.15 });
+  const black = new THREE.MeshLambertMaterial({ color: 0x141518 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.3, metalness: 0.8 });
+  const nose = shape.nose;
+  const tail = shape.tail;
+  const [fa, ra] = axles;
+  const add = (geo, mat, x, y, z, rx = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.x = rx;
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+
+  // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
+  const sf = shape.section(nose - 0.06);
+  const yb = sf.bottom;
+  if (t.frontLip === 'splitter') {
+    const w = sf.hw * 2 + 0.06;
+    add(box(w, 0.022, 0.36), aeroMat, 0, yb - 0.035, nose - 0.02);
+    // Its turned-down front edge and end fences.
+    add(box(w, 0.04, 0.02), aeroMat, 0, yb - 0.045, nose + 0.15);
+    for (const s of [1, -1]) add(box(0.015, 0.07, 0.3), aeroMat, s * (w / 2 - 0.01), yb - 0.01, nose - 0.02);
+    // Support rods up to the bumper.
+    for (const s of [1, -1]) g.add(rod([s * 0.55, yb - 0.025, nose + 0.12], [s * 0.42, yb + 0.25, nose + 0.005], 0.007, steel));
+  }
+
+  // ---- Side skirts between the wheel arches ----
+  if (t.sideSkirts) {
+    const z0 = ra + 0.42;
+    const z1 = fa - 0.42;
+    const n = 6;
+    for (let k = 0; k < n; k++) {
+      const za = z0 + ((z1 - z0) * k) / n;
+      const zb = z0 + ((z1 - z0) * (k + 1)) / n;
+      const s = shape.section((za + zb) / 2);
+      // Tight to the sill under the door: barely proud of the body.
+      for (const side of [1, -1]) add(box(0.035, 0.085, zb - za + 0.005), aeroMat, side * (s.hw * 0.95 + 0.012), s.bottom + 0.005, (za + zb) / 2);
+    }
+  }
+
+  // ---- Rear diffuser: a ramp up under the bumper with fins hanging off it ----
+  if (t.diffuser) {
+    const sr = shape.section(tail + 0.1);
+    const len = 0.8;
+    const rise = 0.2;
+    const ang = Math.atan2(rise, len);
+    const y0 = sr.bottom - 0.06;
+    const w = sr.hw * 1.85;
+    add(box(w, 0.018, len), aeroMat, 0, y0 + rise / 2, tail + len / 2 - 0.04, ang);
+    const fins = 7;
+    for (let k = 0; k < fins; k++) {
+      const x = -w / 2 + (w * (k + 0.5)) / fins;
+      // Each fin: a blade that's deepest at the back, like the picture's sawtooth.
+      const shapeF = new THREE.Shape();
+      shapeF.moveTo(0, 0);
+      shapeF.lineTo(len, rise);
+      shapeF.lineTo(len, rise - 0.26);
+      shapeF.lineTo(len * 0.5, rise * 0.5 - 0.15);
+      shapeF.closePath();
+      const geo = new THREE.ExtrudeGeometry(shapeF, { depth: 0.014, bevelEnabled: false });
+      const m = new THREE.Mesh(geo, aeroMat);
+      // The shape is drawn in its own (along, up) plane: turn it to run along -z.
+      m.rotation.y = Math.PI / 2;
+      m.position.set(x - 0.006, y0, tail + len - 0.04);
+      g.add(m);
+    }
+  }
+
+  // ---- Rear: ducktail, GT wing or a huge one on tall uprights ----
+  const deckZ = tail + 0.28;
+  const sd = shape.section(deckZ);
+  const deck = sd.top;
+  if (t.wing === 'ducktail') {
+    if (shape.id === 'civic' && roof) {
+      // A hatchback: the lip goes on the back edge of the roof, over the hatch glass.
+      const hw = roof.hw * 0.95;
+      add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, 0.14);
+      for (const s of [1, -1]) add(box(0.02, 0.06, 0.2), aeroMat, s * hw, roof.y - 0.01, roof.zRear - 0.05, 0.14);
+    } else add(box(sd.hw * 1.8, 0.05, 0.12), aeroMat, 0, shape.section(tail + 0.05).top + 0.02, tail + 0.04, 0.45);
+  }
+  if (t.wing === 'gt' || t.wing === 'huge') {
+    const huge = t.wing === 'huge';
+    const span = sd.hw * 2 + (huge ? 0.18 : 0.02);
+    const chord = huge ? 0.34 : 0.26;
+    const h = huge ? 0.42 : 0.26;
+    const wz = tail + (huge ? 0.0 : 0.08);
+    const wy = deck + h;
+    // The plane, angled up at the back.
+    add(box(span, 0.035, chord), aeroMat, 0, wy, wz, 0.16);
+    // A gurney strip along its trailing edge.
+    add(box(span, 0.03, 0.012), aeroMat, 0, wy + 0.035, wz - chord / 2 + 0.01);
+    // End plates.
+    for (const s of [1, -1]) add(box(0.012, huge ? 0.17 : 0.13, chord + 0.04), aeroMat, s * (span / 2 + 0.006), wy - 0.015, wz - 0.01);
+    // Uprights: braced plates from the boot lid up to the plane.
+    for (const s of [1, -1]) {
+      const x = s * (huge ? 0.42 : 0.46);
+      const base = [x, deck + 0.01, wz + 0.16];
+      const top = [x, wy - 0.02, wz + 0.02];
+      g.add(rod(base, top, 0.016, black));
+      g.add(rod([x, deck + 0.01, wz - 0.04], top, 0.012, black));
+      g.add(rod([x, deck + 0.01, wz + 0.16], [x, wy - 0.02, wz - 0.1], 0.008, black));
+    }
+  }
+
+  // ---- Tow hooks: a flat strap tab like a dog tag (rounded, with a hole for the shackle),
+  // hanging off the bumper, front (off to one side) and rear ----
+  if (t.towHook && t.towHook !== 'none') {
+    const tow = new THREE.MeshStandardMaterial({ color: t.towColor || '#38d13a', roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
+    const tag = new THREE.Shape();
+    const w = 0.04;
+    const h = 0.14;
+    const r = w;
+    tag.moveTo(-w, 0);
+    tag.lineTo(w, 0);
+    tag.lineTo(w, -h + r);
+    tag.absarc(0, -h + r, r, 0, -Math.PI, true);
+    tag.lineTo(-w, 0);
+    const hole = new THREE.Path();
+    hole.absarc(0, -h + r, r * 0.45, 0, Math.PI * 2, false);
+    tag.holes.push(hole);
+    const tagGeo = new THREE.ExtrudeGeometry(tag, { depth: 0.008, bevelEnabled: false });
+    const hook = (x, y, z, dir) => {
+      const m = new THREE.Mesh(tagGeo, tow);
+      // Out in front of the bumper's face (it stands a little proud of the nose line).
+      m.position.set(x, y + 0.03, z + dir * 0.07);
+      // Hanging from its mount (hole at the bottom), angled out away from the bumper.
+      m.rotation.set(-dir * 0.25, dir > 0 ? 0 : Math.PI, 0);
+      m.castShadow = true;
+      g.add(m);
+    };
+    hook(-0.3, yb + 0.12, nose + 0.005, 1);
+    if (t.towHook === 'both') hook(0.38, shape.section(tail + 0.05).bottom + 0.1, tail - 0.005, -1);
+  }
+
+  // ---- Widebody: bolt-on flares round all four arches, standing proud of the body, reaching
+  // down to the sills; the arch behind is cut to match and lined in black ----
+  if (t.widebody) {
+    for (const az of [fa, ra]) {
+      const { cy, R, sill, hw } = archOf(shape, az);
+      const r0 = R - 0.005;
+      const r1 = R + 0.029; // a slim lip (it's the depth outward that shows)
+      const down = Math.min(0, sill - cy); // from the arch's centre down to the sill
+      // Over the top in an arch, then straight down both sides to the sill.
+      const ring = new THREE.Shape();
+      ring.moveTo(r1, down);
+      ring.lineTo(r1, 0);
+      ring.absarc(0, 0, r1, 0, Math.PI, false);
+      ring.lineTo(-r1, down);
+      ring.lineTo(-r0, down);
+      ring.lineTo(-r0, 0);
+      ring.absarc(0, 0, r0, Math.PI, 0, true);
+      ring.lineTo(r0, down);
+      ring.closePath();
+      const geo = new THREE.ExtrudeGeometry(ring, { depth: 0.075, bevelEnabled: false, curveSegments: 22 });
+      // Painted like the body (shares its colour), lit on both sides.
+      const flareMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, envMap: paintMat.envMap, envMapIntensity: 1 });
+      if (t.flareColor) flareMat.color.set(t.flareColor);
+      else flareMat.color = paintMat.color; // follows the body colour
+      // Inside: a black lining following the opening (arch and straight sides), from deep in
+      // the body out to the flare's face, so the well is black all round.
+      const hole = new THREE.Shape();
+      hole.moveTo(r0 - 0.002, down);
+      hole.lineTo(r0 - 0.002, 0);
+      hole.absarc(0, 0, r0 - 0.002, 0, Math.PI, false);
+      hole.lineTo(-(r0 - 0.002), down);
+      hole.closePath();
+      const liner = new THREE.ExtrudeGeometry(hole, { depth: 0.395, bevelEnabled: false, curveSegments: 22 }).toNonIndexed();
+      // No floor: drop the faces lying along the bottom (the wheel comes down through there).
+      {
+        const pa = liner.attributes.position.array;
+        for (let t = 0; t < pa.length; t += 9) if (Math.abs(pa[t + 1] - down) < 1e-4 && Math.abs(pa[t + 4] - down) < 1e-4 && Math.abs(pa[t + 7] - down) < 1e-4) for (let k = 3; k < 9; k++) pa[t + k] = pa[t + (k % 3)];
+      }
+      const linerMats = [new THREE.MeshBasicMaterial({ visible: false }), new THREE.MeshLambertMaterial({ color: 0x0b0b0c, side: THREE.DoubleSide })];
+      for (const side of [1, -1]) {
+        const m = new THREE.Mesh(geo, flareMat);
+        // The ring is drawn in (z, y) and pushed out sideways from the body.
+        m.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        m.position.set(side * (hw - 0.02), cy, az);
+        m.castShadow = true;
+        g.add(m);
+        const l = new THREE.Mesh(liner, linerMats);
+        l.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        l.position.set(side * (hw - 0.34), cy, az);
+        g.add(l);
+      }
+    }
+  }
+
+  // ---- Bonnet pins: a pair of small pins and clips near the front of the bonnet ----
+  if (t.hoodPins) {
+    const z = nose - 0.2;
+    const s = shape.section(z);
+    for (const side of [1, -1]) {
+      const x = side * s.hw * 0.62;
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10), steel);
+      pin.position.set(x, s.top + 0.006, z);
+      g.add(pin);
+      // The clip: a little loop of wire lying on the bonnet.
+      const clip = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0035, 4, 10, Math.PI * 1.4), steel);
+      clip.rotation.x = -Math.PI / 2;
+      clip.position.set(x, s.top + 0.008, z - 0.03);
+      g.add(clip);
+    }
+  }
+  return g;
+}
+
+// What the aero does on the road: downforce coefficient x area over each axle (front, rear),
+// extra drag area, and the downforce in lb at 100 mph (front, rear) for the shop and dyno.
+const LB_TO_CLA = 4.448 / (0.5 * 1.225 * 44.704 * 44.704); // lb at 100 mph -> Cl x A (m^2)
+export function aeroOf(t) {
+  if (t.wing === 'gt') t = { ...t, wing: 'huge' };
+  const parts = [];
+  if (t.frontLip === 'splitter') parts.push(DOWNFORCE.splitter);
+  if (t.diffuser) parts.push(DOWNFORCE.diffuser);
+  if (t.wing === 'ducktail') parts.push(DOWNFORCE.ducktail);
+  if (t.wing === 'huge') parts.push(DOWNFORCE.huge);
+  let lbFront = 0;
+  let lbRear = 0;
+  let drag = t.widebody ? 0.04 : 0;
+  for (const p of parts) {
+    if (p.axle === 'front') lbFront += p.lb;
+    else lbRear += p.lb;
+    drag += (p.lb / p.ld) * LB_TO_CLA;
+  }
+  return { front: lbFront * LB_TO_CLA, rear: lbRear * LB_TO_CLA, drag, lbFront, lbRear, lb: lbFront + lbRear };
+}

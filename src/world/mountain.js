@@ -9,6 +9,7 @@ import { buildMountainPhysics, addCrowdColliders } from './mountainPhysics.js';
 import { crowdsFor, SHIRTS, PANTS, SKIN } from './crowds.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Ranges, CloudSea, buildWaterfalls, sunAzimuth } from './wilds.js';
+import { planTunnels, Tunnels } from './tunnels.js';
 import { ZONE_INNER, zoneAt, zonePoint, stationLayout, showLayout, homeLayout, lotLayout } from './stops.js';
 import { spruceCrown, redwoodCrown, redwoodTrunk, broadCrown, broadTrunk, coniferTrunk, needleTexture, leafTexture, sprayTexture, foliageMaterial } from './treeShapes.js';
 
@@ -18,52 +19,146 @@ const ROAD_CHUNK = 60; // samples per road chunk (120 m)
 const LOD_NEAR = 110; // trees in chunks closer than this (plus a bit of the chunk's size) get full detail
 const TILE = 24; // terrain cells per tile
 
+// How wet the roads are (0 dry .. 1 soaked), shared by every road material.
+export const ROAD_WET = { value: 0 };
+
 // Asphalt (rough, full of tiny glass-like chips) throws light back towards where it came from. A
 // headlight beam skims the road at a very low angle, so plain diffuse shading leaves it nearly
 // black; this adds that back-scatter, strongest when you look along the beam (from the car).
+// Wet, the road goes darker and shiny: lamps and headlights glint off it, and toward the
+// distance it mirrors the grey sky.
 function retroReflect(mat) {
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <lights_lambert_pars_fragment>',
-      THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
-        'vec3 irradiance = dotNL * directLight.color;',
-        `float retro = step(-0.02, dot(geometryNormal, directLight.direction)) * pow(saturate(dot(geometryViewDir, directLight.direction)), 6.0);
-        vec3 irradiance = (dotNL + 0.55 * retro) * directLight.color;`,
-      ),
-    );
+    sh.uniforms.roadWet = ROAD_WET;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float roadWet;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);')
+      .replace(
+        '#include <lights_lambert_pars_fragment>',
+        THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+          'vec3 irradiance = dotNL * directLight.color;',
+          `float retro = step(-0.02, dot(geometryNormal, directLight.direction)) * pow(saturate(dot(geometryViewDir, directLight.direction)), 6.0);
+        vec3 irradiance = (dotNL + 0.55 * retro) * directLight.color;
+        float glint = pow(saturate(dot(reflect(-directLight.direction, geometryNormal), geometryViewDir)), 28.0);
+        reflectedLight.directSpecular += directLight.color * glint * roadWet * 1.6;`,
+        ),
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `float fres = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 5.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.05, roadWet * fres * 0.6);
+        #include <fog_fragment>`,
+      );
   };
-  mat.customProgramCacheKey = () => 'retro-asphalt';
+  mat.customProgramCacheKey = () => 'retro-asphalt-2';
 }
 
+// 80 m of road surface (u across, v along): worn asphalt with darker tyre tracks, the white edge
+// lines and a dashed centre line, repair patches, cracks, and tar seams across it.
 function asphaltTexture({ HALF, PAVED }) {
+  const W = 128;
+  const H = 2048; // 25.6 pixels a metre along the road
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const X = (l) => (W * (PAVED - l)) / (2 * PAVED); // pixel column for a distance from the centre
   g.fillStyle = '#3a3b3f';
-  g.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 1800; i++) {
-    const v = 44 + Math.random() * 30;
-    g.fillStyle = `rgb(${v},${v},${v + 3})`;
-    g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1);
+  g.fillRect(0, 0, W, H);
+  // Big soft blotches: older greyer stretches and newer darker ones.
+  for (let i = 0; i < 26; i++) {
+    const y = rnd() * H;
+    const r = 30 + rnd() * 120;
+    const v = rnd() < 0.5 ? 'rgba(78,78,80,0.18)' : 'rgba(30,30,34,0.2)';
+    const grad = g.createRadialGradient(rnd() * W, y, 0, W / 2, y, r);
+    grad.addColorStop(0, v);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, y - r, W, r * 2);
+  }
+  // Grain.
+  for (let i = 0; i < 26000; i++) {
+    const v = 40 + rnd() * 36;
+    g.fillStyle = `rgba(${v},${v},${v + 3},0.7)`;
+    g.fillRect(rnd() * W, rnd() * H, 1, 1);
+  }
+  // Repair patches: newer, darker asphalt over one lane or right across, crisp edged.
+  for (let i = 0; i < 5; i++) {
+    const y = rnd() * (H - 200);
+    const len = 40 + rnd() * 140;
+    const lane = rnd();
+    const [a, b] = lane < 0.4 ? [X(HALF), X(0) + 2] : lane < 0.8 ? [X(0) - 2, X(-HALF)] : [X(HALF), X(-HALF)];
+    g.fillStyle = 'rgba(28,28,31,0.85)';
+    g.fillRect(a, y, b - a, len);
+    g.strokeStyle = 'rgba(14,14,16,0.8)';
+    g.lineWidth = 1;
+    g.strokeRect(a + 0.5, y + 0.5, b - a - 1, len - 1);
   }
   // The paved shoulders outside the white lines: a touch lighter and dustier, never polished.
-  const line = Math.round((64 * (PAVED - HALF)) / (2 * PAVED));
+  const line = Math.round(X(HALF));
   g.fillStyle = 'rgba(120,118,112,0.18)';
-  g.fillRect(0, 0, line, 256);
-  g.fillRect(64 - line, 0, line, 256);
+  g.fillRect(0, 0, line, H);
+  g.fillRect(W - line, 0, line, H);
   // Tyre-polished lines in each lane.
   g.fillStyle = 'rgba(20,20,22,0.25)';
-  for (const l of [0.75 * HALF, 0.25 * HALF, -0.25 * HALF, -0.75 * HALF]) g.fillRect((64 * (PAVED - l)) / (2 * PAVED) - 2, 0, 4, 256);
-  // White edge lines only (no centre line, like a narrow mountain road in Japan).
+  for (const l of [0.75 * HALF, 0.25 * HALF, -0.25 * HALF, -0.75 * HALF]) g.fillRect(X(l) - 4, 0, 8, H);
+  // Cracks: thin dark lines wandering along and across.
+  g.strokeStyle = 'rgba(16,16,18,0.75)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 18; i++) {
+    let x = X((rnd() * 2 - 1) * HALF);
+    let y = rnd() * H;
+    const along = rnd() < 0.7;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 8; k++) {
+      x += along ? (rnd() - 0.5) * 4 : 3 + rnd() * 5;
+      y += along ? 6 + rnd() * 10 : (rnd() - 0.5) * 4;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  // Tar seams right across the road every 40 m, and a few black tar snakes sealing cracks.
+  g.fillStyle = 'rgba(12,12,14,0.85)';
+  for (const y of [0, H / 2]) g.fillRect(line, y, W - 2 * line, 2);
+  g.strokeStyle = 'rgba(10,10,12,0.9)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    let x = X((rnd() * 2 - 1) * HALF * 0.8);
+    let y = rnd() * (H - 300);
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 14; k++) {
+      x += (rnd() - 0.5) * 6;
+      y += 10 + rnd() * 8;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  // White edge lines, a little worn.
   g.fillStyle = '#d9d9d2';
-  g.fillRect(line - 1, 0, 2, 256);
-  g.fillRect(64 - line - 1, 0, 2, 256);
+  g.fillRect(line - 2, 0, 3, H);
+  g.fillRect(W - line - 1, 0, 3, H);
+  // Dashed white centre line: 5 m painted, 5 m gap.
+  const cx = X(0);
+  for (let y = 0; y < H; y += 256) {
+    g.fillStyle = '#dcdcd4';
+    g.fillRect(cx - 1, y + 4, 3, 124);
+  }
+  // Wear in the paint: small gaps and grime.
+  for (let i = 0; i < 1400; i++) {
+    const y = rnd() * H;
+    const x = [line - 2 + rnd() * 3, W - line - 1 + rnd() * 3, cx - 1 + rnd() * 3][i % 3];
+    g.fillStyle = `rgba(60,60,62,${0.3 + rnd() * 0.5})`;
+    g.fillRect(x, y, 1, 1 + rnd() * 3);
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.ClampToEdgeWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -356,11 +451,14 @@ export class Mountain {
     // The scenery changes along a real road: which part of it is nearest, on a coarse grid.
     if (this.track.sceneAt) this.#buildNearGrid();
     this.layout = buildMountainPhysics(world, this.road, this.terrain, this.links, { rails: this.track.rails !== false });
+    // Tunnels where the road cuts through a hill (planned first, so nothing else is put inside).
+    this.tunnelSpans = this.track.tunnels === false ? [] : planTunnels(this.road, this.terrain, { inZone: (i, side, pad) => this.inZone(i, side, pad), bridges: this.bridges, keepClear: [this.road.startIndex, this.road.finishIndex] });
     this.chunks = []; // { group, x, z, r }
     this.#buildRoad();
     for (const l of this.links) this.#buildRoad(l.road, true);
     this.#buildTerrain();
     this.#buildRails();
+    this.tunnels = new Tunnels(world, scene, this.road, this.terrain, this.tunnelSpans);
     this.#buildBridges();
     this.#buildStreetlights();
     this.#buildTrees();
@@ -370,8 +468,9 @@ export class Mountain {
     this.#buildRoadSigns();
     this.#buildJunctionSigns();
     this.#buildStops();
-    // Real roads: people at the roadside filming, and the cars they came in.
-    if (this.track.real) this.#buildCrowds(world);
+    // People at the roadside filming, and the cars they came in: thin on the real roads, a proper
+    // gallery at the hairpins everywhere.
+    if (!this.track.world) this.#buildCrowds(world);
     this.#buildLake();
     this.#buildTown();
     this.#buildLines();
@@ -523,6 +622,16 @@ export class Mountain {
   }
 
   // True when sample i on `side` is inside (or within `pad` samples of) a pull-off or lot.
+  // Is sample i (at distance d from the road) inside a tunnel or the hill over it?
+  inTunnel(i, d = 0, pad = 4) {
+    return (this.tunnelSpans || []).some((sp) => i >= sp.a - pad && i <= sp.b + pad && d < sp.W + 28);
+  }
+
+  // How far inside a tunnel distance s along the road is (0 outside .. 1 inside).
+  tunnelAt(s) {
+    return this.tunnels?.at(s) ?? 0;
+  }
+
   inZone(i, side, pad = 3) {
     for (const z of this.terrain.zones) if (z.side === side && i >= z.i0 - pad && i <= z.i1 + pad) return true;
     // A junction is kept clear the same way.
@@ -629,7 +738,7 @@ export class Mountain {
   // watch you go by. Grouped by stretch of road so the distance culling hides them in batches.
   #buildCrowds(world) {
     // Quiet roads: hardly anyone about, the odd car pulled over, a couple of people at a lot.
-    const crowd = crowdsFor(this.road, this.terrain, { seed: this.road.count, busy: 0.2 });
+    const crowd = crowdsFor(this.road, this.terrain, { seed: this.road.count, busy: 0.35, hairpins: 1 });
     addCrowdColliders(world, crowd);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const shapes = new Map();
@@ -646,7 +755,7 @@ export class Mountain {
       if (!groups.has(k)) groups.set(k, { group: new THREE.Group(), people: [], x: 0, z: 0 });
       const g = groups.get(k);
       g.group.add(m);
-      g.people.push({ m, yaw: p.yaw, x: p.x, z: p.z, phase: (p.x * 7.3 + p.z) % 6.28 });
+      g.people.push({ m, yaw: p.yaw, x: p.x, y: p.y, z: p.z, phase: (p.x * 7.3 + p.z) % 6.28 });
     }
     for (const c of crowd.cars) {
       const car = parkedCar(c.paint);
@@ -666,7 +775,24 @@ export class Mountain {
     this.crowdTime = 0;
   }
 
-  // The people near the car turn to follow it, and shift their weight now and then.
+  // How many people are watching from within `r` metres of (x, z): the gallery you're passing.
+  // Those people start cheering (a bounce and arms up, for a few seconds).
+  cheerAt(x, z, r = 16) {
+    if (!this.crowds) return 0;
+    let n = 0;
+    for (const g of this.crowds) {
+      if ((g.x - x) ** 2 + (g.z - z) ** 2 > 140 * 140) continue;
+      for (const p of g.people)
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) {
+          n++;
+          p.cheer = 3 + Math.random();
+        }
+    }
+    return n;
+  }
+
+  // The people near the car turn to follow it, and shift their weight now and then; cheering
+  // ones bounce on their toes.
   #updateCrowds(cam, dt) {
     if (!this.crowds) return;
     this.crowdTime += dt;
@@ -674,6 +800,10 @@ export class Mountain {
     for (const g of this.crowds) {
       if (!g.group.visible || (g.x - cam.x) ** 2 + (g.z - cam.z) ** 2 > 200 * 200) continue;
       for (const p of g.people) {
+        if (p.cheer > 0) {
+          p.cheer -= dt;
+          p.m.position.y = p.y + Math.abs(Math.sin(t * 9 + p.phase * 3)) * 0.16 * Math.min(1, p.cheer);
+        } else if (p.m.position.y !== p.y) p.m.position.y = p.y;
         const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2;
         let want = p.yaw + Math.sin(t * 0.4 + p.phase) * 0.25;
         if (d2 < 110 * 110) {
@@ -1323,7 +1453,7 @@ export class Mountain {
         for (const k of asphaltCols) {
           const [l, dy] = sec[k];
           aPos.push(...road.pointAt(i, l, dy + 0.005));
-          aUv.push((road.w.PAVED - l) / (2 * road.w.PAVED), (i * STEP) / 10);
+          aUv.push((road.w.PAVED - l) / (2 * road.w.PAVED), (i * STEP) / 80);
         }
         if (i > i0) {
           for (let c = 0; c < sec.length - 1; c++) {
@@ -1445,7 +1575,7 @@ export class Mountain {
       for (const side of [1, -1]) {
         const on = this.layout.rail[side];
         for (let i = i0; i < i1; i++) {
-          if (!on[i] || !on[i + 1]) continue;
+          if (!on[i] || !on[i + 1] || this.inTunnel(i, 0, 1)) continue;
           const a = road.pointAt(i, side * road.w.RAIL);
           const b = road.pointAt(i + 1, side * road.w.RAIL);
           // The W-beam: a 0.3 m tall band at 0.45-0.75 m.
@@ -1633,6 +1763,7 @@ export class Mountain {
         // Near a link road, group with the loop at its junction.
         const near = { d: near0.d, i: t.road.mainIdx ? t.road.mainIdx[near0.i] : near0.i };
         if (this.#onLot(jx, jz, near.i, 5)) continue;
+        if (!t.road.mainIdx && this.inTunnel(near0.i, near0.d)) continue;
         // Here and there the trees open up on the downhill side: a view out over the valley.
         if (near.d < 46 && t.natural(jx, jz) < t.road.y[near0.i] - 4 && noise2(near.i / 70, 3.3) > 0.55) {
           if (noise2(jx * 0.8, jz * 0.8) > 0.7) bucket(near.i).bushes.push([jx, t.heightAt(jx, jz) - 0.3, jz, 0.8 + noise2(jx, jz)]);
@@ -1662,6 +1793,7 @@ export class Mountain {
     // down both sides (thinner in open grass, none on lots, junctions, bridges or water).
     for (let i = 2; i < road.count - 2; i++) {
       if (this.bridges.some((b) => i > b.i0 - 6 && i < b.i1 + 6)) continue;
+      if (this.inTunnel(i)) continue;
       const sc = this.sceneAt(i);
       const shrubTint = sc.sagebrush ? 1 : sc.rhodo ? 2 : sc.ferns ? 3 : sc.ground === 'tundra' ? 4 : sc.ground === 'grass' ? 5 : 0;
       const forested = isForest(sc);
@@ -1981,8 +2113,22 @@ export class Mountain {
     const chevrons = [];
     const poles = [];
     const rocks = [];
+    const railRefl = [];
+    const snowPoles = [];
     for (let i = 4; i < road.count - 4; i++) {
+      if (this.inTunnel(i, 0, 3)) continue;
       for (const side of [1, -1]) {
+        // Little amber reflectors along the top of the guardrails, every 8 m.
+        if (i % 4 === 0 && this.layout.rail[side][i]) {
+          const p = road.pointAt(i, side * (road.w.RAIL - 0.06));
+          railRefl.push([[p[0], p[1] + 0.82, p[2]], road.heading[i]]);
+        }
+        // Snow poles: tall red-and-white striped poles marking the edge, with a downward arrow at
+        // the top, every 40 m along each side (staggered).
+        if ((i + (side > 0 ? 0 : 10)) % 20 === 0 && !this.inZone(i, side, 4)) {
+          const off = this.layout.rail[side][i] ? road.w.RAIL + 0.35 : road.w.RAIL + 0.55;
+          snowPoles.push([road.pointAt(i, side * off), road.heading[i], side]);
+        }
         // Reflector posts every 10 m where there is no guardrail (close detail sells the speed).
         if (i % 5 === 0 && !this.layout.rail[side][i] && !this.inZone(i, side)) {
           const p = road.pointAt(i, side * (road.w.RAIL + 0.3));
@@ -2003,11 +2149,11 @@ export class Mountain {
         const p = road.pointAt(i, side * (road.w.RAIL + 0.6));
         chevrons.push([p, road.heading[i], side]);
       }
-      // Utility poles down one side.
-      if (i % 25 === 0) {
+      // Utility poles down one side, close to the road.
+      if (i % 18 === 0) {
         const side = t.sideProfile(i, 1) >= 0 ? 1 : -1;
         if (this.inZone(i, side, 6)) continue;
-        const p = road.pointAt(i, side * 7.5);
+        const p = road.pointAt(i, side * 5.6);
         poles.push([p[0], t.heightAt(p[0], p[2]) - 0.3, p[2]]);
       }
     }
@@ -2021,7 +2167,53 @@ export class Mountain {
     postGeo.translate(0, 0.55, 0);
     inst(postGeo, new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }), posts, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
     const refl = new THREE.BoxGeometry(0.12, 0.12, 0.04);
-    inst(refl, new THREE.MeshBasicMaterial({ color: 0xff8a1c }), reflectors, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    const reflMat = new THREE.MeshBasicMaterial({ color: 0xff8a1c });
+    inst(refl, reflMat, reflectors, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    inst(refl, reflMat, railRefl, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(0.8, 0.6, 1)));
+    // Snow poles: a striped pole and a red-and-white arrow board pointing down at the road edge.
+    {
+      const sc2 = document.createElement('canvas');
+      sc2.width = 4;
+      sc2.height = 16;
+      const sg = sc2.getContext('2d');
+      for (let k = 0; k < 8; k++) {
+        sg.fillStyle = k % 2 ? '#f2f2ee' : '#d11d1d';
+        sg.fillRect(0, k * 2, 4, 2);
+      }
+      const stripe = new THREE.CanvasTexture(sc2);
+      stripe.colorSpace = THREE.SRGBColorSpace;
+      stripe.magFilter = THREE.NearestFilter;
+      const poleGeo2 = new THREE.BoxGeometry(0.07, 3.6, 0.07);
+      poleGeo2.translate(0, 1.8, 0);
+      inst(poleGeo2, new THREE.MeshLambertMaterial({ map: stripe }), snowPoles, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+      const ac = document.createElement('canvas');
+      ac.width = ac.height = 32;
+      const ag = ac.getContext('2d');
+      ag.clearRect(0, 0, 32, 32);
+      ag.fillStyle = '#d11d1d';
+      ag.beginPath();
+      ag.moveTo(2, 2);
+      ag.lineTo(30, 2);
+      ag.lineTo(16, 30);
+      ag.closePath();
+      ag.fill();
+      ag.fillStyle = '#f2f2ee';
+      for (const y of [8, 17]) {
+        ag.beginPath();
+        ag.moveTo(2 + y * 0.5 + 2, y);
+        ag.lineTo(30 - y * 0.5 - 2, y);
+        ag.lineTo(30 - y * 0.5 - 4, y + 4);
+        ag.lineTo(2 + y * 0.5 + 4, y + 4);
+        ag.closePath();
+        ag.fill();
+      }
+      const arrowTex = new THREE.CanvasTexture(ac);
+      arrowTex.colorSpace = THREE.SRGBColorSpace;
+      const arrow = new THREE.PlaneGeometry(0.5, 0.5);
+      arrow.translate(0, 3.35, 0.05);
+      const arrowMat = new THREE.MeshLambertMaterial({ map: arrowTex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, emissive: 0x2a0606 });
+      inst(arrow, arrowMat, snowPoles, ([p, h]) => m.compose(v.set(...p), q.setFromAxisAngle(up, h), sc.set(1, 1, 1)));
+    }
     // Chevron sign: yellow board with a black arrow, on a short post, facing oncoming traffic.
     const c = document.createElement('canvas');
     c.width = c.height = 32;
@@ -2706,6 +2898,7 @@ export class Mountain {
   // Recolour for the time of day and switch the streetlight glow on after dark.
   setTime(preset) {
     this.cloudSea.setTime(preset);
+    ROAD_WET.value = preset.wet ? 1 : 0;
     // The gas station is open by day and at sunset, closed at night.
     if (this.openSigns) {
       const night = !!preset.night;

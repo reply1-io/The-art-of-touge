@@ -336,6 +336,13 @@ ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTE
   rasp: [1700, 0.05, 7], raspLp: 3200, raspFloor: 0.4, subMin: 65, level: ENGINES.k24.level * 0.33,
   pitch: 2.52 }; // an octave and four semitones above true-to-rpm: a high, screaming four
 
+// Nissan SR20DET 2.0 turbo (S13 Silvia): an even-firing four like the Hondas, but a deeper,
+// rougher, more mechanical note with no VTEC, and the factory turbo on top: a light spool and the
+// soft 'poof' of the factory blow-off.
+ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', idleRpm: 800, redline: 7000, crankFlare: 1500,
+  rpmEq: [[460, 1.1, 2.5, 3000, 6000], [1500, 1.0, -3, 3000, 6000]],
+  vtec: null, zing: null, factoryTurbo: 'factory', level: 1.05 };
+
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the same voice (fitted to the same recording), no
 // VTEC, a shorter rev range and a lazier idle at 750.
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
@@ -529,7 +536,7 @@ class M20Dsp {
     this.orderEq = Array.from({ length: 12 }, () => new Biquad());
     this.eq = Array.from({ length: 10 }, () => new Biquad()); this.eqFor = '';
     this.rpmEq = [new Biquad(), new Biquad()];
-    this.stIdle = Array.from({ length: 10 }, () => new Biquad()); this.stRev = Array.from({ length: 10 }, () => new Biquad()); this.revW = 0; this.revL = 0; this.stNear = 1; this.cutS = 0;
+    this.stIdle = Array.from({ length: 10 }, () => new Biquad()); this.stRev = Array.from({ length: 10 }, () => new Biquad()); this.revW = 0; this.revL = 0; this.stNear = 1; this.cutS = 0; this.limS = 0; this.limPh = 0;
     this.dcHp = new Biquad().set('hp', 28, 0.7, 0, fs);
     this.raspBp = new Biquad(); this.raspLp1 = new Biquad(); this.raspLp2 = new Biquad(); this.raspHp = new Biquad().set('hp', 900, 0.7, 0, fs);
     this.rumbleBp = new Biquad(); this.rumbleLp = new Biquad().set('lp', 1200, 0.5, 0, fs);
@@ -780,6 +787,19 @@ class M20Dsp {
       this.rpmS += (rpmIn - this.rpmS) * 0.004;
       const thr = this.thrS;
       let rpm = this.rpmS;
+      // On the rev limiter: the bounce is made here at its real pace (the game only reports the
+      // revs once a frame, far too coarse for a 10-35 Hz limiter): the revs fall through the cut and
+      // climb back as it fires again, limHz times a second, limGap rpm deep.
+      const LT = this.target;
+      this.limS += ((LT.limOn ? 1 : 0) - this.limS) * 0.002;
+      let limCut = 0;
+      if (this.limS > 0.001) {
+        this.limPh = (this.limPh + (LT.limHz || 8) / fs) % 1;
+        const ph = this.limPh, d = 0.45;
+        limCut = LT.limOn && ph < d ? 1 : 0;
+        const saw = ph < d ? ph / d : 1 - (ph - d) / (1 - d);
+        rpm += ((LT.limRpm || rpm) - (LT.limGap || 250) * saw - rpm) * this.limS;
+      }
 
       // idle lope + compression drag while cranking
       // full idle character within 100 rpm of the idle target (an idle control rarely sits
@@ -805,7 +825,7 @@ class M20Dsp {
       // engines with overrunFire keep firing at idle strength off the throttle (no fuel-cut silence)
       // a limiter cut (set({ cut: 1 })) on engines with fastCut stops combustion at once (a quick limiter
       // can't wait for the throttle smoothing, and overrunFire would otherwise keep it firing)
-      this.cutS += ((this.target.cut && E.fastCut ? 1 : 0) - this.cutS) * 0.05;
+      this.cutS += (((this.target.cut && E.fastCut && !LT.limOn) || limCut ? 1 : 0) - this.cutS) * 0.05;
       const fuel = (overrun && !E.overrunFire ? 0 : 1) * (1 - this.cutS);
       // idle firings hit harder with a free-flowing exhaust (louder, punchier idle)
       const load = ign * fuel * (0.32 * (1 + (X.idleHit - 1) * (E.idleHitScale || 1) * (1 - thr)) + 0.68 * thr);

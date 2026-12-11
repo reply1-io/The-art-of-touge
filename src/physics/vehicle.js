@@ -11,6 +11,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Engine, RAD_TO_RPM } from './engine.js';
 import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
+import { aeroOf } from '../render/aero.js';
 import { Transmission } from './transmission.js';
 
 const G = 9.81;
@@ -155,7 +156,7 @@ export class Vehicle {
   // input: { throttle 0/1, brake 0/1, handbrake 0/1, clutch bool, steer -1 (left) .. +1 (right) }
   // The car's spec with the tuning-shop parts applied (rebuilt only when the parts change).
   #applyParts(t) {
-    const key = [t.intake, t.turbo, t.clutch, t.gearbox, t.finalDrive, t.brakes, t.handbrake, t.angleKit, t.weight, t.ecu, t.revLimit].join('|');
+    const key = [t.intake, t.turbo, t.clutch, t.gearbox, t.finalDrive, t.brakes, t.handbrake, t.angleKit, t.weight, t.ecu, t.revLimit, t.limiterSpeed, t.gearbox].join('|');
     if (key === this.partsKey) return this.partsSpec;
     const p = partsSetup(t);
     this.parts = p;
@@ -164,6 +165,7 @@ export class Vehicle {
     this.engine.turbo = p.turbo;
     this.engine.intake = p.intake;
     this.engine.revExtra = p.revExtra;
+    this.engine.limiterGap = p.limiterGap;
     this.trans.setParts(p);
     // Weight reduction: lighter body, inertia scaled with it.
     const k = p.mass / this.spec.mass;
@@ -247,9 +249,29 @@ export class Vehicle {
     for (const w of this.wheels) {
       w.rh = w.front ? heights.front : heights.rear;
       w.mountY = s.wheelMountY - w.rh;
-      w.travel = Math.max(0.1, s.suspensionTravel + w.rh);
+      // A widebody's cut-back arches leave the tyre more room to move up before it hits.
+      w.travel = Math.max(0.1, s.suspensionTravel + w.rh + (this.tune?.widebody ? 0.06 : 0));
     }
     const reach = s.suspensionRest + ws.radius;
+    // The tyres only ride on the ground (road and terrain meshes), never on a guardrail, wall or
+    // another car: a wheel pressed against a rail would otherwise read its top as the road and
+    // kick the car up off it, again and again.
+    this.groundOnly ??= (c) => {
+      let g = this.groundMemo.get(c.handle);
+      if (g === undefined) {
+        // Not ground: anything on a moving body (other cars), and thin boxes (rails, walls,
+        // posts, people). Meshes, heightfields and broad boxes are.
+        const body = c.parent();
+        g = !(body && !body.isFixed());
+        if (g && c.shapeType() === RAPIER.ShapeType.Cuboid) {
+          const e = c.halfExtents();
+          g = Math.min(e.x, e.z) > 0.35;
+        }
+        this.groundMemo.set(c.handle, g);
+      }
+      return g;
+    };
+    this.groundMemo ??= new Map();
     const down = scale(axisY, -1);
     for (const w of this.wheels) {
       const mount = add(pos, rotate(q, [w.x, w.mountY, w.z]));
@@ -259,7 +281,7 @@ export class Vehicle {
       for (const dz of [0, 0.16, -0.16]) {
         const o = dz === 0 ? mount : add(mount, scale(axisZ, dz));
         const ray = new RAPIER.Ray({ x: o[0], y: o[1], z: o[2] }, { x: down[0], y: down[1], z: down[2] });
-        const h = this.world.castRayAndGetNormal(ray, reach, true, undefined, undefined, undefined, b);
+        const h = this.world.castRayAndGetNormal(ray, reach, true, undefined, undefined, undefined, b, this.groundOnly);
         if (h && (!hit || h.timeOfImpact < hit.timeOfImpact - 0.002)) hit = { timeOfImpact: h.timeOfImpact, normal: h.normal, collider: h.collider, centre: dz === 0 };
         if (h && hit && dz === 0) hit.collider = h.collider;
       }
@@ -294,14 +316,18 @@ export class Vehicle {
       const c = 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
-      let f = k * w.compression + c * clamp(vel, -1.2, 1.2);
+      let f = k * w.compression + c * clamp(vel, -2.5, 2.5);
       if (w.compression > w.travel) {
         const into = w.compression - w.travel;
-        f += 60000 * into + 900000 * into * into;
+        // A rubber bump stop soaks up a hit rather than handing it back: it's heavily damped
+        // while crushing and gives back only part of its push as it lets go, so a crash or a
+        // hard landing doesn't set the car (the light rear especially) bouncing.
+        const stop = 60000 * into + 900000 * into * into;
+        f += vel > 0 ? stop + 9000 * Math.min(vel, 3) : stop * 0.35;
       }
       // Never pull the car down harder than the spring could (no sticky suspension), and never push
-      // more than the car's own weight times four in one corner.
-      f = Math.min(f, s.mass * G * 4 * 0.25 * 4);
+      // more than about two and a half times the car's weight in one corner.
+      f = Math.min(f, s.mass * G * 2.5);
       w.load = Math.max(0, f);
     }
     // Bottoming out: the bump stop is crushed, or (on a lowered car) the sills reach the road.
@@ -342,6 +368,20 @@ export class Vehicle {
       const tyre = TIRES[t.tire] || TIRES.street;
       // weatherGrip: less grip on a wet road.
       let mu = tyre.mu * (t.grip ?? 1) * (w.front ? ws.gripFront : ws.gripRear) * (this.weatherGrip ?? 1);
+      // A wet road (wetness 0..1): about seven tenths of the dry grip; the painted lines are like
+      // ice; and in a puddle at speed the tyre rides up on the water (aquaplaning) and the water
+      // drags at it.
+      w.puddle = 0;
+      if (this.wetness > 0 && w.surface !== 'grass' && w.surface !== 'gravel') {
+        mu *= 1 - 0.3 * this.wetness;
+        const here = this.wetAt?.(w.contact[0], w.contact[2]);
+        if (here) {
+          if (here.paint) mu *= 1 - 0.3 * this.wetness;
+          w.puddle = here.puddle * this.wetness;
+          const aqua = w.puddle * clamp((speed - 13) / 12, 0, 1);
+          mu *= 1 - 0.82 * aqua;
+        }
+      }
       if (w.surface === 'gravel') mu *= tyre.gravel;
       if (w.surface === 'grass') {
         w.grassJitter = clamp((w.grassJitter ?? 0) * 0.9 + (Math.random() - 0.5) * 0.5, -1, 1);
@@ -372,8 +412,8 @@ export class Vehicle {
     // The engine can only stall when pulling away from (or coming to) a stop, never while driving.
     if (speed < 0.6) this.launching = true;
     else if (speed > 4) this.launching = false;
-    const allowStall = tr.mode === 'manual' && this.launching;
-    const throttle = tr.throttleCut ? 0 : this.throttlePedal;
+    const allowStall = tr.mode === 'manual' && !tr.sequential && this.launching;
+    const throttle = tr.throttleCut ? tr.blipThrottle : this.throttlePedal;
     const brake = this.brakePedal;
     const hand = clamp(input.handbrake, 0, 1);
     for (const w of this.wheels) {
@@ -405,7 +445,9 @@ export class Vehicle {
         let fx = 0;
         let fy = 0;
         if (sMag > 1e-6) {
-          const f = w.mu * loadSens * w.load * tyreCurve(sMag, tyre.slide, tyre.falloff);
+          // Wet, a tyre lets go more suddenly once it slides.
+          const slide = tyre.slide * (1 - 0.18 * (this.wetness ?? 0));
+          const f = w.mu * loadSens * w.load * tyreCurve(sMag, slide, tyre.falloff);
           fx = (f * sx * w.lonGrip) / sMag;
           fy = (-f * sy * w.latGrip) / sMag;
         }
@@ -465,7 +507,17 @@ export class Vehicle {
           const slip = (w.omega * r - w.vx) / Math.abs(w.vx);
           if (slip * Math.sign(w.vx) < -0.14) tb *= 0.15;
         }
-        if (!w.front) tb += hand * s.handbrakeTorque;
+        if (!w.front) {
+          let hb = hand * s.handbrakeTorque;
+          // Race slicks never let go: the handbrake can slow the rears but not lock them (it
+          // backs off the moment a wheel starts to slip, like ABS).
+          if (tyre.noLock && hb > 0 && w.grounded && Math.abs(w.vx) > 0.5) {
+            const slip = (w.omega * r - w.vx) / Math.abs(w.vx);
+            if (slip * Math.sign(w.vx) < -0.06) hb = 0;
+            else hb *= 0.35;
+          }
+          tb += hb;
+        }
         if (tb <= 0) continue;
         const d = (tb / Iw) * h;
         w.omega = Math.abs(w.omega) <= d ? 0 : w.omega - Math.sign(w.omega) * d;
@@ -485,10 +537,48 @@ export class Vehicle {
       if (!w.grounded) continue;
       w.fx = w.fxSum / SUBSTEPS;
       w.fy = w.fySum / SUBSTEPS;
-      const f = add(add(scale(axisY, w.load), scale(w.fwd, w.fx)), scale(w.side, w.fy));
+      // Standing water drags at the tyre ploughing through it: one side in a puddle tugs the car.
+      const water = w.puddle ? -w.puddle * 5 * w.vx * Math.abs(w.vx) : 0;
+      const f = add(add(scale(axisY, w.load), scale(w.fwd, w.fx + water)), scale(w.side, w.fy));
       b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: w.contact[0], y: w.contact[1], z: w.contact[2] }, true);
     }
-    const drag = 0.5 * AIR_DENSITY * s.dragArea * speed;
+    // Aero parts: downforce over each axle (grows with speed squared) and a little more drag.
+    const tn = this.tune || {};
+    const aeroKey = `${tn.frontLip}|${tn.wing}|${tn.diffuser}|${tn.widebody}`;
+    if (aeroKey !== this.aeroKey) {
+      this.aeroKey = aeroKey;
+      this.aero = aeroOf(tn);
+    }
+    const aero = this.aero;
+    const drag = 0.5 * AIR_DENSITY * (s.dragArea + aero.drag) * speed;
     b.addForce({ x: -drag * linvel[0], y: -drag * linvel[1], z: -drag * linvel[2] }, true);
+    if (aero.front + aero.rear > 0 && this.wheels.some((w) => w.grounded)) {
+      const q2 = 0.5 * AIR_DENSITY * speed * speed;
+      const at = b.translation();
+      const rq = b.rotation();
+      for (const [cla, z] of [
+        [aero.front, this.spec.frontAxleZ],
+        [aero.rear, this.spec.rearAxleZ],
+      ]) {
+        if (!cla) continue;
+        const pt = add([at.x, at.y, at.z], rotate(rq, [0, 0, z]));
+        const f = scale(axisY, -q2 * cla);
+        b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: pt[0], y: pt[1], z: pt[2] }, true);
+      }
+    }
+    // Body pitch and roll settle (bushes, tyre sidewalls and dampers between them soak it up):
+    // after a knock the car rocks once or twice and is still, instead of hopping on. Yaw is
+    // left alone so slides are untouched.
+    if (this.wheels.some((w) => w.grounded)) {
+      const av = b.angvel();
+      const ax = axisX;
+      const az = axisZ;
+      const pitch = av.x * ax[0] + av.y * ax[1] + av.z * ax[2];
+      const roll = av.x * az[0] + av.y * az[1] + av.z * az[2];
+      const I = this.spec.inertia;
+      const tp = -pitch * I.x * 6;
+      const tr = -roll * I.z * 6;
+      b.addTorque({ x: ax[0] * tp + az[0] * tr, y: ax[1] * tp + az[1] * tr, z: ax[2] * tp + az[2] * tr }, true);
+    }
   }
 }

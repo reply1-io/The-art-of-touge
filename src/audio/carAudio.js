@@ -47,6 +47,20 @@ function driveCurve(amount) {
   return curve;
 }
 
+// A tunnel's sound: a dense wash of echoes dying away over about a second and a half.
+function tunnelImpulse(ctx) {
+  const len = Math.floor(ctx.sampleRate * 1.6);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) {
+      const t = i / ctx.sampleRate;
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.2) * (t < 0.012 ? 0 : 1);
+    }
+  }
+  return buf;
+}
+
 export class CarAudio {
   constructor() {
     this.ctx = null;
@@ -100,6 +114,34 @@ export class CarAudio {
     this.master.connect(this.spaceFilter).connect(this.spaceGain).connect(this.spacePan).connect(comp).connect(ctx.destination);
     // Sounds of the place itself (ambience) join after that, unaffected.
     this.world = comp;
+    // Where you are: a slap-back echo off rock walls (left and right), and the long boom of a
+    // tunnel. Both take a little of the car's sound and send it back.
+    this.echoSend = ctx.createGain();
+    this.echoSend.gain.value = 0;
+    const echoTone = ctx.createBiquadFilter();
+    echoTone.type = 'lowpass';
+    echoTone.frequency.value = 2600;
+    this.master.connect(this.echoSend).connect(echoTone);
+    for (const [delay, pan] of [[0.085, -0.7], [0.125, 0.7]]) {
+      const d = ctx.createDelay(1);
+      d.delayTime.value = delay;
+      const fb = ctx.createGain();
+      fb.gain.value = 0.32;
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      echoTone.connect(d);
+      d.connect(fb).connect(d);
+      d.connect(p).connect(comp);
+    }
+    this.tunnelSend = ctx.createGain();
+    this.tunnelSend.gain.value = 0;
+    const verb = ctx.createConvolver();
+    verb.buffer = tunnelImpulse(ctx);
+    const verbTone = ctx.createBiquadFilter();
+    verbTone.type = 'lowpass';
+    verbTone.frequency.value = 1800;
+    this.master.connect(this.tunnelSend).connect(verb).connect(verbTone).connect(comp);
+    this.env = { wet: 0, offroad: 0, echo: 0, tunnel: 0 };
 
     // ---- M20 straight-six (procedural, see m20-dsp.js) ----
     // Loads in the background; until it is ready, or if the browser refuses it, the simple
@@ -344,6 +386,62 @@ export class CarAudio {
     wind.connect(this.windFilter).connect(this.windGain).connect(this.master);
     wind.start();
 
+    // Wind, the high part: air hissing past the mirrors and pillars at speed, in gusts.
+    const windHi = ctx.createBufferSource();
+    windHi.buffer = this.noise;
+    windHi.loop = true;
+    const windHiFilter = ctx.createBiquadFilter();
+    windHiFilter.type = 'bandpass';
+    windHiFilter.frequency.value = 3200;
+    windHiFilter.Q.value = 0.6;
+    this.windHiGain = ctx.createGain();
+    this.windHiGain.gain.value = 0;
+    const buffet = ctx.createGain();
+    buffet.gain.value = 0.8;
+    for (const [f, a] of [[0.7, 0.18], [2.3, 0.1], [5.1, 0.06]]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = a;
+      o.connect(g).connect(buffet.gain);
+      o.start();
+    }
+    windHi.connect(windHiFilter).connect(buffet).connect(this.windHiGain).connect(this.master);
+    windHi.start(0, 0.3);
+    // Wet road: the tyres hissing through standing water.
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = this.noise;
+    hiss.loop = true;
+    const hissFilter = ctx.createBiquadFilter();
+    hissFilter.type = 'bandpass';
+    hissFilter.frequency.value = 4200;
+    hissFilter.Q.value = 0.7;
+    this.hissGain = ctx.createGain();
+    this.hissGain.gain.value = 0;
+    hiss.connect(hissFilter).connect(this.hissGain).connect(this.master);
+    hiss.start(0, 1.1);
+    // Off the tarmac: gravel and dirt crunching under the tyres.
+    const crunch = ctx.createBufferSource();
+    crunch.buffer = this.noise;
+    crunch.loop = true;
+    const crunchFilter = ctx.createBiquadFilter();
+    crunchFilter.type = 'bandpass';
+    crunchFilter.frequency.value = 650;
+    crunchFilter.Q.value = 1.1;
+    const crunchGrain = ctx.createGain();
+    crunchGrain.gain.value = 0.5;
+    const grainLfo = ctx.createOscillator();
+    grainLfo.type = 'square';
+    grainLfo.frequency.value = 19;
+    const grainAmt = ctx.createGain();
+    grainAmt.gain.value = 0.45;
+    grainLfo.connect(grainAmt).connect(crunchGrain.gain);
+    grainLfo.start();
+    this.crunchGain = ctx.createGain();
+    this.crunchGain.gain.value = 0;
+    crunch.connect(crunchFilter).connect(crunchGrain).connect(this.crunchGain).connect(this.master);
+    crunch.start(0, 0.5);
+
     const grind = ctx.createBufferSource();
     grind.buffer = this.noise;
     grind.loop = true;
@@ -453,6 +551,62 @@ export class CarAudio {
 
   setInterior(on) {
     this.interior = on;
+  }
+
+  // Where the car is: wet (0..1 the road is wet), offroad (0..1 on the verge), echo (0..1 rock
+  // walls close by), tunnel (0..1 inside one).
+  setEnvironment(env) {
+    Object.assign(this.env ?? {}, env);
+  }
+
+  // A tyre ploughing through a puddle: a short whoosh of water. strength 0..1.
+  splash(strength) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.master) return;
+    const at = ctx.currentTime + 0.005;
+    const n = ctx.createBufferSource();
+    n.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(900, at);
+    f.frequency.exponentialRampToValueAtTime(2600, at + 0.25);
+    f.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.35 * strength, at + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
+    n.connect(f).connect(g).connect(this.master);
+    n.start(at, Math.random());
+    n.stop(at + 0.5);
+  }
+
+  // A tyre thumping over a seam or joint in the road; strength 0..1, after delay seconds.
+  thump(strength, delay = 0) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.master) return;
+    const at = ctx.currentTime + delay + 0.005;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.setValueAtTime(95, at);
+    o.frequency.exponentialRampToValueAtTime(42, at + 0.09);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.22 * strength, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+    o.connect(g).connect(this.master);
+    o.start(at);
+    o.stop(at + 0.14);
+    // The tick of rubber on the edge.
+    const n = ctx.createBufferSource();
+    n.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1400;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.08 * strength, at);
+    ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+    n.connect(f).connect(ng).connect(this.master);
+    n.start(at, Math.random());
+    n.stop(at + 0.04);
   }
 
   // Turbo flutter (compressor surge) on lift-off: with nowhere to go, the boosted air pushes
@@ -643,6 +797,17 @@ export class CarAudio {
     lfo.stop(t + 0.65);
   }
 
+  // Bouncing off the rev limiter (foot down, a cut in the last moment): its pace and depth, for the
+  // synth to play. A tuned ECU's limiter speed sets the gap; lighter engines bounce faster.
+  #limiter(e, vehicle, dt) {
+    this.limT = e.limiterCut ? 0.12 : (this.limT ?? 0) - dt;
+    const s = e.spec;
+    const gap = e.limiterGap ?? s.limiterRpm - s.limiterResumeRpm;
+    const limOn = e.running && this.limT > 0 && vehicle.throttlePedal > 0.5 ? 1 : 0;
+    const limHz = Math.min(40, 8.5 * (250 / gap) ** 0.85 * Math.sqrt(0.22 / (s.inertia || 0.22)));
+    return { limOn, limHz, limGap: gap, limRpm: s.limiterRpm + (e.revExtra || 0) };
+  }
+
   // vehicle: the simulation; ev: exhaust events (see exhaust.js); called once per rendered frame.
   update(vehicle, dt, ev = null) {
     if (!this.ctx) return;
@@ -730,7 +895,8 @@ export class CarAudio {
         starter: cranking ? 1 : 0,
         exhaust: this.exhaust || 'stock', // street/race: rowdier voice and a lopey idle
         intake: this.intake || 'stock',   // 'itb': the stacks' howl and induction air
-        cut: e.limiterCut ? 1 : 0,          // the rev limiter's fuel cut (engines with fastCut stop firing at once)
+        cut: e.limiterCut ? 1 : 0,
+        ...this.#limiter(e, vehicle, dt),          // the rev limiter's fuel cut (engines with fastCut stop firing at once)
         inGear: !!(vehicle.trans && vehicle.trans.gear > 0 && vehicle.trans.coupling > 0.5), // VTEC only under load
         cabin: inCar,
         idleRpm: e.spec?.idleRpm ?? 760,
@@ -766,7 +932,7 @@ export class CarAudio {
       this.popTimer = 0.6;
     }
     const downshift = tr.gear > 0 && this.prevGear > tr.gear && rpm > this.prevRpm + 400;
-    if (running && downshift && this.popTimer <= 0 && !this.m20) {
+    if (running && downshift && this.popTimer <= 0 && (!this.m20 || loud)) {
       this.#crackle(2 + Math.floor(Math.random() * 3), 0.35);
       this.popTimer = 0.4;
     }
@@ -800,6 +966,15 @@ export class CarAudio {
     this.roadGain.gain.setTargetAtTime(clamp(speed / 40, 0, 1.2) ** 1.5 * 0.1, t, 0.15);
     this.roadFilter.frequency.setTargetAtTime(90 + speed * 4, t, 0.2);
     this.windFilter.frequency.setTargetAtTime(300 + speed * 18, t, 0.2);
+    // The air hissing past at speed (quieter from inside the car), the wet road's hiss, the
+    // verge's crunch, and the echo off the walls or the boom of a tunnel.
+    const env = this.env;
+    const cabin = this.interior ? 0.55 : 1;
+    this.windHiGain.gain.setTargetAtTime(clamp((speed / 50) ** 2.2, 0, 1.3) * 0.13 * cabin, t, 0.2);
+    this.hissGain.gain.setTargetAtTime(env.wet * clamp(speed / 28, 0, 1.3) ** 1.3 * 0.15 * cabin, t, 0.15);
+    this.crunchGain.gain.setTargetAtTime(env.offroad * clamp(speed / 14, 0, 1.2) * 0.28, t, 0.08);
+    this.echoSend.gain.setTargetAtTime(env.echo * 0.35 + env.tunnel * 0.45, t, 0.3);
+    this.tunnelSend.gain.setTargetAtTime(env.tunnel * 0.9, t, 0.25);
     this.grindGain.gain.setTargetAtTime(tr.grindTimer > 0 ? 0.35 : 0, t, 0.01);
   }
 }

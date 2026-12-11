@@ -24,14 +24,15 @@ export const ATLAS_H = LY * 3 + LX + GAP * 3;
 
 // The five views: which way each looks, and where its picture sits in the texture.
 // [axis, sign, x0, y0, u (which coordinate goes across), v (which goes down)]
-const VIEWS = [
+export const VIEWS = [
   { n: [1, 0, 0], x0: 0, y0: 0, u: 2, v: 1 }, // the left side
   { n: [-1, 0, 0], x0: 0, y0: LY + GAP, u: 2, v: 1 }, // the right side
   { n: [0, 1, 0], x0: 0, y0: (LY + GAP) * 2, u: 2, v: 0 }, // the top
   { n: [0, 0, 1], x0: 0, y0: (LY + GAP) * 3, u: 0, v: 1 }, // the front
   { n: [0, 0, -1], x0: LX + GAP, y0: (LY + GAP) * 3, u: 0, v: 1 }, // the back
 ];
-const RANGE = [X, Y, Z];
+export const RANGE = [X, Y, Z];
+export const PX_PER_M = S;
 
 // How much each view shows a spot facing n (they add up to 1, or all 0 underneath).
 export function viewWeights(n) {
@@ -41,7 +42,7 @@ export function viewWeights(n) {
 }
 
 // Where a point of the car lands in a view's picture, in pixels.
-function pixel(vw, p) {
+export function pixel(vw, p) {
   const [ua, va] = [vw.u, vw.v];
   return [vw.x0 + (p[ua] - RANGE[ua][0]) * S, vw.y0 + (RANGE[va][1] - p[va]) * S];
 }
@@ -120,8 +121,12 @@ export function paintTexture(strokes, canvas = null) {
 // colour. The mesh's own space must be car space (it is, for car bodies and the builder).
 export function addPaintLayer(material, tex) {
   material.userData.paintTex = tex;
-  material.customProgramCacheKey = () => 'paint-layer';
-  material.onBeforeCompile = (sh) => {
+  const prevKey = material.customProgramCacheKey?.() || '';
+  material.customProgramCacheKey = () => 'paint-layer' + prevKey;
+  const prev = material.userData.paintPrev ?? material.onBeforeCompile;
+  material.userData.paintPrev = prev; // (adding a second layer replaces the first, keeps the rest)
+  material.onBeforeCompile = (sh, r) => {
+    if (typeof prev === 'function' && prev !== THREE.Material.prototype.onBeforeCompile) prev.call(material, sh, r);
     sh.uniforms.paintAtlas = { value: tex };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaintPos;\nvarying vec3 vPaintNrm;')

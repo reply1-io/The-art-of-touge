@@ -31,6 +31,7 @@ export class Engine {
     this.turbo = null; // { gain, spool, range, lag } from the tuning shop
     this.intake = null; // rpm -> extra torque (N m)
     this.revExtra = 0; // rpm a tuned ECU adds to the rev limiter
+    this.limiterGap = null; // rpm the revs fall before firing again off the limiter (null = stock)
     this.boost = 0; // 0..1 of full boost
   }
 
@@ -72,7 +73,7 @@ export class Engine {
       return this.lastTorque;
     }
     if (rpm > s.limiterRpm + this.revExtra) this.limiterCut = true;
-    else if (rpm < s.limiterResumeRpm + this.revExtra) this.limiterCut = false;
+    else if (rpm < (this.limiterGap != null ? s.limiterRpm - this.limiterGap : s.limiterResumeRpm) + this.revExtra) this.limiterCut = false;
     let thr = this.limiterCut ? 0 : throttle;
     // Idle control holds the idle (900 rpm on the E30), but is capped so it cannot save the
     // engine from a heavy clutch load: drop the clutch at idle and it still stalls.

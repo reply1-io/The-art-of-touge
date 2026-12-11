@@ -6,6 +6,7 @@ import { Vehicle } from '../physics/vehicle.js';
 import { SoftBarrier } from '../physics/barrier.js';
 import { CarModel } from '../render/carModel.js';
 import { CAR, TUNABLE_DEFAULTS } from '../config.js';
+import { rivalFor } from './rivals.js';
 import { BotDriver } from './bot.js';
 
 const RECORDS_KEY = 'touge.records.v1';
@@ -56,7 +57,8 @@ export class Race {
     this.records = loadRecords();
     this.active = false;
     this.phase = 'off'; // 'countdown' | 'running' | 'done'
-    this.mode = 'attack'; // 'attack' | 'battle'
+    this.level = 'medium'; // the tandem rival: 'easy' | 'medium' | 'hard'
+    this.mode = 'attack'; // 'attack' | 'battle' | 'tandem' (the rival leads, you chase it close)
     this.q = {};
     this.botQ = {};
   }
@@ -93,12 +95,19 @@ export class Race {
     this.botStuck = 0;
     const road = this.road;
     const i = road.startIndex - 6;
-    const pose = (lat) => {
-      const p = road.pointAt(i, lat);
-      return { pos: [p[0], p[1] + 0.8, p[2]], yaw: road.heading[i], index: i };
+    const pose = (lat, di = 0) => {
+      const p = road.pointAt(i + di, lat);
+      return { pos: [p[0], p[1] + 0.8, p[2]], yaw: road.heading[i + di], index: i + di };
     };
-    placePlayer(pose(mode === 'battle' ? -road.w.LANE : -road.w.LANE * 0.4));
-    if (mode === 'battle') this.#spawnBot(pose(road.w.LANE));
+    this.closeTime = 0;
+    if (mode === 'tandem') {
+      // Single file: the rival leads off a car length and a half ahead, you chase.
+      placePlayer(pose(0, -4));
+      this.#spawnBot(pose(0, 4));
+    } else {
+      placePlayer(pose(mode === 'battle' ? -road.w.LANE : -road.w.LANE * 0.4));
+      if (mode === 'battle') this.#spawnBot(pose(road.w.LANE));
+    }
     const rec = this.record;
     if (mode === 'attack' && ghostOn && rec?.ghost?.length) {
       this.ghost = ghostModel(rec.look || {});
@@ -109,11 +118,21 @@ export class Race {
   }
 
   #spawnBot(pose) {
+    // The rival brings its own car and build for the level (easy / medium / hard).
+    const rv = rivalFor(this.level, this.career?.car);
+    const setup = rv.setup;
+    const key = JSON.stringify([rv.car.id, setup, this.career?.id]);
+    if (this.bot && this.botKey !== key) {
+      this.world.removeRigidBody(this.bot.body);
+      this.scene.remove(this.botModel.root);
+      this.bot = null;
+    }
+    this.botKey = key;
     if (!this.bot) {
-      this.bot = new Vehicle(this.world, CAR, { ...TUNABLE_DEFAULTS, tire: 'street', diff: 'lsd' }, 'auto');
+      this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
-      this.botModel = new CarModel(CAR);
-      this.botModel.applySetup({ ...TUNABLE_DEFAULTS, paint: '#16171b', wheel: 'te37', wheelColor: 'gold', rim: 15, profile: 50, numbers: true, number: 86, plateStyle: 'yellow', plateText: 'RIVAL', rideHeight: -30, coilovers: true });
+      this.botModel = new CarModel(rv.car);
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
@@ -134,7 +153,10 @@ export class Race {
       this.prevQuat = new THREE.Quaternion();
       this.curQuat = new THREE.Quaternion();
     }
-    this.driver = new BotDriver(this.road);
+    // It hangs the tail out through the bends where that makes sense.
+    this.driver = new BotDriver(this.road, { drift: rv.drift });
+    this.driver.gripScale = rv.gripScale;
+    this.rivalPrize = rv.rival.prize;
     this.bot.body.setGravityScale(1, true);
     this.bot.reset(pose.pos, pose.yaw);
     this.bot.trans.setDrive('D', 0);
@@ -210,10 +232,19 @@ export class Race {
       if (this.q.index >= road.finishIndex) this.#finish(vehicle);
     }
     // The rival.
-    if (this.mode === 'battle' && this.bot) {
+    if (this.bot && this.mode !== 'attack') {
       const b = this.bot.body.translation();
       road.query(b.x, b.z, this.botQ.index ?? 0, this.botQ);
+      const tandem = this.mode === 'tandem';
+      const gap = (this.botQ.s ?? 0) - (this.q.s ?? 0); // + : the rival is ahead
+      // Leading a tandem: no blocking, and it waits a little if you drop well back.
+      this.driver.topSpeed = tandem && gap > 30 ? 26 : 42;
+      // Like a real leader: with you on its bumper it digs a little deeper (and defends the
+      // inside); with you dropping back it settles.
+      this.driver.push = gap > 0 && gap < 12 ? 1.04 : gap < 0 && gap > -40 ? 1.06 : 1;
       let input = this.driver.drive(this.bot, this.botQ, this.q);
+      if (tandem && gap > 45) input = { ...input, throttle: Math.min(input.throttle, 0.2) };
+      if (tandem && this.phase === 'running' && gap > -3 && gap < 14) this.closeTime += dt;
       if (this.phase === 'countdown') input = { ...input, throttle: 0, brake: 1, handbrake: 1 };
       if (this.botTime !== null || this.phase === 'done') input = { throttle: 0, brake: 1, handbrake: 0, clutch: false, steer: 0 };
       this.bot.step(dt, input);
@@ -235,13 +266,13 @@ export class Race {
 
   // After world.step.
   afterStep() {
-    if (this.active && this.mode === 'battle' && this.bot) this.#captureBot();
+    if (this.active && this.bot && this.mode !== 'attack') this.#captureBot();
   }
 
   // Draw the ghost and the rival (once per frame). alpha: interpolation between physics steps.
   render(dt, alpha, lightsOn) {
     if (!this.active) return;
-    if (this.bot && this.mode === 'battle') {
+    if (this.bot && this.mode !== 'attack') {
       const root = this.botModel.root;
       root.position.lerpVectors(this.prevPos, this.curPos, alpha);
       root.quaternion.slerpQuaternions(this.prevQuat, this.curQuat, alpha);
@@ -266,7 +297,10 @@ export class Race {
   hud() {
     if (!this.active) return null;
     const out = { time: this.time + this.penalty };
-    if (this.mode === 'battle' && this.bot) {
+    if (this.bot && this.mode === 'tandem') {
+      out.position = 'CHASE';
+      out.gap = (this.botQ.s ?? 0) - this.q.s;
+    } else if (this.bot && this.mode !== 'attack') {
       const ahead = this.q.s >= (this.botQ.s ?? 0);
       out.position = this.botTime !== null && this.phase !== 'done' ? '2ND' : ahead ? '1ST' : '2ND';
       out.gap = Math.abs(this.q.s - (this.botQ.s ?? 0));
@@ -296,6 +330,11 @@ export class Race {
     if (this.mode === 'attack') {
       const pace = Math.min(1.6, Math.max(0.4, (this.prize.par / time) ** 2));
       earned = Math.round((this.prize.base * pace) / 10) * 10 + (pb ? 250 : 0);
+    } else if (this.mode === 'tandem') {
+      // A good chase: on its bumper (within ~14 m) for most of the way, or past it.
+      this.closePct = this.closeTime / Math.max(1, this.time);
+      won = this.closePct >= 0.6 || this.botTime === null; // (or beat it to the bottom)
+      earned = Math.round(((won ? this.prize.win : this.prize.lose) * (this.rivalPrize ?? 1)) / 10) * 10;
     } else {
       won = this.botTime === null || time < this.botTime;
       earned = won ? this.prize.win : this.prize.lose;
@@ -305,7 +344,7 @@ export class Race {
       saveRecords(this.records);
     }
     this.wallet.earn(earned);
-    this.result = { mode: this.mode, time, best: this.record.best, pb, earned, won, botTime: this.botTime };
+    this.result = { mode: this.mode, time, best: this.record.best, pb, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null };
     this.onFinish?.(this.result);
     void vehicle;
   }

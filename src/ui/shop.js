@@ -4,10 +4,13 @@
 import * as THREE from 'three';
 import {
   CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, DIFFS_FWD, WHEELS, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
-  RIM_WIDTH_IN, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
+  RIM_WIDTH_IN, GEARBOXES, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
+import { PIXEL_ICONS } from './pixelIcons.js';
+import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
+import { LIPS, WINGS, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -38,24 +41,26 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody', 'flareColor', 'limiterSpeed'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
-  car: '<path d="M2 16v-3l3-5h10l4 5h3v3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
-  body: '<rect x="7" y="9" width="8" height="12"/><path d="M9 9V6h4v3M13 4h3M18 5l2-1M18 8h3"/>',
-  wheels: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>',
-  chassis: '<path d="M12 2v3l5 2-10 3 10 3-10 3 10 3-5 2v3"/>',
-  brakes: '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="3"/><path d="M15 4h5v8h-3"/>',
-  ecu: '<rect x="6" y="6" width="12" height="12"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
-  engine: '<path d="M4 9h3V6h8v3h3l2 3v5h-2v2H7l-3-3z"/><path d="M10 6V3h4"/>',
-  dyno: '<path d="M3 3v18h18"/><path d="M5 17c4-1 5-9 9-10 3-1 4 3 6 2"/>',
-  builds: '<path d="M4 4h13l3 3v13H4z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+  car: '<path d="M21.2 15.2A2.9 2.9 0 0 0 15.4 15.2H9.6A2.9 2.9 0 0 0 3.8 15.2H2.6L1.8 13.9L2.4 12.4L3.4 11.9L5.6 11.4L8 7.6H13.8L17.4 11.2L21.2 11.6L22.2 12.4L22.6 13.9L22 15.2Z"/><circle cx="6.7" cy="15.4" r="1.9"/><circle cx="18.3" cy="15.4" r="1.9"/>',
+  kit: '<path d="M2.5 6v4.5M21.5 6v4.5M2.5 8.2h19"/><path d="M8 8.2v7.6M16 8.2v7.6M6.5 15.8h3M14.5 15.8h3"/>',
+  body: '<rect x="7" y="9.5" width="8.5" height="11.5" rx="1.4"/><path d="M9.2 9.5V7h4.1v2.5M11.25 7V5.2h2.6M17.5 5.5l2.5-1.2M17.5 8h3M17.5 10.5l2.5 1.2"/>',
+  wheels: '<path d="M11.2 3.5A8.5 8.5 0 0 0 11.2 20.5Z"/><path d="M11.2 6.6A5.4 5.4 0 0 0 11.2 17.4"/><path d="M11.2 12L7 8.4M11.2 12L5.8 12M11.2 12L7 15.6"/><rect x="12.4" y="3" width="8.6" height="18" rx="2.2"/><path d="M14.2 7.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 11.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 15.4l1.6-1.8 1.6 1.8 1.6-1.8M14.2 19.2l1.6-1.8 1.6 1.8 1.6-1.8"/>',
+  chassis: '<path d="M7.5 4h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9c-3 0-3 3.2 0 3.2h9c3 0 3 3.2 0 3.2h-9"/><path d="M20.5 3.5l1.3-1.3M19.6 2.2l.5-1.2M3.5 20.5l-1.3 1.3M4.4 21.8l-.5 1.2"/>',
+  brakes: '<circle cx="10.5" cy="13" r="8"/><circle cx="10.5" cy="13" r="2.8"/><path d="M10.5 11.7v.01M9.2 13.4v.01M11.8 13.4v.01"/><path d="M5.5 9.5l.01 0M4.6 13.6l.01 0M6.6 17.4l.01 0M10 19.3l.01 0M14.3 18l.01 0M7.8 7.1l.01 0"/><path d="M12.6 2.8a10.2 10.2 0 0 1 8.6 10.2h-2.6a7.6 7.6 0 0 0-6-7.5z" fill="currentColor"/>',
+  ecu: '<rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="M9.5 3.5v3M12 3.5v3M14.5 3.5v3M9.5 17.5v3M12 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 12h3M3.5 14.5h3M17.5 9.5h3M17.5 12h3M17.5 14.5h3"/><path d="M10.4 9.6h3.1l-1.7 2.1c2.2-.1 2.4 3.1-.1 3.1-.7 0-1.2-.3-1.5-.8"/>',
+  engine: '<path d="M3 10.5v4.5M3 12.75h2.5"/><path d="M5.5 9.5v6.5h2.3l2 2h7v-2.3h2v1.5H21V9h-2.2v1.5h-2V8.5l-2-2H9.5v3z"/><path d="M8 4.5h5.5M10.75 4.5v2"/>',
+  dyno: '<path d="M4 3v17.5h17"/><path d="M4 18c5 0 5.5-9.5 10.5-9.5 2.5 0 4 .7 5.5 1.3"/><path d="M4 19.4c6 0 7-6.4 11.5-6.4 2 0 3.5.5 5 1"/>',
+  builds: '<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7.5V4M12.8 5.6v1.8M7 20v-6.5h10V20"/>',
 };
 
 const TABS = [
   ['car', 'Car'],
   ['body', 'Exterior'],
+  ['kit', 'Body kit'],
   ['wheels', 'Wheels'],
   ['chassis', 'Suspension'],
   ['brakes', 'Brakes'],
@@ -971,6 +976,11 @@ export class Shop {
 
   #applyCar() {
     seatCar(this.car, CAR, this.tune, this.fake, this.table.userData.lift > 0);
+    // The car on the stand shows its knocks too (until they're repaired).
+    if (this.damage && this.shownDamage !== this.damage.strokes.length + this.damage.dents.length * 1000) {
+      this.shownDamage = this.damage.strokes.length + this.damage.dents.length * 1000;
+      this.car.setDamage(this.damage);
+    }
   }
 
   #change(key, value, rerender = false) {
@@ -1151,7 +1161,16 @@ export class Shop {
     const label = { soft: 'Soft', stock: 'Stock', sport: 'Sport', race: 'Race', off: 'None' };
     if (this.tab === 'body') {
       return [
-        this.#section('Paint', this.#paint()),
+        this.#section('Paint', this.#paint(), ...(t.widebody ? [this.#swatches('flareColor', 'Widebody fenders', true)] : [])),
+        this.#section(
+          'Livery',
+          this.#toggles('Stripes (pick any)', STRIPES),
+          ...(liveryOf(t).some((k) => STRIPES.some(([id]) => id === k)) ? [this.#swatches('stripeColor', 'Stripe colour')] : []),
+          this.#toggles('Panels (pick any)', TONES),
+          ...(liveryOf(t).some((k) => TONES.some(([id]) => id === k)) ? [this.#swatches('toneColor', 'Panel colour')] : []),
+          this.#chips('Screen banner', 'banner', BANNERS, t.banner || 'none'),
+        ),
+        ...(this.damage ? [this.#repair()] : []),
         this.#section(
           'Number boards',
           this.#chips('On the doors', 'numbers', [[false, 'None'], [true, 'Fitted']]),
@@ -1162,6 +1181,25 @@ export class Shop {
                 this.#slider('numberH', 'Height', 0.16, 0.36, 0.02, (v) => `${Math.round(v * 100)} cm`),
               ]
             : []),
+        ),
+      ];
+    }
+    if (this.tab === 'kit') {
+      return [
+        this.#section(
+          'Body kit',
+          this.#chips('Front', 'frontLip', LIPS, t.frontLip === 'splitter' ? 'splitter' : 'none'),
+          this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], [true, 'Time attack']], !!t.sideSkirts),
+          this.#chips('Rear diffuser', 'diffuser', [[false, 'Stock'], [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], !!t.diffuser),
+          this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody),
+          this.#chips('Wing', 'wing', WINGS, t.wing && t.wing !== 'none' ? 'huge' : 'none'),
+          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.`),
+        ),
+        this.#section(
+          'Details',
+          this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
+          ...(t.towHook && t.towHook !== 'none' ? [this.#swatches('towColor', 'Tow hook colour')] : []),
+          this.#chips('Bonnet pins', 'hoodPins', [[false, 'None'], [true, 'Fitted']], !!t.hoodPins),
         ),
       ];
     }
@@ -1188,8 +1226,8 @@ export class Shop {
         this.#section(
           'Size & fitment',
           this.#chips('Rim size', 'rim', RIM_SIZES.map((r) => [r, `${r}"`])),
-          this.#slider('offsetFront', 'Front offset', -20, 60, 5, offset),
-          this.#slider('offsetRear', 'Rear offset', -20, 60, 5, offset),
+          this.#slider('offsetFront', 'Front offset', -20, 85, 5, offset),
+          this.#slider('offsetRear', 'Rear offset', -20, 85, 5, offset),
         ),
         this.#section(
           'Tyres',
@@ -1197,9 +1235,9 @@ export class Shop {
           this.#slider('tireWidthFront', 'Front tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthFront: v }).widthFront} mm${v > 0 ? ' · more front grip' : v < 0 ? ' · less front grip' : ''}`),
           this.#slider('tireWidthRear', 'Rear tyre width', -40, 60, 10, (v) => `${wheelSetup({ ...t, tireWidthRear: v }).widthRear} mm${v > 0 ? ' · more rear grip' : v < 0 ? ' · less rear grip' : ''}`),
           this.#slider('profile', 'Sidewall', 30, 75, 5, (v) => `${v}% · ${v <= 40 ? 'Stretched thin' : v <= 50 ? 'Low profile' : v <= 60 ? 'Sporty' : 'Tall & soft'}`),
-          ...(t.tire !== 'semi'
+          ...(t.tire !== 'semi' && t.tire !== 'race'
             ? [this.#chips('Tyre fit', 'stretch', [[false, 'Normal'], [true, 'Stretched']])]
-            : [this.#hint('Stretched tyres are not made in semi-slick.')]),
+            : [this.#hint(`Stretched tyres are not made in ${t.tire === 'race' ? 'race slick' : 'semi-slick'}.`)]),
         ),
       ];
     }
@@ -1214,10 +1252,12 @@ export class Shop {
         this.#section('Turbo', this.#turbos()),
         this.#section('Exhaust', this.#cards(EXHAUSTS, 'exhaust')),
         this.#section('Differential', this.#cards(CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS, 'diff')),
+        this.#section('Gearbox', this.#cards(GEARBOXES, 'gearbox')),
       ];
     }
     if (this.tab === 'ecu') {
       const base = CAR.engine.limiterRpm;
+      const LIMITER_PACE = ['', 'Lazy bwap', 'Lazy bwap', 'Slow', 'Slow', 'Stock', 'Quick', 'Quick', 'Fast', 'Buzz', 'Race buzz'];
       const POP_PACE = ['', 'Slow burble', 'Slow burble', 'Lazy', 'Lazy', 'Steady', 'Steady', 'Quick', 'Quick', 'Rapid fire', 'Machine gun'];
       return [
         this.#section('ECU', this.#cards(ECUS, 'ecu')),
@@ -1226,7 +1266,8 @@ export class Shop {
               this.#section(
                 'Rev limiter',
                 this.#slider('revLimit', 'Rev limit', 0, REV_LIMIT_MAX, 50, (v) => `${(base + v).toLocaleString('en-US')} rpm${v ? ` · +${v.toLocaleString('en-US')}` : ''}`),
-                this.#hint('Revving past where the engine makes its power holds a gear longer, but the power falls away up there.'),
+                this.#slider('limiterSpeed', 'Limiter speed', 1, 10, 1, (v) => LIMITER_PACE[v]),
+                this.#hint('Revving past where the engine makes its power holds a gear longer, but the power falls away up there. Limiter speed sets how fast it bounces off the redline.'),
               ),
               this.#section(
                 'Pops & bangs',
@@ -1391,6 +1432,115 @@ export class Shop {
     this.onEngine?.();
   }
 
+  // A row of colour swatches for a livery colour.
+  #swatches(key, label, matchBody = false) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const row = document.createElement('div');
+    row.className = 'shop-paint shop-paint-mini';
+    const cur = (this.tune[key] || (matchBody ? '' : '#111111')).toLowerCase();
+    if (matchBody) {
+      // First swatch: follow the body colour.
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = b.textContent = 'Body';
+      b.setAttribute('aria-label', 'Same as body');
+      b.className = 'swatch-body';
+      b.style.background = this.tune.paint || '#efeee6';
+      if (!cur) b.classList.add('sel');
+      b.addEventListener('click', () => this.#change(key, '', true));
+      row.append(b);
+    }
+    for (const [nm, hex] of [['Black', '#111111'], ['White', '#f2f2ee'], ...PAINTS.slice(0, 14)]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = nm;
+      b.setAttribute('aria-label', nm);
+      b.style.background = hex;
+      if (cur === hex.toLowerCase()) b.classList.add('sel');
+      b.addEventListener('click', () => this.#change(key, hex, true));
+      row.append(b);
+    }
+    wrap.append(name, row);
+    return wrap;
+  }
+
+  // Livery pieces you can mix: each button turns one on or off.
+  #toggles(label, options) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const row = document.createElement('div');
+    const cur = liveryOf(this.tune);
+    for (const [id, text] of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      if (cur.includes(id)) b.classList.add('sel');
+      b.addEventListener('click', () => {
+        const now = liveryOf(this.tune);
+        this.#change('livery', now.includes(id) ? now.filter((k) => k !== id) : [...now, id], true);
+      });
+      row.append(b);
+    }
+    wrap.append(name, row);
+    return wrap;
+  }
+
+  // A short line of text (upper case as you type).
+  #textField(key, label, max, placeholder) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-chips';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = max;
+    input.placeholder = placeholder;
+    input.className = 'shop-text';
+    input.value = this.tune[key] || '';
+    input.addEventListener('input', () => {
+      input.value = input.value.toUpperCase();
+      this.#change(key, input.value);
+    });
+    wrap.append(name, input);
+    return wrap;
+  }
+
+  // The body shop: knock out the dents and polish out the scrapes.
+  #repair() {
+    const d = this.damage;
+    const cost = d.repairCost;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'big';
+    b.textContent = cost ? `REPAIR ${money(cost)}` : 'NO DAMAGE';
+    b.disabled = !cost;
+    b.addEventListener('click', () => {
+      const w = this.wallet;
+      if (w && !w.unlimited && w.money < cost) {
+        this.flashMsg = `Not enough money: ${money(cost)} needed`;
+        this.render();
+        return;
+      }
+      if (w && !w.unlimited) {
+        w.money -= cost;
+        w.save();
+      }
+      d.repair();
+      this.onRepair?.();
+      this.shownDamage = -1;
+      this.#applyCar();
+      this.flashMsg = 'Good as new';
+      this.render();
+    });
+    const what = d.dents.length ? `${d.dents.length} dent${d.dents.length > 1 ? 's' : ''} and scrapes` : d.strokes.length ? 'Scrapes in the paint' : 'Straight and clean';
+    return this.#section('Body shop', this.#hint(what), b);
+  }
+
   // Plate text: up to 7 letters and numbers, upper case as you type.
 
   // Paint: period colours plus a picker for anything else.
@@ -1513,6 +1663,7 @@ export class Shop {
       ['Torque', `${Math.round(now.peakNm.nm)} Nm @ ${now.peakNm.rpm}`],
       ['Weight', `${now.mass} kg`],
       ['kg / hp', kgPerHp.toFixed(1)],
+      ['Downforce @ 100 mph', aeroOf(this.tune).lb ? `+${aeroOf(this.tune).lb} lb` : 'Stock'],
     ]) {
       const d = document.createElement('div');
       d.innerHTML = '<span></span><b></b>';
@@ -1667,6 +1818,9 @@ export class Shop {
 
   render() {
     const el = this.el;
+    // Keep your place in the list when an option redraws it (only a new tab starts at the top).
+    const keep = this.lastTab === this.tab ? [...el.querySelectorAll('.shop-body, .shop-panel')].map((n) => n.scrollTop) : null;
+    this.lastTab = this.tab;
     el.innerHTML = '';
 
     // The workshop view: drag to walk round the car, pinch (or scroll) to step in and out.
@@ -1751,7 +1905,8 @@ export class Shop {
       b.type = 'button';
       b.title = name;
       b.setAttribute('aria-label', name);
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
+      // Line icons (redrawn from the hand-drawn set: same weight, round ends).
+      b.innerHTML = PIXEL_ICONS[id] ? `<svg class="pixel" viewBox="0 0 32 32" shape-rendering="crispEdges"><path d="${PIXEL_ICONS[id]}"/></svg>` : `<svg viewBox="0 0 24 24">${ICONS[id] || ''}</svg>`;
       if (this.tab === id) b.classList.add('sel');
       b.addEventListener('click', () => {
         this.tab = id;
@@ -1801,5 +1956,6 @@ export class Shop {
     body.append(reset);
     panel.append(head, body);
     el.append(stage, panel);
+    if (keep) [...el.querySelectorAll('.shop-body, .shop-panel')].forEach((n, k) => (n.scrollTop = keep[k] ?? 0));
   }
 }

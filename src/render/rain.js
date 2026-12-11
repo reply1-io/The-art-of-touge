@@ -17,7 +17,7 @@ export class Rain {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.mat = new THREE.LineBasicMaterial({ color: 0xb8c4d2, transparent: true, opacity: 0.42, depthWrite: false, fog: true });
+    this.mat = new THREE.LineBasicMaterial({ color: 0x8e98a4, transparent: true, opacity: 0.12, depthWrite: false, fog: true });
     this.lines = new THREE.LineSegments(geo, this.mat);
     this.lines.frustumCulled = false;
     this.lines.visible = false;
@@ -30,7 +30,8 @@ export class Rain {
     this.amount += ((on ? 1 : 0) - this.amount) * Math.min(1, dt * 0.8);
     this.lines.visible = this.amount > 0.02;
     if (!this.lines.visible) return;
-    this.mat.opacity = 0.42 * this.amount;
+    // Faint: rain you notice, not a curtain of bright lines.
+    this.mat.opacity = 0.12 * this.amount;
     const c = camera.position;
     const fall = 17;
     // Streak direction: straight down, pushed back by your own speed and a little by the wind.

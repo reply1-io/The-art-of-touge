@@ -2,10 +2,13 @@
 // Body space matches the physics body: +x left, +y up, +z forward; the origin is the physics body
 // origin, which rides about 0.62 m above the ground.
 import * as THREE from 'three';
+import { Decals, hasLivery } from './decals.js';
+import { buildAero, archOf } from './aero.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
 import { CIVIC_SHAPE } from './shapes/civic.js';
+import { S13_SHAPE } from './shapes/s13.js';
 import { customShape, registerStockShapes } from './shapes/custom.js';
 import { loadDesigns } from '../builder/customStore.js';
 import { paintTexture, addPaintLayer } from './shapes/paintLayer.js';
@@ -606,7 +609,7 @@ const E30_SHAPE = {
   door: -0.3,
   lamps: HEADLAMPS,
 };
-export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE };
+export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE, s13: S13_SHAPE };
 registerStockShapes(SHAPES); // so a Car Builder design can start from either body
 
 // Real reflections: each car keeps a tiny cube map of what is around it (the garage, the road, the
@@ -688,6 +691,7 @@ export class CarModel {
     this.tailMat = new THREE.MeshLambertMaterial({ color: 0xd0141c, emissive: 0x000000, flatShading: true });
 
     const { shell, cabin, detail } = shape.build();
+    this.clay = !!shape.clay; // shape-checking mode: the whole car one flat mid grey, bar the wheels
     // Painted panels get their own material so the paint colour can change.
     const white = (polys) => polys.map((p) => ({ ...p, color: [1, 1, 1] }));
     // Glossy paint: a sharp specular highlight where the light catches each panel.
@@ -700,13 +704,19 @@ export class CarModel {
     // reflect what is round the car (the cube map above): sharp in the clear coat, soft below.
     const gloss = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMap: this.cubeRT.texture, envMapIntensity: 1.0 };
     this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, vertexColors: true, flatShading: true, ...gloss });
-    body.add(new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat));
+    this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
+    body.add(this.paintMesh);
     this.cabinTop = new THREE.Mesh(polyGeometry(white(shell.cabinTop)), this.paintMat);
     body.add(this.cabinTop);
     // Rubber side and bumper strips carry a photo of real E30 moulding; the rest of the trim is flat.
     const allTrim = [...shell.trim, ...cabin.trim, ...detail.trim, ...(detail.chrome || [])];
-    body.add(new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat));
+    this.trimMesh = new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat);
+    body.add(this.trimMesh);
     const moldings = allTrim.filter((p) => p.molding);
+    // The rear bumper's lowest rubber strip: a diffuser takes the panel below it, never the bumper.
+    let lowStrip = Infinity;
+    for (const p of moldings) for (const q of p.pts) if (q[2] < shape.tail + 0.15) lowStrip = Math.min(lowStrip, q[1]);
+    this.bumperBottom = Number.isFinite(lowStrip) ? lowStrip - 0.01 : Infinity;
     if (moldings.length) {
       const pos = [];
       const uv = [];
@@ -744,6 +754,8 @@ export class CarModel {
     plate.rotation.y = Math.PI;
     body.add(plate);
     this.glass = new THREE.Mesh(polyGeometry(cabin.glass), glassMat);
+    this.glassMat = glassMat;
+    this.designStrokes = design?.paintLayer?.length ? design.paintLayer : null;
     body.add(this.glass);
     this.shellMats = [this.paintMat, flat];
     // From inside, the backs of the body panels are the cabin's dark trim (pillars, door tops,
@@ -917,8 +929,159 @@ export class CarModel {
   }
 
   // Rebuild the wheels for a tuning setup: rim style and size, tyre sidewall and camber.
+  // The roof: its height, back edge and half width (from the cabin's painted top).
+  #roof() {
+    if (this.roofInfo) return this.roofInfo;
+    const a = this.paintMesh.geometry.attributes.position;
+    let y = -1;
+    for (let i = 0; i < a.count; i++) y = Math.max(y, a.getY(i));
+    let zRear = 9;
+    let hw = 0;
+    for (let i = 0; i < a.count; i++)
+      if (a.getY(i) > y - 0.04) {
+        zRear = Math.min(zRear, a.getZ(i));
+        hw = Math.max(hw, Math.abs(a.getX(i)));
+      }
+    this.roofInfo = { y, zRear, hw: hw || 0.55 };
+    return this.roofInfo;
+  }
+
+  // The materials the livery and damage are drawn on.
+  get decalMats() {
+    return [this.paintMat, this.glassMat];
+  }
+
+  // The windscreen's top edge and the roof (for a screen banner, a two-tone roof or bonnet).
+  glassEdge() {
+    const a = this.glass.geometry.attributes.position;
+    let y = -1;
+    let z1 = -9;
+    for (let i = 0; i < a.count; i++) if (a.getZ(i) > 0) y = Math.max(y, a.getY(i));
+    let z0 = 9;
+    let roofRear = 9;
+    for (let i = 0; i < a.count; i++) {
+      const vy = a.getY(i);
+      const vz = a.getZ(i);
+      if (vz > 0) z1 = Math.max(z1, vz);
+      if (vy > y - 0.05) {
+        roofRear = Math.min(roofRear, vz);
+        if (vz > -0.4) z0 = Math.min(z0, vz);
+      }
+    }
+    return { y, z0: z0 === 9 ? 0 : z0, z1: z1 === -9 ? 0.8 : z1, roofRear: roofRear === 9 ? -1 : roofRear };
+  }
+
+  // Livery and damage (the player's car, and the rival): drawn on the paint layer when there's
+  // any (cars without stay as they were, no extra texture).
+  #decals() {
+    if (!this.decals && typeof document !== 'undefined') this.decals = new Decals(this);
+    return this.decals;
+  }
+
+  // Damage: { strokes (scrapes and scuffs), dents: [{ p, n, s }] } in car space.
+  setDamage(damage) {
+    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length) return;
+    this.#decals()?.draw(this.decals.look ?? this.lastLook, damage);
+    this.damageNow = damage;
+    this.#refreshBody();
+  }
+
+  // The body panels' shape: dents pushed in, and the rear valance taken off under a diffuser.
+  #refreshBody() {
+    const damage = this.damageNow;
+    // Dents: push the paint in, deepest at the middle (a few centimetres at most).
+    const g = this.paintMesh.geometry;
+    const pos = g.attributes.position;
+    this.basePos ??= pos.array.slice();
+    pos.array.set(this.basePos);
+    for (const d of damage?.dents || []) {
+      const R = 0.18 + d.s * 0.22;
+      const depth = 0.012 + d.s * 0.03;
+      for (let i = 0; i < pos.count; i++) {
+        const dx = this.basePos[i * 3] - d.p[0];
+        const dy = this.basePos[i * 3 + 1] - d.p[1];
+        const dz = this.basePos[i * 3 + 2] - d.p[2];
+        const r = Math.hypot(dx, dy, dz);
+        if (r >= R) continue;
+        const k = depth * (1 - r / R) ** 2;
+        pos.array[i * 3] -= d.n[0] * k;
+        pos.array[i * 3 + 1] -= d.n[1] * k;
+        pos.array[i * 3 + 2] -= d.n[2] * k;
+      }
+    }
+    this.#cutValance(this.paintMesh, pos.array, null);
+    pos.needsUpdate = true;
+    const tp = this.trimMesh.geometry.attributes.position;
+    this.trimBase ??= tp.array.slice();
+    tp.array.set(this.trimBase);
+    this.#cutValance(this.trimMesh, tp.array);
+    tp.needsUpdate = true;
+  }
+
+  // With a diffuser fitted, the panel under the rear bumper (the valance) comes off: those
+  // triangles are folded away to nothing.
+  #cutValance(mesh, arr) {
+    // Widebody: the arches are cut up to the flares' (higher) line.
+    if (this.archCut) {
+      // Clip, rather than drop, the body at the flare's opening: every point inside the opening
+      // (the arch, and straight down both sides to the sill) is pushed out to its edge, so no
+      // part of the body is left showing inside the well.
+      for (const az of [this.spec.frontAxleZ, this.spec.rearAxleZ]) {
+        const { cy, R, hw } = archOf(this.shape, az);
+        const Rc = R + 0.004;
+        for (let i = 0; i < arr.length; i += 3) {
+          if (Math.abs(arr[i]) < hw - 0.35) continue;
+          const dy = arr[i + 1] - cy;
+          const dz = arr[i + 2] - az;
+          if (dy >= 0) {
+            const r = Math.hypot(dz, dy);
+            if (r >= Rc) continue;
+            if (r < 1e-6) { arr[i + 1] = cy + Rc; continue; }
+            arr[i + 1] = cy + (dy * Rc) / r;
+            arr[i + 2] = az + (dz * Rc) / r;
+          } else if (Math.abs(dz) < Rc) arr[i + 2] = az + (dz < 0 ? -Rc : Rc);
+        }
+      }
+    }
+    if (!this.valanceOff) return;
+    // The valance is the underside sweeping up to the tail: the faces lying along the body's
+    // bottom line in the last 30 cm.
+    const tail = this.shape.tail;
+    const zCut = tail + 0.3;
+    for (let t = 0; t < arr.length; t += 9) {
+      const cy = (arr[t + 1] + arr[t + 4] + arr[t + 7]) / 3;
+      const cz = (arr[t + 2] + arr[t + 5] + arr[t + 8]) / 3;
+      if (cz < zCut && cy < this.shape.section(cz).bottom + 0.035 && cy < (this.bumperBottom ?? Infinity)) for (let k = 3; k < 9; k++) arr[t + k] = arr[t + (k % 3)];
+    }
+  }
+
   applySetup(tune) {
     this.#applyLooks(tune);
+    this.lastLook = tune;
+    // Aero and bolt-ons (rebuilt only when they change).
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody, tune.flareColor].join('|');
+    if (aeroKey !== this.aeroKey) {
+      this.aeroKey = aeroKey;
+      if (this.aeroGroup) {
+        this.body.remove(this.aeroGroup);
+        this.aeroGroup.traverse((o) => o.geometry?.dispose());
+      }
+      if (this.valanceOff !== !!tune.diffuser || this.archCut !== !!tune.widebody) {
+        this.valanceOff = !!tune.diffuser;
+        this.archCut = !!tune.widebody;
+        this.#refreshBody();
+      }
+      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
+      this.body.add(this.aeroGroup);
+    }
+    if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
+    if (this.clay) {
+      this.clayMat ??= new THREE.MeshLambertMaterial({ color: 0x808080, flatShading: true, side: THREE.DoubleSide });
+      this.body.traverse((o) => {
+        if (o.isMesh || o.isSprite) o.material = o.isSprite ? o.material : this.clayMat;
+      });
+      this.pipeMat?.color.setHex(0x808080);
+    }
     if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
     const ws = wheelSetup(tune);
     const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;

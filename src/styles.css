@@ -2138,12 +2138,13 @@ body.replay-ui-off #toast {
 }
 
 .shop-rail button svg {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: square;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-linejoin: miter;
 }
 
@@ -2356,8 +2357,200 @@ body.replay-ui-off #toast {
   margin: 8px 0 2px;
 }
 
+.home-panel .home-weather {
+  margin: 2px 0 2px;
+}
+
 .home-panel .home-row .big {
   flex: 1 1 0;
   padding-left: 4px;
   padding-right: 4px;
+}
+
+/* Photo mode: the replay's flying camera, with photo controls and a shutter. */
+#replay .photo-only,
+#photo-bar,
+#photo-flash {
+  display: none;
+}
+#replay.photo .photo-only {
+  display: flex;
+}
+#replay.photo .no-photo,
+#replay.photo #replay-bar,
+#replay.photo #replay-osd {
+  display: none;
+}
+#replay.photo #photo-bar {
+  display: flex;
+  position: absolute;
+  right: calc(16px + var(--sr));
+  bottom: 14px;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+}
+#replay.photo #replay-edit {
+  inset: 0;
+}
+#replay .rt-seg + .rt-seg {
+  margin-top: 4px;
+}
+#replay #photo-bar #ph-snap {
+  width: 66px;
+  min-width: 0;
+  height: 66px;
+  box-sizing: border-box;
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #ffb066;
+  background: rgba(10, 10, 14, 0.55);
+  display: grid;
+  place-items: center;
+}
+#replay #ph-snap span {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffb066;
+}
+#replay #ph-snap:active span {
+  transform: scale(0.88);
+}
+#replay #photo-bar #ph-exit {
+  height: 40px;
+  padding: 0 16px;
+  color: #ffb066;
+  background: var(--rp-glass);
+  border: 1px solid rgba(255, 160, 74, 0.6);
+}
+#replay.photo #photo-flash {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease-out;
+}
+#replay.photo #photo-flash.on {
+  opacity: 0.85;
+  transition: none;
+}
+
+/* Playing with a controller: hide the touch pedals and wheel. */
+body.pad #controls .btn,
+body.pad #steer {
+  display: none;
+}
+
+/* Livery colours: a smaller row of swatches; banner text. */
+.shop-paint.shop-paint-mini button {
+  width: 26px;
+  height: 26px;
+}
+.shop-text {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  text-transform: uppercase;
+  min-width: 0;
+  width: 100%;
+  max-width: 240px;
+}
+
+/* The career ladder in the tandem menu. */
+.career-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.career-card {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+}
+.career-card strong {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+.career-card span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.career-card em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #ffb000;
+}
+.career-card.beaten em {
+  color: #6fd36f;
+}
+.career-card.locked {
+  opacity: 0.45;
+}
+.career-card.locked em {
+  color: #aaa;
+}
+.career-card.boss strong {
+  color: #ffd35a;
+}
+.career-card.sel {
+  border-color: #ffb000;
+  background: rgba(255, 176, 0, 0.18);
+}
+
+/* Tandem is the only event: no need to show the choice. */
+#race .field:has(#race-mode) {
+  display: none;
+}
+
+/* Hand-drawn tab icons: a white drawing used as a mask, so it takes the tab's colour. */
+.shop-rail .drawn-icon {
+  width: 32px;
+  height: 32px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+@media (max-height: 420px) {
+  .shop-rail .drawn-icon {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* Pixel-art tab icons: whole pixels, filled with the tab's colour, at a whole-number scale. */
+.shop-rail button svg.pixel {
+  width: 32px;
+  height: 32px;
+  fill: currentColor;
+  stroke: none;
+}
+@media (max-height: 420px) {
+  .shop-rail button svg.pixel {
+    width: 26px;
+    height: 26px;
+  }
+}
+.shop-paint.shop-paint-mini button.swatch-body {
+  width: auto;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #111;
+  text-shadow: 0 0 2px #fff;
 }

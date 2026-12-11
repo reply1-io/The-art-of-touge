@@ -29,6 +29,7 @@ const vertexShader = /* glsl */ `
 const bloomShader = /* glsl */ `
   uniform sampler2D tSrc;
   uniform vec2 texel; // one source pixel
+  uniform float thresh; // light brighter than this glows
   varying vec2 vUv;
   void main() {
     vec3 sum = vec3(0.0);
@@ -39,7 +40,7 @@ const bloomShader = /* glsl */ `
         float w = exp(-dot(o, o) / 6.0);
         // A little wider than tall: tape smears bright light along the lines.
         vec3 c = texture2D(tSrc, vUv + o * texel * vec2(1.8, 1.1)).rgb;
-        sum += max(c - 0.9, 0.0) * w; // only the bright light, close round it
+        sum += max(c - thresh, 0.0) * w; // only the bright light, close round it
         wsum += w;
       }
     }
@@ -64,6 +65,62 @@ const persistShader = /* glsl */ `
   }
 `;
 
+// Slow shutter: the world smears toward and away from the point you are driving at (a zoom blur
+// as long as the speed calls for), while the car itself (tMask) stays sharp. Samples that land on
+// the car are left out, so it never streaks into the road behind it.
+const blurShader = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform sampler2D tMask;
+  uniform vec2 foe;      // where the motion comes from, in picture coordinates
+  uniform float amount;  // fraction of the distance to that point smeared over
+  varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tSrc, vUv).rgb;
+    float m = smoothstep(0.05, 0.5, texture2D(tMask, vUv).r);
+    if (amount < 0.0005 || m > 0.99) { gl_FragColor = vec4(c, 1.0); return; }
+    vec2 d = (foe - vUv) * amount;
+    vec3 sum = c;
+    float wsum = 1.0;
+    for (int i = 0; i < 16; i++) {
+      float t = (float(i) + 0.5) / 16.0 - 0.5;
+      vec2 q = vUv + d * t;
+      // Tent weighting: the smear fades out at its ends instead of stopping hard.
+      float w = (1.0 - abs(t) * 1.6) * (1.0 - smoothstep(0.05, 0.5, texture2D(tMask, q).r));
+      sum += texture2D(tSrc, q).rgb * w;
+      wsum += w;
+    }
+    gl_FragColor = vec4(mix(sum / wsum, c, m), 1.0);
+  }
+`;
+
+// Sunbeams: from every pixel, look back toward the sun; bright sky seen through gaps (between
+// trees, over ridges) lights the air along the way, dark trunks and leaves cut shafts out of it.
+const raysShader = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform vec2 sun;     // the sun's position in the picture (0..1, may be off screen)
+  uniform float aspect;
+  uniform float thresh;
+  varying vec2 vUv;
+  void main() {
+    vec2 toSun = sun - vUv;
+    float acc = 0.0;
+    float decay = 1.0;
+    for (int i = 0; i < 28; i++) {
+      vec2 q = vUv + toSun * (float(i) / 28.0);
+      if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) { decay *= 0.94; continue; }
+      vec3 c = texture2D(tSrc, q).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      // Only sky near the sun lights the air (not a street lamp or a glint somewhere else).
+      float nearSun = exp(-length((q - sun) * vec2(aspect, 1.0)) * 3.5);
+      acc += smoothstep(thresh, thresh + 0.7, l) * nearSun * decay;
+      decay *= 0.94;
+    }
+    float dist = length(toSun * vec2(aspect, 1.0));
+    float near = exp(-dist * 1.6);
+    gl_FragColor = vec4(vec3(acc / 28.0 * near * 3.0), 1.0);
+  }
+`;
+
 const fragmentShader = /* glsl */ `
   uniform sampler2D tCur;
   uniform sampler2D tPrev;
@@ -83,6 +140,13 @@ const fragmentShader = /* glsl */ `
   uniform float circle;   // 0..1: the picture closes down to a round fisheye image
   uniform float zoom;     // fisheye crop: scales in so the bent picture still fills the frame
   uniform float cy;       // where the lens centre is on screen (0..1 up); 0.5 unless the view is shifted
+  uniform sampler2D tRays;
+  uniform vec3 rayColor;  // the sunbeams' colour and strength (0 = none)
+  uniform vec3 lift;      // the grade: blacks lifted toward this
+  uniform vec3 gain;      // the grade: whites tinted by this
+  uniform float sat;      // the grade: colour (1 = as shot)
+  uniform float contrast; // the grade: contrast (1 = as shot)
+  uniform float glowAmt;  // how much the lights glow and bleed
   varying vec2 vUv;
 
   float rand(vec2 c) {
@@ -115,7 +179,8 @@ const fragmentShader = /* glsl */ `
     // The glow, and a wider haze around it (halation: light spreading in the lens and the air).
     vec2 hz = vec2(4.0, 3.0) / res;
     vec3 haze = texture2D(tBloom, uv + hz).rgb + texture2D(tBloom, uv - hz).rgb + texture2D(tBloom, uv + hz * vec2(-1.0, 1.0)).rgb + texture2D(tBloom, uv + hz * vec2(1.0, -1.0)).rgb;
-    c += texture2D(tBloom, uv).rgb * (0.5 + 0.25 * grade) + haze * 0.05 * grade;
+    c += texture2D(tBloom, uv).rgb * (0.5 + 0.25 * grade) * glowAmt + haze * 0.05 * max(grade, glowAmt * 0.8);
+    c += texture2D(tRays, uv).rgb * rayColor;
     return develop(c);
   }
   const vec3 LW = vec3(0.299, 0.587, 0.114);
@@ -216,12 +281,21 @@ const fragmentShader = /* glsl */ `
     col += grade * (lo * vec3(0.004, 0.018, 0.05) + hi * vec3(0.06, 0.025, -0.05));
     col = mix(col, col * 0.95 + vec3(0.012, 0.014, 0.022), s);
 
+    // ---- The time of day's look ----
+    col = (col - 0.45) * contrast + 0.45;
+    float yl = dot(col, LW);
+    col = mix(vec3(yl), col, sat);
+    col *= gain;
+    col = col + lift * (1.0 - clamp(col, 0.0, 1.0));
+
     // ---- Tape damage ----
     col = mix(col, vec3(rand(vec2(uv.x * 300.0, row + t))), hs * 0.5 * s);
     // Dropouts: now and then a white streak along part of a line.
     float drop = step(0.9975, rand(vec2(floor(row / 2.0), floor(t * 15.0))));
     float dx = rand(vec2(row, floor(t * 15.0) + 3.0));
     drop *= step(dx, uv.x) * step(uv.x, dx + 0.05 + 0.15 * rand(vec2(row, 7.0)));
+    // (Dropouts off: no white specks on the picture.)
+    drop *= 0.0;
     col = mix(col, vec3(0.95), drop * s);
     // The lines of the picture, faintly.
     col *= 1.0 - 0.07 * s * (0.5 + 0.5 * cos(uv.y * res.y * 6.2832));
@@ -278,6 +352,13 @@ export class VhsRenderer {
     this.exposure = 1;
     this.grade = 1; // the night tape grade
     this.trail = 0.8; // how much of the last frame's light lingers (0: none)
+    // The time of day's look: grade, glow, sunbeams (see TIMES[...].look).
+    this.look = { lift: [0, 0, 0], gain: [1, 1, 1], sat: 1, contrast: 1, glow: 1, rays: 0 };
+    // Sunbeams: where the sun is in the picture (0..1), how much it is in front of you, its colour.
+    this.sun = { uv: new THREE.Vector2(0.5, 0.5), on: 0, color: new THREE.Color(1, 0.9, 0.75) };
+    // Slow shutter: how much to smear (0 = off), toward / away from this point; this stays sharp.
+    this.blur = { amount: 0, foe: new THREE.Vector2(0.5, 0.5) };
+    this.sharp = null;
     this.css = [4, 4];
     // Real light levels where the device can store them (bright things brighter than white).
     const gl = renderer.getContext();
@@ -303,10 +384,33 @@ export class VhsRenderer {
       depthWrite: false,
     });
     this.bloomTarget = new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false });
+    // The slow-shutter picture (ping-pong, so the interlaced lines can use last frame's), the car's
+    // silhouette that stays sharp, and the sunbeams.
+    this.blurred = [new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }), new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false })];
+    if (!hdr) for (const f of this.blurred) f.texture.colorSpace = THREE.SRGBColorSpace;
+    this.maskTarget = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    this.maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
+    this.black = new THREE.Color(0, 0, 0);
+    this.blurMat = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader: blurShader,
+      uniforms: { tSrc: { value: null }, tMask: { value: this.maskTarget.texture }, foe: { value: new THREE.Vector2(0.5, 0.5) }, amount: { value: 0 } },
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.raysTarget = new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false });
+    this.raysMat = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader: raysShader,
+      uniforms: { tSrc: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 2 }, thresh: { value: 1 } },
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.prevSrc = null;
     this.bloomMat = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader: bloomShader,
-      uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() } },
+      uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, thresh: { value: 0.85 } },
       depthTest: false,
       depthWrite: false,
     });
@@ -332,6 +436,13 @@ export class VhsRenderer {
         circle: { value: 0 },
         zoom: { value: 1 },
         cy: { value: 0.5 },
+        tRays: { value: this.raysTarget.texture },
+        rayColor: { value: new THREE.Vector3() },
+        lift: { value: new THREE.Vector3() },
+        gain: { value: new THREE.Vector3(1, 1, 1) },
+        sat: { value: 1 },
+        contrast: { value: 1 },
+        glowAmt: { value: 1 },
       },
       depthTest: false,
       depthWrite: false,
@@ -355,9 +466,35 @@ export class VhsRenderer {
     const w = Math.max(1, Math.round((h * width) / height));
     for (const f of [...this.frames, ...this.persist]) f.setSize(w, h);
     this.bloomTarget.setSize(Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(h / 6)));
+    for (const f of this.blurred) f.setSize(w, h);
+    this.maskTarget.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    this.raysTarget.setSize(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 4)));
     this.material.uniforms.res.value.set(w, h);
     const dpr = this.renderer.getPixelRatio();
     this.material.uniforms.screen.value.set(width * dpr, height * dpr);
+  }
+
+  // The car's silhouette (white on black, at half size): the part of the picture the slow
+  // shutter leaves sharp. Only the car's meshes are drawn, all in plain white.
+  #renderMask(scene, camera) {
+    const r = this.renderer;
+    this.sharp.traverse((o) => o.isMesh && o.layers.enable(7));
+    const mask = camera.layers.mask;
+    const bg = scene.background;
+    const fog = scene.fog;
+    const auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    camera.layers.set(7);
+    scene.background = this.black;
+    scene.fog = null;
+    scene.overrideMaterial = this.maskMat;
+    r.setRenderTarget(this.maskTarget);
+    r.render(scene, camera);
+    scene.overrideMaterial = null;
+    scene.background = bg;
+    scene.fog = fog;
+    camera.layers.mask = mask;
+    r.shadowMap.autoUpdate = auto;
   }
 
   render(scene, camera, time) {
@@ -394,16 +531,55 @@ export class VhsRenderer {
     this.quad.material = this.persistMat;
     r.setRenderTarget(pNew);
     r.render(this.scene, this.camera);
+    // Slow shutter: smear the world, keep the car sharp.
+    let src = pNew;
+    if (this.blur.amount > 0.0005 && this.sharp) {
+      this.#renderMask(scene, camera);
+      const bt = this.blurred[this.cur];
+      this.blurMat.uniforms.tSrc.value = pNew.texture;
+      this.blurMat.uniforms.foe.value.copy(this.blur.foe);
+      this.blurMat.uniforms.amount.value = this.blur.amount;
+      this.quad.material = this.blurMat;
+      r.setRenderTarget(bt);
+      r.render(this.scene, this.camera);
+      // A second, short pass fills the gaps between the first pass's samples, so the smear is a
+      // smooth motion blur rather than a stack of ghost copies.
+      const bt2 = this.blurred[1 - this.cur];
+      this.blurMat.uniforms.tSrc.value = bt.texture;
+      this.blurMat.uniforms.amount.value = this.blur.amount / 14;
+      r.setRenderTarget(bt2);
+      r.render(this.scene, this.camera);
+      src = bt2;
+    }
     // The glow.
-    this.bloomMat.uniforms.tSrc.value = pNew.texture;
+    this.bloomMat.uniforms.tSrc.value = src.texture;
     this.bloomMat.uniforms.texel.value.set(1 / cur.width, 1 / cur.height);
+    this.bloomMat.uniforms.thresh.value = this.look.thresh ?? 0.9;
     this.quad.material = this.bloomMat;
     r.setRenderTarget(this.bloomTarget);
     r.render(this.scene, this.camera);
+    // Sunbeams, when the sun is in (or near) the picture.
+    const rays = (this.look.rays || 0) * this.sun.on;
+    if (rays > 0.01) {
+      this.raysMat.uniforms.tSrc.value = src.texture;
+      this.raysMat.uniforms.sun.value.copy(this.sun.uv);
+      this.raysMat.uniforms.aspect.value = cur.width / cur.height;
+      this.raysMat.uniforms.thresh.value = this.look.raysThresh ?? 0.8;
+      this.quad.material = this.raysMat;
+      r.setRenderTarget(this.raysTarget);
+      r.render(this.scene, this.camera);
+    }
+    u.rayColor.value.set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(rays > 0.01 ? rays : 0);
+    u.lift.value.set(...this.look.lift);
+    u.gain.value.set(...this.look.gain);
+    u.sat.value = this.look.sat;
+    u.contrast.value = this.look.contrast;
+    u.glowAmt.value = this.look.glow ?? 1;
     // The video.
     this.quad.material = this.material;
-    u.tCur.value = pNew.texture;
-    u.tPrev.value = prev.texture;
+    u.tCur.value = src.texture;
+    u.tPrev.value = (this.prevSrc || prev).texture;
+    this.prevSrc = src;
     u.field.value = this.cur;
     r.setRenderTarget(null);
     r.render(this.scene, this.camera);

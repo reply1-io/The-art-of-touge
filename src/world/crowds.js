@@ -26,7 +26,7 @@ export const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21, 0xffdbac]
 // Facing from the roadside toward the road at sample i, standing on `side`.
 const facing = (road, i, side) => road.heading[i] - (side * Math.PI) / 2;
 
-export function crowdsFor(road, terrain, { seed = 7, busy = 1 } = {}) {
+export function crowdsFor(road, terrain, { seed = 7, busy = 1, hairpins = 0 } = {}) {
   const rand = mulberry(seed);
   const people = [];
   const cars = []; // parked at the pulloffs: { x, y, z, yaw, paint }
@@ -77,8 +77,23 @@ export function crowdsFor(road, terrain, { seed = 7, busy = 1 } = {}) {
     }
     const side = k > 0 ? -1 : 1;
     if (inZone(i, side) || terrain.bridgeAt?.(i) || road.clearance(i, side, 14) < 14) continue;
-    // Tight corners draw the bigger crowds.
-    const n = (Math.abs(k) > 1 / 30 ? 4 : 2) + pick(5);
+    // Tight corners draw the bigger crowds; the hairpins are where everyone goes to watch, and
+    // the cars they came in are parked up behind them.
+    const pin = Math.abs(k) > 1 / 30;
+    const n = pin && hairpins ? Math.round((8 + pick(7)) * hairpins) : (pin ? 4 : 2) + pick(5);
+    if (pin && hairpins && road.clearance(i, side, 22) >= 22) {
+      const parked = 1 + pick(3);
+      for (let m = 0; m < parked; m++) {
+        const j = Math.max(2, Math.min(road.count - 3, i + Math.round((m - (parked - 1) / 2) * 3.2)));
+        const a = road.pointAt(j - 2, side * (road.w.RAIL + 6));
+        const b = road.pointAt(j + 2, side * (road.w.RAIL + 6));
+        const ya = terrain.heightAt(a[0], a[2]);
+        const yb = terrain.heightAt(b[0], b[2]);
+        if (Math.abs(ya - yb) > 0.5) continue; // too steep to park on
+        const p = road.pointAt(j, side * (road.w.RAIL + 6));
+        cars.push({ x: p[0], y: terrain.heightAt(p[0], p[2]), z: p[2], yaw: road.heading[j] + (rand() - 0.5) * 0.3, paint: pick(6) });
+      }
+    }
     for (let m = 0; m < n; m++) {
       const j = Math.max(1, Math.min(road.count - 2, i + Math.round((rand() - 0.5) * 18)));
       const l = road.w.RAIL + 1.4 + rand() * 2.2;

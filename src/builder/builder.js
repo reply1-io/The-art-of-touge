@@ -20,17 +20,19 @@ const SETTINGS = 'touge.settings.v4';
 // ---------- The design being worked on ----------
 // A new car: the plain starter body, or the game's E30 or RX-7 to build onto.
 function blank(start = 'e30') {
-  // The E30 and RX-7 come in pieces (about 50), so any bit of them can be picked or deleted.
-  const parts = start === 'plain' ? starterParts() : splitStock(stockPart(start));
-  const paint = start === 'rx7' ? '#c8241d' : '#efeee6';
-  return { id: newId(), name: start === 'plain' ? 'My car' : `My ${start === 'rx7' ? 'RX-7' : 'E30'}`, base: start === 'rx7' ? 'rx7' : 'e30', paint, parts };
+  // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
+  const stock = STOCK_NAMES[start] ? start : 'e30';
+  const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
+  const paint = stock === 'rx7' ? '#c8241d' : '#efeee6';
+  const label = { e30: 'E30', rx7: 'RX-7', s13: 'S13', civic: 'Civic' }[stock];
+  return { id: newId(), name: start === 'plain' ? 'My car' : `My ${label}`, base: start === 'plain' ? 'e30' : stock, paint, parts };
 }
 function stockPart(model) {
   return { type: 'stock', model, p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint' };
 }
 let design;
 try {
-  // car-builder.html?start=civic (or plain, e30) opens a fresh car of that kind.
+  // car-builder.html?start=s13 (or civic, e30, plain) opens a fresh car of that kind.
   const start = new URLSearchParams(location.search).get('start');
   design = (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
 } catch {
@@ -411,7 +413,7 @@ for (const b of document.querySelectorAll('[data-add]')) {
   b.onclick = () => {
     remember();
     const type = b.dataset.add;
-    if (type === 'e30' || type === 'rx7') {
+    if (STOCK_NAMES[type]) {
       // The whole body, where the game puts it, on that car's wheels.
       const pieces = splitStock(stockPart(type));
       design.parts.push(...pieces);
@@ -1308,6 +1310,11 @@ renderer.setAnimationLoop(() => {
 });
 // For testing: the design, picking a part, and where a roof corner is on screen.
 window.__builder = {
+  look: (x, y, z) => {
+    controls.target.set(0, 0.6, 0);
+    camera.position.set(x, y, z);
+    controls.update();
+  },
   get design() {
     return design;
   },
