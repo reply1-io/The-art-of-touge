@@ -61,7 +61,7 @@ function stockPolys(model) {
 }
 
 const DEG = Math.PI / 180;
-export const PART_TYPES = ['box', 'wedge', 'taper', 'pyramid', 'cyl', 'ball'];
+export const PART_TYPES = ['box', 'wedge', 'taper', 'pyramid', 'fender', 'cyl', 'ball'];
 export const MATS = {
   paint: null, // the car's paint, which you change in the tuning shop
   trim: TRIM,
@@ -129,6 +129,33 @@ function unitGeometry(part) {
     case 'ball':
       g = new THREE.IcosahedronGeometry(0.5, Math.min(3, detail(part)));
       break;
+    case 'fender': {
+      // A square (seen from the side) with a half circle cut up into its bottom edge, wide enough
+      // to reach both sides: a wheel arch. Its thickness runs across the car.
+      const sh = new THREE.Shape();
+      sh.moveTo(-0.5, -0.5);
+      sh.lineTo(-0.5, 0.5);
+      sh.lineTo(0.5, 0.5);
+      sh.lineTo(0.5, -0.5);
+      const n = 8 + 4 * detail(part);
+      for (let k = 1; k < n; k++) {
+        const a = (Math.PI * k) / n; // from the back corner, up over the top, to the front corner
+        sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.5);
+      }
+      sh.lineTo(-0.5, -0.5);
+      const ex = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
+      // (drawn as along and up, extruded along z) -> across the car is x, along it is z
+      const src = ex.getAttribute('position');
+      const pos = [];
+      for (let i = 0; i < src.count; i += 3) {
+        // swapping two axes turns the faces inside out, so each triangle is turned back round
+        for (const k of [0, 2, 1]) pos.push(src.getZ(i + k) - 0.5, src.getY(i + k), src.getX(i + k));
+      }
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      break;
+    }
     default: {
       const d = detail(part);
       g = new THREE.BoxGeometry(1, 1, 1, d, d, d === 1 ? 1 : d * 2);
