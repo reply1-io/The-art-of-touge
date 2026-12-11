@@ -211,8 +211,8 @@ const E30M3 = {
   // The body you built in the Car Builder.
   shape: MY_M3.id,
   design: MY_M3,
-  name: 'My M3',
-  blurb: 'Your Car Builder M3. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
+  name: 'E30 M3',
+  blurb: 'Box flares, bench spoiler, twin tips. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
   tuneDefaults: { diff: 'lsd', rim: 16, profile: 45, tireWidthFront: 10, tireWidthRear: 10 }, // 225/45 R16
   trackFront: 1.412,
   trackRear: 1.424,

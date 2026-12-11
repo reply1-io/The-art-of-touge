@@ -879,7 +879,7 @@ export class CarModel {
     // Round headlamps with chrome rings (E30), or pop-up headlamps (RX-7).
     for (const [x, y, r] of shape.lamps || []) {
       const lamp = new THREE.Mesh(new THREE.CircleGeometry(r, 20), this.lensMat);
-      lamp.position.set(x, y, shape.nose + 0.014);
+      lamp.position.set(x, y, shape.lampZ ?? shape.nose + 0.014);
       body.add(lamp);
     }
     // Pop-up headlamps: closed, the pod sits flush in the bonnet; open, it rises a short way, a low

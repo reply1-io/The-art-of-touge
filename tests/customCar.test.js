@@ -46,15 +46,21 @@ test('Car Builder: start from the E30 or the RX-7 body, and build onto it', asyn
     const part = { type: 'stock', model, p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint' };
     const sp = stockPartPolys(part);
     assert.ok(sp, `${model} registered`);
-    assert.ok(sp.paint.length > 50 && sp.glass.length > 0 && sp.tail.length > 0, model);
+    assert.ok(sp.paint.length > 50 && sp.glass.length > 0 && sp.tail.length + sp.tailLens.length > 0, model);
     const shape = customShape({ id: 'custom-x', parts: [part, { type: 'wedge', p: [0, 1.2, -2], s: [1.4, 0.1, 0.3], r: [0, 0, 0], mat: 'black' }] });
     assert.ok(shape.nose > 1.85 && shape.tail < -1.95, `${model} ${shape.nose} ${shape.tail}`);
     // Moved up 10 cm, every point moves up 10 cm.
     const up = stockPartPolys({ ...part, p: [0, 0.1, 0] });
     assert.ok(Math.abs(up.paint[0].pts[0][1] - sp.paint[0].pts[0][1] - 0.1) < 1e-9);
   }
-  // The E30's round headlamps come along.
-  assert.equal(stockPartPolys({ type: 'stock', model: 'e30', p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0] }).head.length, 4 * 12); // four round lamps, 12 triangles each
+  // The E30's round headlamps come along, as real lamps (lens photo) where they sit, and its
+  // photo-textured grille, kidneys and tail lamp lenses keep their textures.
+  const e30 = stockPartPolys({ type: 'stock', model: 'e30', p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0] });
+  assert.equal(e30.lamps.size, 4);
+  assert.ok(e30.grille.length > 0 && e30.kidney.length > 0 && e30.tailLens.length > 0);
+  const lamps = customShape({ id: 'custom-y', parts: [{ type: 'stock', model: 'e30', p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint' }] }).lamps;
+  assert.equal(lamps.length, 4);
+  for (const [, , r] of lamps) assert.ok(r > 0.05 && r < 0.12, `lamp radius ${r}`);
 });
 
 test('Car Builder: dragging a corner reshapes the part, and moves with it', async () => {
