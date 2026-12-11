@@ -58,6 +58,7 @@ export const MATS = {
   paint: null, // the car's paint, which you change in the tuning shop
   trim: TRIM,
   black: BLACK,
+  grille: BLACK, // shown in the game with the slatted grille photo
   chrome: CHROME,
   glass: GLASS,
   head: [0.91, 0.93, 0.94],
@@ -397,7 +398,7 @@ export function designPolys(design) {
         const { bucket, color } = triLook(part, meta[k]);
         // Stock pieces keep the real car's photo textures: the slatted grille, the kidneys,
         // the tail lamp lenses, the rubber mouldings and the round headlamps.
-        const tex = part.type === 'stock' ? meta[k]?.tex : undefined;
+        const tex = part.type === 'stock' ? meta[k]?.tex : part.mat === 'grille' ? 'grille' : undefined;
         if (tex === 'grille' || tex === 'kidney' || tex === 'tailLens') {
           out[tex].push({ pts, color, out: n });
           return;
@@ -454,9 +455,11 @@ export function customShape(design) {
     }),
     // Round headlamps carried over from a stock body: centre, radius.
     lamps: [...polys.lamps.values()].map((L) => {
-      const c = L.sum.map((v) => v / L.n);
-      const r = Math.max(...L.pts.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1])));
-      return [c[0], c[1], r];
+      // Its outline's bounding box: the centre and (half the width) the radius.
+      const xs = L.pts.map((q) => q[0]);
+      const ys = L.pts.map((q) => q[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      return [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0 + (y1 - y0)) / 4];
     }),
     lampZ: polys.lamps.size ? Math.max(...[...polys.lamps.values()].flatMap((L) => L.pts.map((q) => q[2]))) : undefined,
     section,
