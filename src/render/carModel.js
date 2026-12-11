@@ -27,7 +27,6 @@ const ARCH_R0 = 0.37;
 // low flared sills, a higher boot lid, a bench spoiler and a deeper nose. V is the one being
 // built or measured (set around each call by the shape that owns it).
 const E30_V = { flare: 0, archR: ARCH_R0, trunk: 0, skirt: 0, m3: false };
-const M3_V = { flare: 0.05, archR: 0.385, trunk: 0.075, skirt: 0.05, m3: true };
 let V = E30_V;
 const inV = (v, f) => (...a) => {
   const prev = V;
@@ -678,16 +677,7 @@ const E30_SHAPE = {
   door: -0.3,
   lamps: HEADLAMPS,
 };
-// The E30 M3: the same body with its own wings, sills, deck and nose (see M3_V).
-const E30M3_SHAPE = {
-  ...E30_SHAPE,
-  id: 'e30m3',
-  build: inV(M3_V, () => ({ shell: bodyPolys(), cabin: greenhousePolys(), detail: detailPolys() })),
-  section: inV(M3_V, section),
-  plate: { y: 0.7, z: TAIL - 0.014 },
-  bench: true, // its stock bench spoiler (aero.js), unless another wing is fitted
-};
-export const SHAPES = { e30: E30_SHAPE, e30m3: E30M3_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE, s13: S13_SHAPE };
+export const SHAPES = { e30: E30_SHAPE, rx7: RX7_SHAPE, civic: CIVIC_SHAPE, s13: S13_SHAPE };
 registerStockShapes(SHAPES); // so a Car Builder design can start from either body
 
 // Real reflections: each car keeps a tiny cube map of what is around it (the garage, the road, the

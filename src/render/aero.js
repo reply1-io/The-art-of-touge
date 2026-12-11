@@ -149,14 +149,6 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   const deckZ = tail + 0.28;
   const sd = shape.section(deckZ);
   const deck = sd.top;
-  if (shape.bench && (!t.wing || t.wing === 'none')) {
-    // The M3's stock bench spoiler: a black blade standing tall over the boot's back edge on
-    // body-colour end blocks.
-    const ys = shape.section(tail + 0.1).top;
-    const span = sd.hwBelt * 1.86;
-    add(box(span, 0.032, 0.2), black, 0, ys + 0.095, tail + 0.12, 0.06);
-    for (const s of [1, -1]) add(box(0.1, 0.1, 0.22), paintMat, s * (span / 2 - 0.05), ys + 0.04, tail + 0.13);
-  }
   if (t.wing === 'ducktail') {
     if (shape.id === 'civic' && roof) {
       // A hatchback: the lip goes on the back edge of the roof, over the hatch glass.

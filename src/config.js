@@ -1,4 +1,5 @@
 import { loadDesigns } from './builder/customStore.js';
+import { MY_M3 } from './builder/myM3.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
 
@@ -207,19 +208,16 @@ const S13 = {
 const E30M3 = {
   ...E30,
   id: 'e30m3',
-  shape: 'e30m3',
-  name: 'BMW E30 M3',
-  blurb: '2.3 S14 four, 200 hp, 7,250 rpm. Box flares, bench spoiler and an LSD: a high-revving, balanced homologation special.',
+  // The body you built in the Car Builder.
+  shape: MY_M3.id,
+  design: MY_M3,
+  name: 'My M3',
+  blurb: 'Your Car Builder M3. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 50 },
   mass: 1260,
-  halfExtents: { x: 0.84, y: 0.32, z: 2.12 },
   centerOfMass: { x: 0, y: -0.19, z: 0.05 },
   inertia: { x: 1600, y: 1900, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
-  trackFront: 1.45, // wide-wheeled to fill the flares
-  trackRear: 1.46,
-  wheelRadius: 0.307, // 225/45 R16
-  wheelWidth: 0.225,
   engine: {
     idleRpm: 945,
     idleMaxThrottle: 0.25,
@@ -249,7 +247,7 @@ const E30M3 = {
   clutchTorque: 330,
   brakeTorqueFront: 1950,
   brakeTorqueRear: 880,
-  paint: 0xc22a22, // Henna Red
+  paint: 0xefeee6, // Alpine White, as built
   engineName: 'S14B23',
   engineKg: 150,
   sound: 's14',
