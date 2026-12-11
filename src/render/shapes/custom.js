@@ -131,7 +131,8 @@ function unitGeometry(part) {
       break;
     case 'fender': {
       // A square (seen from the side) with a half circle cut up into its bottom edge, wide enough
-      // to reach both sides: a wheel arch. Its thickness runs across the car.
+      // to reach both sides and rising to just under the top (a thin band left above it): a wheel
+      // arch. Its thickness runs across the car.
       const sh = new THREE.Shape();
       sh.moveTo(-0.5, -0.5);
       sh.lineTo(-0.5, 0.5);
@@ -140,7 +141,7 @@ function unitGeometry(part) {
       const n = 8 + 4 * detail(part);
       for (let k = 1; k < n; k++) {
         const a = (Math.PI * k) / n; // from the back corner, up over the top, to the front corner
-        sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.5);
+        sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.93);
       }
       sh.lineTo(-0.5, -0.5);
       const ex = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
