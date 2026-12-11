@@ -387,7 +387,7 @@ export function triLook(part, meta) {
 
 // The design's parts as polygons, sorted the way CarModel wants them.
 export function designPolys(design) {
-  const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map() };
+  const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [] };
   for (const part of design.parts) {
     for (const mirrored of copies(part)) {
       const { verts, faces, meta } = partMesh(part, mirrored);
@@ -412,6 +412,11 @@ export function designPolys(design) {
             L.pts.push(q);
           }
           out.lamps.set(meta[k].lamp, L);
+          return;
+        }
+        // A factory wing (parts tagged 'wing'): its own mesh, taken off when a wing is fitted.
+        if (part.tag === 'wing' && bucket === 'paint') {
+          out.wing.push({ pts, color, out: n });
           return;
         }
         out[bucket].push({ pts, color, out: n, ...(tex === 'molding' ? { molding: true } : {}) });
@@ -439,11 +444,42 @@ export function customShape(design) {
   }
   const body = polys.paint.length ? polys.paint.flatMap((p) => p.pts) : all;
   // How wide the body is near a point along it (for the number boards on the doors).
+  // The body measured across at z, by slicing its painted panels there: how wide it is, the
+  // underside of its sides (sills, valances), its shoulder line and the top of the bonnet, roof or
+  // boot along the middle. Body-kit parts sit on these.
+  const tris = [];
+  for (const p of polys.paint) for (let k = 1; k < p.pts.length - 1; k++) tris.push([p.pts[0], p.pts[k], p.pts[k + 1]]);
+  const cut = new Map();
+  const slice = (z) => {
+    const pts = [];
+    for (const t of tris) {
+      for (let e = 0; e < 3; e++) {
+        const a = t[e];
+        const b = t[(e + 1) % 3];
+        if ((a[2] - z) * (b[2] - z) > 0 || a[2] === b[2]) continue;
+        const f = (z - a[2]) / (b[2] - a[2]);
+        pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+      }
+    }
+    return pts;
+  };
   const section = (z) => {
+    const key = Math.round(z * 100);
+    if (cut.has(key)) return cut.get(key);
+    let pts = slice(key / 100);
+    for (let d = 0.03; !pts.length && d < 0.4; d += 0.03) pts = slice(key / 100 + (z > 0 ? -d : d)); // just past the ends: step back in
     let hw = 0;
-    for (const v of body) if (Math.abs(v[2] - z) < 0.35) hw = Math.max(hw, Math.abs(v[0]));
+    for (const [x] of pts) hw = Math.max(hw, Math.abs(x));
     if (!hw) hw = 0.8;
-    return { hw, bottom: 0.3, belt: 0.8, top: 1.2, rub: 0.47 };
+    const side = pts.filter(([x]) => Math.abs(x) > hw - 0.15);
+    const mid = pts.filter(([x]) => Math.abs(x) < 0.35);
+    const ys = (list) => list.map((q) => q[1]);
+    const bottom = side.length ? Math.min(...ys(side)) : 0.3;
+    const belt = side.length ? Math.max(...ys(side)) : 0.8;
+    const top = mid.length ? Math.max(...ys(mid)) : Math.max(belt, 0.8);
+    const s = { hw, hwBelt: hw, bottom, belt, top, rub: Math.max(bottom + 0.02, 0.47) };
+    cut.set(key, s);
+    return s;
   };
   return {
     id: design.id,
@@ -451,7 +487,7 @@ export function customShape(design) {
     build: () => ({
       shell: { paint: polys.paint, cabinTop: [], trim: polys.trim },
       cabin: { paint: [], trim: [], glass: polys.glass },
-      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens },
+      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens, factoryWing: polys.wing },
     }),
     // Round headlamps carried over from a stock body: centre, radius.
     lamps: [...polys.lamps.values()].map((L) => {

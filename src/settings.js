@@ -81,7 +81,7 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1', 'e88'].includes(t.wheel)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
@@ -98,7 +98,12 @@ export function loadTuning() {
   }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
-  return { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
+  const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
+  // Cars with their own flared body (the E30 M3) take no bolt-on widebody.
+  if (BASE_CAR.noWidebody) out.widebody = false;
+  // The track wing is for the E30s only.
+  if (BASE_CAR.id === 'civic' && out.wing === 'gt') out.wing = 'none';
+  return out;
 }
 
 export function saveTuning(t) {

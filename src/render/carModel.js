@@ -874,6 +874,12 @@ export class CarModel {
     }
     if (detail.kidney?.length) body.add(new THREE.Mesh(flatUV(detail.kidney, 0.145, -0.145, 0.572, 0.738), new THREE.MeshLambertMaterial({ map: frontTexture('kidney', false), flatShading: true })));
     if (detail.head?.length) body.add(new THREE.Mesh(polyGeometry(detail.head), this.headMat));
+    // A body's own factory wing (the E30 M3's bench spoiler): taken off when a wing is fitted.
+    this.factoryWing = null;
+    if (detail.factoryWing?.length) {
+      this.factoryWing = new THREE.Mesh(polyGeometry(white(detail.factoryWing)), this.paintMat);
+      body.add(this.factoryWing);
+    }
     // Body-colour parts that are not part of the shell mesh (pop-up lids).
     this.lidMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, flatShading: true, ...gloss });
     // Round headlamps with chrome rings (E30), or pop-up headlamps (RX-7).
@@ -1139,6 +1145,7 @@ export class CarModel {
     this.#applyLooks(tune);
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
+    if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
     const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody, tune.flareColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;

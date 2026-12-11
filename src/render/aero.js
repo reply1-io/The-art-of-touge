@@ -7,20 +7,26 @@ import * as THREE from 'three';
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
 // the real part would cost: ld is lift / drag at its real-world downforce.)
 export const DOWNFORCE = {
+  street: { lb: 30, axle: 'front', ld: 15 },
   splitter: { lb: 140, axle: 'front', ld: 20 },
   diffuser: { lb: 100, axle: 'rear', ld: 30 },
   ducktail: { lb: 70, axle: 'rear', ld: 6 },
+  gt: { lb: 300, axle: 'rear', ld: 9 },
   huge: { lb: 600, axle: 'rear', ld: 10 },
 };
 export const LIPS = [
   ['none', 'Stock'],
+  ['street', `Street lip +${DOWNFORCE.street.lb} lb`],
   ['splitter', `Time attack +${DOWNFORCE.splitter.lb} lb`],
 ];
 export const WINGS = [
   ['none', 'Stock'],
   ['ducktail', `Ducktail +${DOWNFORCE.ducktail.lb} lb`],
+  ['gt', `Track wing +${DOWNFORCE.gt.lb} lb`], // E30s only (see wingsFor)
   ['huge', `Time attack +${DOWNFORCE.huge.lb} lb`],
 ];
+// The wings a car can have: the track wing is for the E30s, not the Civic.
+export const wingsFor = (carId) => WINGS.filter(([id]) => id !== 'gt' || carId !== 'civic');
 export const TOW_HOOKS = [
   ['none', 'None'],
   ['front', 'Front'],
@@ -93,6 +99,11 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
   const sf = shape.section(nose - 0.06);
   const yb = sf.bottom;
+  if (t.frontLip === 'street') {
+    // A plain 10 mm carbon blade under the bumper: 5 mm past each side, 10 mm past the front.
+    const depth = 0.28;
+    add(box(sf.hw * 2 + 0.01, 0.01, depth), aeroMat, 0, yb - 0.005, nose + 0.01 - depth / 2);
+  }
   if (t.frontLip === 'splitter') {
     const w = sf.hw * 2 + 0.06;
     add(box(w, 0.022, 0.36), aeroMat, 0, yb - 0.035, nose - 0.02);
@@ -104,7 +115,18 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   }
 
   // ---- Side skirts between the wheel arches ----
-  if (t.sideSkirts) {
+  if (t.sideSkirts === 'street') {
+    // A plain 10 mm carbon blade along each sill, from arch to arch, just proud of the side.
+    const z0 = ra + 0.42;
+    const z1 = fa - 0.42;
+    const n = 6;
+    for (let k = 0; k < n; k++) {
+      const za = z0 + ((z1 - z0) * k) / n;
+      const zb = z0 + ((z1 - z0) * (k + 1)) / n;
+      const s = shape.section((za + zb) / 2);
+      for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
+    }
+  } else if (t.sideSkirts) {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;
@@ -155,6 +177,13 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       const hw = roof.hw * 0.95;
       add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, 0.14);
       for (const s of [1, -1]) add(box(0.02, 0.06, 0.2), aeroMat, s * hw, roof.y - 0.01, roof.zRear - 0.05, 0.14);
+    } else if (shape.custom) {
+      // A Car Builder body: on the back edge of its boot deck, wherever that is.
+      let top = 0;
+      for (let z = tail; z < tail + 0.5; z += 0.01) top = Math.max(top, shape.section(z).top);
+      let edge = tail;
+      while (edge < tail + 0.5 && shape.section(edge).top < top - 0.03) edge += 0.01;
+      add(box(shape.section(edge + 0.05).hw * 1.8, 0.05, 0.12), aeroMat, 0, top + 0.02, edge + 0.04, 0.45);
     } else add(box(sd.hw * 1.8, 0.05, 0.12), aeroMat, 0, shape.section(tail + 0.05).top + 0.02, tail + 0.04, 0.45);
   }
   if (t.wing === 'gt' || t.wing === 'huge') {
@@ -288,9 +317,10 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
 // extra drag area, and the downforce in lb at 100 mph (front, rear) for the shop and dyno.
 const LB_TO_CLA = 4.448 / (0.5 * 1.225 * 44.704 * 44.704); // lb at 100 mph -> Cl x A (m^2)
 export function aeroOf(t) {
-  if (t.wing === 'gt') t = { ...t, wing: 'huge' };
   const parts = [];
   if (t.frontLip === 'splitter') parts.push(DOWNFORCE.splitter);
+  if (t.frontLip === 'street') parts.push(DOWNFORCE.street);
+  if (t.wing === 'gt') parts.push(DOWNFORCE.gt);
   if (t.diffuser) parts.push(DOWNFORCE.diffuser);
   if (t.wing === 'ducktail') parts.push(DOWNFORCE.ducktail);
   if (t.wing === 'huge') parts.push(DOWNFORCE.huge);

@@ -212,6 +212,7 @@ const E30M3 = {
   shape: MY_M3.id,
   design: MY_M3,
   name: 'E30 M3',
+  noWidebody: true, // it has its own box flares
   blurb: 'Box flares, bench spoiler, twin tips. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
   tuneDefaults: { diff: 'lsd', rim: 16, profile: 45, tireWidthFront: 10, tireWidthRear: 10 }, // 225/45 R16
   trackFront: 1.412,
@@ -256,7 +257,7 @@ const E30M3 = {
   sound: 's14',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13 };
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC }; // (the S13 is off the list)
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {

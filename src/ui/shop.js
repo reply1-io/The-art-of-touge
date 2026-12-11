@@ -10,7 +10,7 @@ import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
 import { PIXEL_ICONS } from './pixelIcons.js';
 import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
-import { LIPS, WINGS, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
+import { LIPS, WINGS, wingsFor, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
 import { CarModel } from '../render/carModel.js';
 
@@ -1190,12 +1190,12 @@ export class Shop {
       return [
         this.#section(
           'Body kit',
-          this.#chips('Front', 'frontLip', LIPS, t.frontLip === 'splitter' ? 'splitter' : 'none'),
-          this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], [true, 'Time attack']], !!t.sideSkirts),
+          this.#chips('Front', 'frontLip', LIPS, t.frontLip || 'none'),
+          this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], [true, 'Time attack']], t.sideSkirts === 'street' ? 'street' : !!t.sideSkirts),
           this.#chips('Rear diffuser', 'diffuser', [[false, 'Stock'], [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], !!t.diffuser),
-          this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody),
-          this.#chips('Wing', 'wing', WINGS, t.wing && t.wing !== 'none' ? 'huge' : 'none'),
-          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.`),
+          ...(CAR.noWidebody ? [] : [this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody)]),
+          this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'),
+          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. ${CAR.noWidebody ? 'Fitting a wing takes off the factory one.' : 'Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'}`),
         ),
         this.#section(
           'Details',
