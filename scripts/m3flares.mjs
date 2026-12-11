@@ -14,8 +14,8 @@ const OUT = Number(process.env.OUT || 0.85); // flare face: 1,690 mm across (M3:
 const INNER = 0.79; // slab's inner face, buried in the body
 const ARCH_Y = 0.305; // wheel centre height
 const ARCH_R = Number(process.env.ARCH_R || 0.38); // arch opening (body's own is 0.37)
-const F = { axle: 1.28, front: 1.77, back: 0.66, bottom: 0.218, topFront: 0.72, topBack: 0.75, frontBottom: 0.26 };
-const R = { axle: -1.29, front: -0.55, back: -1.94, bottom: 0.213, top: 0.755 };
+const F = { axle: 1.28, front: 1.77, back: 0.78, bottom: 0.218, topFront: 0.72, topBack: 0.75, frontBottom: 0.26 };
+const R = { axle: -1.29, front: -0.68, back: -1.94, bottom: 0.213, top: 0.755 };
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 // The arch as points from the back intersection with y = bottom, over the top, to the front one.
@@ -102,6 +102,35 @@ function edgeChamfer(z, y0, y1, dir) {
   };
 }
 
+// A curved end: from the flare face it sweeps smoothly back into the body over L metres
+// (an S-curve, tangent to both), towards dir (+1 forward, -1 back), ending at x = xEnd.
+// Its top stays flat, so the crease along the top keeps its sharp edge.
+function curveEnd(z, y0, y1, dir, L, xEnd = BODY - 0.006) {
+  const N = 24;
+  const x0 = INNER; // buried inner edge
+  const pts = [[x0, 0], [OUT, 0]];
+  for (let k = 1; k <= N; k++) {
+    const t = k / N;
+    const f = (1 + Math.cos(Math.PI * t)) / 2; // 1 -> 0, flat at both ends
+    pts.push([xEnd + (OUT - xEnd) * f, dir * L * t]);
+  }
+  pts.push([x0, dir * L]);
+  const xc = (x0 + OUT) / 2;
+  const zc = z + (dir * L) / 2;
+  return {
+    type: 'sketch',
+    view: 'top',
+    o: pts.map(([x, b]) => [r3(x - xc), r3(b - (dir * L) / 2)]),
+    p: [r3(xc), r3((y0 + y1) / 2), r3(zc)],
+    s: [1, r3(y1 - y0), 1],
+    r: [0, 0, 0],
+    mat: 'paint',
+    mirror: true,
+    d: 1,
+    tag: 'm3flare',
+  };
+}
+
 const parts = [];
 // ---- Front wing flare: bumper corner back to just ahead of the door ----
 {
@@ -116,9 +145,9 @@ const parts = [];
   ];
   parts.push(slab(outline));
   parts.push(topChamfer(F.front, F.topFront, F.back, F.topBack));
-  parts.push(edgeChamfer(F.back, F.bottom, F.topBack, -1));
-  // Wraps round into the front bumper corner.
-  parts.push(edgeChamfer(F.front, F.frontBottom, F.topFront, 1));
+  // Curves back into the door, and forward round into the front bumper corner.
+  parts.push(curveEnd(F.back, F.bottom, F.topBack, -1, 0.16));
+  parts.push(curveEnd(F.front, F.frontBottom, F.topFront, 1, 0.1, 0.795));
 }
 // ---- Rear quarter flare: just behind the door back to the bumper ----
 {
@@ -132,7 +161,8 @@ const parts = [];
   ];
   parts.push(slab(outline));
   parts.push(topChamfer(R.front, R.top, R.back, R.top));
-  parts.push(edgeChamfer(R.front, R.bottom, R.top, 1));
+  // Curves forward into the door.
+  parts.push(curveEnd(R.front, R.bottom, R.top, 1, 0.16));
   // Blends into the rear bumper.
   parts.push(edgeChamfer(R.back, R.bottom, R.top, -1));
 }
