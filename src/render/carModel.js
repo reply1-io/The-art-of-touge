@@ -986,12 +986,24 @@ export class CarModel {
     const len = type === 'stock' ? 0.16 : 0.22;
     const tube = new THREE.CylinderGeometry(ex.tip, ex.tip, len, 12, 1, true);
     tube.rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: type === 'race' ? 0x8a6a4a : 0x9a9da3, side: THREE.DoubleSide }));
-    m.position.z = -len / 2 + 0.06;
-    const inside = new THREE.Mesh(new THREE.CircleGeometry(ex.tip * 0.92, 12), new THREE.MeshBasicMaterial({ color: 0x0a0a0a }));
-    inside.rotation.y = Math.PI;
-    inside.position.z = -len + 0.07;
-    this.pipe.add(m, inside);
+    const mat = new THREE.MeshLambertMaterial({ color: type === 'race' ? 0x8a6a4a : 0x9a9da3, side: THREE.DoubleSide });
+    const hole = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
+    // One tip, or two side by side (a twin-tip design).
+    const twin = this.shape.pipeTwin || 0;
+    if (twin) {
+      // Twin tips are slimmed, if need be, to sit side by side.
+      const r = Math.min(ex.tip, twin / 2 - 0.004);
+      tube.scale(r / ex.tip, r / ex.tip, 1);
+      this.tipRadius = r;
+    }
+    for (const dx of twin ? [-twin / 2, twin / 2] : [0]) {
+      const m = new THREE.Mesh(tube, mat);
+      m.position.set(dx, 0, -len / 2 + 0.06);
+      const inside = new THREE.Mesh(new THREE.CircleGeometry(this.tipRadius * 0.92, 12), hole);
+      inside.rotation.y = Math.PI;
+      inside.position.set(dx, 0, -len + 0.07);
+      this.pipe.add(m, inside);
+    }
     this.flameGroup.position.set(this.pipe.position.x, this.pipe.position.y, this.pipe.position.z - len + 0.06);
     this.exhaustType = type;
   }
