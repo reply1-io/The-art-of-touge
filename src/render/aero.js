@@ -2,6 +2,8 @@
 // diffuser, a ducktail or a big GT wing, tow hooks and bonnet pins. Built to each body's own
 // shape (its sections, nose and tail), in car space (x left, y up from the ground, z forward).
 import * as THREE from 'three';
+import { designPolys } from './shapes/custom.js';
+import { E30_KIT } from './kitE30.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
@@ -96,6 +98,25 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     return m;
   };
 
+  // ---- The E30's custom kit (modelled in the Car Builder): front bumper, side skirts, rear
+  // bumper, in body colour ----
+  const kitParts = [
+    ...(t.frontBumper === 'custom' ? E30_KIT.front : []),
+    ...(t.sideSkirts === 'custom' ? E30_KIT.side : []),
+    ...(t.rearBumper === 'custom' ? E30_KIT.rear : []),
+  ];
+  if (kitParts.length && shape.id === 'e30') {
+    const pos = [];
+    for (const p of designPolys({ parts: kitParts }).paint) for (let k = 1; k < p.pts.length - 1; k++) pos.push(...p.pts[0], ...p.pts[k], ...p.pts[k + 1]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length).fill(1), 3)); // the paint uses vertex colours
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, paintMat);
+    m.castShadow = true;
+    g.add(m);
+  }
+
   // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
   const sf = shape.section(nose - 0.06);
   const yb = sf.bottom;
@@ -126,7 +147,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       const s = shape.section((za + zb) / 2);
       for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
     }
-  } else if (t.sideSkirts) {
+  } else if (t.sideSkirts && t.sideSkirts !== 'custom') {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;
