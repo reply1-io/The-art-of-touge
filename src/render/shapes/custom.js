@@ -53,7 +53,7 @@ function stockPolys(model) {
 }
 
 const DEG = Math.PI / 180;
-export const PART_TYPES = ['box', 'wedge', 'taper', 'cyl', 'ball'];
+export const PART_TYPES = ['box', 'wedge', 'taper', 'pyramid', 'cyl', 'ball'];
 export const MATS = {
   paint: null, // the car's paint, which you change in the tuning shop
   trim: TRIM,
@@ -134,6 +134,11 @@ function unitGeometry(part) {
     // Wedge: the top slopes down to the front edge (a bonnet, a windscreen, a spoiler).
     // (Every point of the top drops by how far forward it is: a sloped top, with its own corners.)
     if (part.type === 'wedge') pos.setY(i, y * (0.5 - pos.getZ(i)) - 0.5);
+    // Pyramid: a square base rising to a point in the middle of the top.
+    if (part.type === 'pyramid') {
+      pos.setX(i, pos.getX(i) * (1 - y));
+      pos.setZ(i, pos.getZ(i) * (1 - y));
+    }
     // Taper: the top is narrower and shorter than the bottom (a cabin, a roof).
     if (part.type === 'taper') {
       const t = 1 - (1 - (part.t ?? 0.65)) * y;

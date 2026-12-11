@@ -107,7 +107,7 @@ export function loadTuning() {
   delete out.frontBumper;
   delete out.rearBumper;
   // The track wing is for the E30s only.
-  if (BASE_CAR.id === 'civic' && out.wing === 'gt') out.wing = 'none';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   return out;
 }
 

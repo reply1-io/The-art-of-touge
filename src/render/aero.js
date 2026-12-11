@@ -27,8 +27,8 @@ export const WINGS = [
   ['gt', `Track wing +${DOWNFORCE.gt.lb} lb`], // E30s only (see wingsFor)
   ['huge', `Time attack +${DOWNFORCE.huge.lb} lb`],
 ];
-// The wings a car can have: the track wing is for the E30s, not the Civic.
-export const wingsFor = (carId) => WINGS.filter(([id]) => id !== 'gt' || carId !== 'civic');
+// The wings a car can have: the track wing is for the E30s only.
+export const wingsFor = (carId) => WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3');
 export const TOW_HOOKS = [
   ['none', 'None'],
   ['front', 'Front'],

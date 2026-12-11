@@ -257,7 +257,7 @@ const E30M3 = {
   sound: 's14',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC }; // (the S13 is off the list)
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13 };
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {

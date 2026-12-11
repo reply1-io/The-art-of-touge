@@ -6,7 +6,7 @@
 // a deep body-colour bumper with a wide intake and the indicators in its corners; a steep screen,
 // a short roof and a long sloping rear window down to a short, high boot with a lip spoiler; and
 // broad tail lamps either side of a dark garnish panel.
-import { WHITE, BLACK, TRIM, CHROME, UNDER, AMBER, mirror, both, lerpTable } from './poly.js';
+import { WHITE, BLACK, TRIM, CHROME, UNDER, AMBER, GLASS, mirror, both, lerpTable } from './poly.js';
 
 export const FRONT_AXLE = 1.22;
 export const REAR_AXLE = -1.255;
@@ -26,8 +26,7 @@ const DARK_RED = [0.3, 0.04, 0.05];
 const LENS = [0.86, 0.88, 0.9];
 const INK = [0.012, 0.012, 0.014];
 const SMOKE = [0.1, 0.1, 0.11];
-const GLASS = [0.06, 0.07, 0.09]; // dark tinted glass
-const SCREEN = [0.42, 0.42, 0.41]; // the windscreen catches the light
+const SCREEN = GLASS; // (the same glass all round, as on the other cars)
 const HOUSING = [0.5, 0.52, 0.55]; // light grey headlamp housings
 
 // Rounded corners in plan: the bumper and lamps wrap round on to the wings.
@@ -638,35 +637,38 @@ function detailPolys() {
       list.push({ pts: [at(xa, y0), at(xb, y0), at(xb, y1), at(xa, y1)], color, out });
     }
   };
-  // Lamp band across the top of the nose, under the bonnet's edge: a smoked housing either side,
-  // each with a clear outer lamp and two round projectors toward the middle, and the amber
-  // indicators wrapping round the corners. Black grille between the lamps.
-  const LY = [0.46, 0.555];
-  front(0.33, -0.33, LY[0], LY[1] - 0.006, INK, trim, 0.006);
-  for (const side of [1, -1]) {
-    front(side * 0.33, side * 0.79, LY[0], LY[1] - 0.004, HOUSING, trim, 0.006);
-    front(side * 0.66, side * 0.78, LY[0] + 0.012, LY[1] - 0.016, LENS, head, 0.009);
-    front(side * 0.79, side * 0.836, LY[0], LY[1] - 0.004, AMBER, trim, 0.006);
-    for (const cx of [0.47, 0.58]) {
-      const r = 0.03;
-      const cy = (LY[0] + LY[1]) / 2 - 0.003;
-      const pts = [];
-      for (let k = 0; k < 12; k++) {
-        const a = (k / 12) * Math.PI * 2;
-        const y = cy + Math.sin(a) * r;
-        const x = side * (cx + Math.cos(a) * r);
-        pts.push([x, y, frontZ(x, y) + 0.01]);
-      }
-      head.push({ pts, color: LENS, out: [0, RAKE * 0.5, 1] });
+  // The same, as a textured panel (a picture across it from u0 at x0 to u1 at x1), in strips
+  // that follow the nose round on to the wings. lamp: 'head' if it lights up.
+  const frontTex = (x0, x1, y0, y1, tex, u0 = 0, u1 = 1, lamp, lift = 0.007) => {
+    const n = Math.max(1, Math.ceil(Math.abs(x1 - x0) / 0.025));
+    const at = (x, y) => {
+      const z = frontZ(x, y);
+      const wrap = zAtX(Math.abs(x)) < faceZ(y);
+      return wrap ? [x + Math.sign(x) * lift, y, z] : [x, y, z + lift];
+    };
+    for (let k = 0; k < n; k++) {
+      const xa = x0 + ((x1 - x0) * k) / n;
+      const xb = x0 + ((x1 - x0) * (k + 1)) / n;
+      const ua = u0 + ((u1 - u0) * k) / n;
+      const ub = u0 + ((u1 - u0) * (k + 1)) / n;
+      decals.push({ tex, ...(lamp ? { lamp } : {}), pts: [at(xa, y0), at(xb, y0), at(xb, y1), at(xa, y1)], uv: [[ua, 0], [ub, 0], [ub, 1], [ua, 1]] });
     }
+  };
+  // Lamp band across the top of the nose, under the bonnet's edge: each headlamp a light grey
+  // housing with two round projectors toward the middle and a clear fluted lamp at its outer end,
+  // amber indicators round the corners, and the slatted grille slot between the lamps.
+  const LY = [0.46, 0.555];
+  frontTex(0.33, -0.33, LY[0], LY[1] - 0.006, 's13_grille');
+  for (const side of [1, -1]) {
+    frontTex(side * 0.33, side * 0.79, LY[0], LY[1] - 0.004, 's13_head', 0, 1, 'head');
+    frontTex(side * 0.79, side * 0.836, LY[0], LY[1] - 0.004, 's13_amber');
   }
   // The body-colour bumper below: a wide low intake, square vents in the corners, small amber
   // reflectors at the top corners and a thin black lip.
-  front(0.5, -0.5, 0.26, 0.35, INK);
-  for (const y of [0.29, 0.315]) front(0.49, -0.49, y, y + 0.007, TRIM, trim, 0.009);
+  frontTex(0.5, -0.5, 0.26, 0.35, 's13_vent');
   for (const side of [1, -1]) {
-    front(side * 0.58, side * 0.77, 0.27, 0.37, INK);
-    front(side * 0.66, side * 0.76, 0.395, 0.415, AMBER);
+    frontTex(side * 0.58, side * 0.77, 0.27, 0.37, 's13_vent', 0, 0.4);
+    frontTex(side * 0.66, side * 0.76, 0.395, 0.415, 's13_amber');
   }
   front(0.8, -0.8, 0.12, 0.135, BLACK);
   // Deep body-colour rear bumper.
@@ -683,10 +685,14 @@ function detailPolys() {
   const zt = TAIL_FACE - 0.006;
   const rear = (x0, x1, y0, y1, color, list = trim, z = zt) => list.push({ pts: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, out: [0, 0, -1] });
   rear(0.8, -0.8, 0.66, 0.82, BLACK, trim, zt + 0.001);
+  // The lamps and garnish across the tail: one picture (from behind, the car's left on the left),
+  // lit through its glow map.
+  {
+    const z = zt - 0.002;
+    const B = [[0.79, 0.67], [-0.79, 0.67], [-0.79, 0.81], [0.79, 0.81]];
+    decals.push({ tex: 's13_tail', glow: 's13_tail_glow', lamp: 'tail', pts: B.map(([x, y]) => [x, y, z]), uv: B.map(([x, y]) => [(0.79 - x) / 1.58, (y - 0.67) / 0.14]) });
+  }
   for (const side of [1, -1]) {
-    rear(side * 0.79, side * 0.36, 0.67, 0.81, RED, tail);
-    rear(side * 0.5, side * 0.37, 0.68, 0.72, LENS, trim, zt - 0.001); // reversing lamp
-    rear(side * 0.78, side * 0.66, 0.68, 0.72, AMBER, trim, zt - 0.001);
     // The lamps wrap round on to the rear quarters.
     const xq = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.006);
     tail.push({ pts: [[xq(TAIL_FACE + 0.04), 0.67, TAIL_FACE + 0.04], [xq(TAIL_FACE + 0.04), 0.81, TAIL_FACE + 0.04], [xq(TAIL_FACE + 0.12), 0.81, TAIL_FACE + 0.12], [xq(TAIL_FACE + 0.12), 0.67, TAIL_FACE + 0.12]], color: RED, out: [side, 0, -0.2] });
@@ -708,12 +714,10 @@ function detailPolys() {
     line(FRONT_AXLE + 0.37, faceZ(0.2) - 0.03, 0.2);
     // The headlamp wraps round the corner on to the wing: grey housing, amber at its back end.
     const xs = (z) => side * (lerpTable(HALF_WIDTH, z) + 0.008);
-    const lamp = (z0, z1, color) => trim.push({ pts: [[xs(z0), LY[0], z0], [xs(z1), LY[0], z1], [xs(z1), LY[1], z1], [xs(z0), LY[1], z0]], color, out: [side, 0, 0.1] });
-    lamp(1.640, 1.690, AMBER);
-    lamp(1.690, 1.745, HOUSING);
+    const z0 = 1.64;
+    const z1 = 1.745;
+    decals.push({ tex: 's13_amber', pts: [[xs(z0), LY[0], z0], [xs(z1), LY[0], z1], [xs(z1), LY[1], z1], [xs(z0), LY[1], z0]], uv: [[1, 0], [0, 0], [0, 1], [1, 1]] });
   }
-  rear(0.35, -0.35, 0.67, 0.81, DARK_RED, trim, zt - 0.001);
-  for (let y = 0.685; y < 0.8; y += 0.025) rear(0.35, -0.35, y, y + 0.006, [0.12, 0.02, 0.03], trim, zt - 0.002);
   // Side indicators, door handles, mirrors.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.848, 0.7, -0.2], [side * 0.848, 0.715, -0.2], [side * 0.848, 0.715, -0.34], [side * 0.848, 0.7, -0.34]], color: BLACK, out: [side, 0, 0] });
@@ -736,7 +740,6 @@ export function build() {
 
 export const S13_SHAPE = {
   id: 's13',
-  clay: true, // TEMP: all mid grey while the shape is being matched
   build,
   section,
   nose: NOSE,

@@ -239,7 +239,7 @@ function fmt(v) {
 
 function renderPanel() {
   const part = design.parts[selected];
-  const kinds = { box: 'Box', wedge: 'Wedge', taper: 'Taper', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
+  const kinds = { box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
   for (const b of document.querySelectorAll('#modes [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
@@ -410,6 +410,7 @@ const NEW = {
   box: { s: [0.6, 0.3, 0.8] },
   wedge: { s: [1.4, 0.4, 0.8] },
   taper: { s: [1.4, 0.5, 2], t: 0.65 },
+  pyramid: { s: [0.5, 0.4, 0.5] },
   cyl: { s: [0.3, 0.3, 0.3] },
   ball: { s: [0.3, 0.3, 0.3] },
 };
