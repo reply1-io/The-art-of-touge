@@ -101,6 +101,11 @@ export function loadTuning() {
   const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
   // Cars with their own flared body (the E30 M3) take no bolt-on widebody.
   if (BASE_CAR.noWidebody) out.widebody = false;
+  // The custom bumpers moved into the Front and Rear rows.
+  if (out.frontBumper === 'custom') out.frontLip = 'custom';
+  if (out.rearBumper === 'custom') out.diffuser = 'custom';
+  delete out.frontBumper;
+  delete out.rearBumper;
   // The track wing is for the E30s only.
   if (BASE_CAR.id === 'civic' && out.wing === 'gt') out.wing = 'none';
   return out;

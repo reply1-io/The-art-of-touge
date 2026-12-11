@@ -41,7 +41,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody', 'flareColor', 'limiterSpeed', 'frontBumper', 'rearBumper'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'widebody', 'flareColor', 'limiterSpeed'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -1190,11 +1190,9 @@ export class Shop {
       return [
         this.#section(
           'Body kit',
-          ...(CAR.id === 'e30' ? [this.#chips('Front bumper', 'frontBumper', [['stock', 'Stock'], ['custom', 'Custom']], t.frontBumper || 'stock')] : []),
-          this.#chips('Front', 'frontLip', LIPS, t.frontLip || 'none'),
+          this.#chips('Front', 'frontLip', [...LIPS.slice(0, 2), ...(CAR.id === 'e30' ? [['custom', 'Custom bumper']] : []), ...LIPS.slice(2)], t.frontLip || 'none'),
           this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(CAR.id === 'e30' ? [['custom', 'Custom']] : []), [true, 'Time attack']], typeof t.sideSkirts === 'string' ? t.sideSkirts : !!t.sideSkirts),
-          ...(CAR.id === 'e30' ? [this.#chips('Rear bumper', 'rearBumper', [['stock', 'Stock'], ['custom', 'Custom']], t.rearBumper || 'stock')] : []),
-          this.#chips('Rear diffuser', 'diffuser', [[false, 'Stock'], [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], !!t.diffuser),
+          this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(CAR.id === 'e30' ? [['custom', 'Custom bumper']] : []), [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], t.diffuser === 'custom' ? 'custom' : !!t.diffuser),
           ...(CAR.noWidebody ? [] : [this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody)]),
           this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'),
           this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. ${CAR.noWidebody ? 'Fitting a wing takes off the factory one.' : 'Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'}`),

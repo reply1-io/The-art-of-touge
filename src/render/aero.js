@@ -101,9 +101,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   // ---- The E30's custom kit (modelled in the Car Builder): front bumper, side skirts, rear
   // bumper, in body colour ----
   const kitParts = [
-    ...(t.frontBumper === 'custom' ? E30_KIT.front : []),
+    ...(t.frontLip === 'custom' ? E30_KIT.front : []),
     ...(t.sideSkirts === 'custom' ? E30_KIT.side : []),
-    ...(t.rearBumper === 'custom' ? E30_KIT.rear : []),
+    ...(t.diffuser === 'custom' ? E30_KIT.rear : []),
   ];
   if (kitParts.length && shape.id === 'e30') {
     const pos = [];
@@ -162,7 +162,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   }
 
   // ---- Rear diffuser: a ramp up under the bumper with fins hanging off it ----
-  if (t.diffuser) {
+  if (t.diffuser === true) {
     const sr = shape.section(tail + 0.1);
     const len = 0.8;
     const rise = 0.2;
@@ -343,7 +343,7 @@ export function aeroOf(t) {
   if (t.frontLip === 'splitter') parts.push(DOWNFORCE.splitter);
   if (t.frontLip === 'street') parts.push(DOWNFORCE.street);
   if (t.wing === 'gt') parts.push(DOWNFORCE.gt);
-  if (t.diffuser) parts.push(DOWNFORCE.diffuser);
+  if (t.diffuser === true) parts.push(DOWNFORCE.diffuser);
   if (t.wing === 'ducktail') parts.push(DOWNFORCE.ducktail);
   if (t.wing === 'huge') parts.push(DOWNFORCE.huge);
   let lbFront = 0;

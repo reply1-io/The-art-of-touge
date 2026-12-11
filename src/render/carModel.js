@@ -1146,15 +1146,15 @@ export class CarModel {
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
     if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody, tune.flareColor, tune.frontBumper, tune.rearBumper].join('|');
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody, tune.flareColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      if (this.valanceOff !== !!tune.diffuser || this.archCut !== !!tune.widebody) {
-        this.valanceOff = !!tune.diffuser;
+      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== !!tune.widebody) {
+        this.valanceOff = tune.diffuser === true;
         this.archCut = !!tune.widebody;
         this.#refreshBody();
       }

@@ -528,8 +528,6 @@ export const TUNABLE_DEFAULTS = {
   flareColor: '', // widebody fenders: '' = same as the body
   hoodPins: false,
   widebody: false,
-  frontBumper: 'stock', // 'custom': the E30's Car Builder kit
-  rearBumper: 'stock',
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
   wheelColor: 'silver', // rim colour (see wheelColorOf: falls back to the wheel's own colour)
