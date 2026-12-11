@@ -14,8 +14,8 @@ const OUT = Number(process.env.OUT || 0.85); // flare face: 1,690 mm across (M3:
 const INNER = 0.79; // slab's inner face, buried in the body
 const ARCH_Y = 0.305; // wheel centre height
 const ARCH_R = Number(process.env.ARCH_R || 0.38); // arch opening (body's own is 0.37)
-const F = { axle: 1.28, front: 1.76, back: 0.85, bottom: 0.218, frontBottom: 0.218, topFront: 0.725, topBack: 0.745 };
-const R = { axle: -1.29, front: -0.86, back: -1.72, bottom: 0.213, top: 0.755 };
+const F = { axle: 1.28, front: 1.68, back: 0.88, bottom: 0.218, frontBottom: 0.218, topFront: 0.72, topBack: 0.72 };
+const R = { axle: -1.29, front: -0.89, back: -1.69, bottom: 0.213, top: 0.72 };
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 // The arch as points from the back intersection with y = bottom, over the top, to the front one.
@@ -160,8 +160,8 @@ const parts = [];
   parts.push(topChamfer(R.front, R.top, R.back, R.top));
   // Square, sharp ends just past the wheel arch.
 }
-// Front wing side repeater, moved out onto the flare.
-parts.push({ type: 'box', p: [r3(OUT + 0.002), 0.675, 1.71], s: [0.006, 0.03, 0.08], r: [0, 0, 0], mat: 'color', color: '#ff9a1f', mirror: true, tag: 'm3flare' });
+// (The wing's own side repeater stays just ahead of the flare.)
+void ({ type: 'box', p: [r3(OUT + 0.002), 0.675, 1.71], s: [0.006, 0.03, 0.08], r: [0, 0, 0], mat: 'color', color: '#ff9a1f', mirror: true, tag: 'm3flare' });
 
 design.parts = design.parts.filter((p) => p.tag !== 'm3flare').concat(parts);
 fs.writeFileSync(FILE, src.slice(0, src.indexOf('{')) + JSON.stringify(design) + ';\n');
