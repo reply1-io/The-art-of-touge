@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
-import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName } from '../render/shapes/custom.js';
+import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces } from '../render/shapes/custom.js';
 import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
@@ -156,6 +156,8 @@ function partMeshes(part, i) {
 
 // light: only the shapes change (a drag), so the panel and its buttons stay as they are.
 function rebuild(light = false) {
+  // SYMMETRY on: every shape off the middle line has a live mirror twin on the other side.
+  if (design.sym) for (const q of design.parts) if (q.type !== 'stock' && Math.abs(q.p[0]) >= 0.02) q.mirror = true;
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear();
   meshes = design.parts.map((part, i) => partMeshes(part, i));
@@ -348,6 +350,7 @@ function nudge(k, dir) {
       q.p[k] = Math.round((part.p[k] + (q.p[k] - part.p[k]) * f) * 1000) / 1000;
     }
   }
+  mirrorToPartner(selected);
   rebuild(true);
   if (valEls[k]) valEls[k].textContent = fmt(arr[k]);
 }
@@ -722,6 +725,10 @@ function moveDrag(e) {
       else delete tg.part.edits;
     }
     activeDot.position.fromArray(partMesh(part).verts[drag.i]);
+  }
+  if (drag.kind === 'move' || drag.kind === 'size') {
+    mirrorToPartner(selected);
+    for (const m of drag.mates || []) mirrorToPartner(design.parts.indexOf(m.part));
   }
   rebuild(true);
 }
@@ -1181,6 +1188,8 @@ function syncTop() {
   $('name').value = design.name;
   $('base').value = design.base;
   $('paint').value = design.paint;
+  $('b-sym-live').classList.toggle('on', !!design.sym);
+  if (design.sym) shapeOpts.sym = true;
 }
 $('name').oninput = (e) => {
   design.name = e.target.value;
@@ -1259,6 +1268,67 @@ function mirrorEdits(part, from) {
   });
   return Object.keys(edits).length ? edits : undefined;
 }
+// ---------- SYMMETRY: everything done on one side is done on the other ----------
+// Your own shapes get a mirror twin (one shape drawn both sides). A stock body piece that is only
+// on one side (a door, a wing) has a partner piece on the other side: moving, sizing or turning
+// it does the same, mirrored, to its partner. Reshaping corners always mirrors while it is on.
+function partnerOf(i) {
+  const part = design.parts[i];
+  if (part?.type !== 'stock' || part.piece == null) return -1;
+  const pcs = stockPieces(part.model);
+  const c = pcs[part.piece]?.c;
+  if (!c || Math.abs(c[0]) < 0.05) return -1; // a piece across the middle is its own mirror
+  let best = -1;
+  let bd = 0.12;
+  design.parts.forEach((q, j) => {
+    if (j === i || q.type !== 'stock' || q.model !== part.model || q.piece == null) return;
+    const d = pcs[q.piece]?.c;
+    if (!d) return;
+    const dist = Math.hypot(d[0] + c[0], d[1] - c[1], d[2] - c[2]) + (pcs[q.piece].bucket === pcs[part.piece].bucket ? 0 : 1);
+    if (dist < bd) {
+      bd = dist;
+      best = j;
+    }
+  });
+  return best;
+}
+// Copy a stock piece's move, size and turn on to its partner, mirrored.
+function mirrorToPartner(i) {
+  if (!design.sym) return;
+  const j = partnerOf(i);
+  if (j < 0) return;
+  const a = design.parts[i];
+  const b = design.parts[j];
+  b.p = [-a.p[0], a.p[1], a.p[2]];
+  b.s = [...a.s];
+  b.r = [a.r[0], -a.r[1], -a.r[2]];
+}
+function setSymmetry(on) {
+  remember();
+  design.sym = on || undefined;
+  if (on) {
+    shapeOpts.sym = true;
+    // Shapes already made in left/right pairs become one shape with a mirror twin.
+    const drop = new Set();
+    design.parts.forEach((q, i) => {
+      if (q.type === 'stock' || q.mirror || drop.has(i) || Math.abs(q.p[0]) < 0.02) return;
+      design.parts.forEach((o, j) => {
+        if (j === i || drop.has(j) || o.type !== q.type || o.mirror) return;
+        if (Math.hypot(o.p[0] + q.p[0], o.p[1] - q.p[1], o.p[2] - q.p[2]) < 0.03 && Math.hypot(o.s[0] - q.s[0], o.s[1] - q.s[1], o.s[2] - q.s[2]) < 0.03) drop.add(j);
+      });
+    });
+    if (drop.size) {
+      const sel = design.parts[selected];
+      design.parts = design.parts.filter((_, i) => !drop.has(i));
+      selected = sel ? design.parts.indexOf(sel) : -1;
+    }
+  }
+  $('b-sym-live').classList.toggle('on', !!design.sym);
+  rebuild();
+  toast(on ? 'SYMMETRY on: what you do on one side happens on the other' : 'SYMMETRY off');
+}
+$('b-sym-live').onclick = () => setSymmetry(!design.sym);
+
 $('b-mirror-all').onclick = () => {
   // Named by what you can see: the side of the car facing the camera, and the far side.
   const near = Math.sign(camera.position.x - controls.target.x) || 1;
