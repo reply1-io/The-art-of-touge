@@ -1,5 +1,6 @@
 import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
+import { MY_S13 } from './builder/myS13.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
 
@@ -144,8 +145,10 @@ const CIVIC = {
 const S13 = {
   ...E30,
   id: 's13',
-  shape: 's13',
-  name: "Nissan Silvia K's (S13)",
+  // The body you built in the Car Builder.
+  shape: MY_S13.id,
+  design: MY_S13,
+  name: 'S13 Silvia',
   blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1240, // with driver and fuel
@@ -196,7 +199,7 @@ const S13 = {
   brakeTorqueFront: 1700,
   brakeTorqueRear: 900,
   handbrakeTorque: 1900,
-  paint: 0xe9e9e4, // white
+  paint: 0xb51a00, // red, as built
   engineName: 'SR20DET',
   engineKg: 155,
   sound: 'sr20',

@@ -1,4 +1,5 @@
 import { MY_M3 } from './myM3.js';
+import { MY_S13 } from './myS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
 // garage and drive it. Works by touch: tap a shape to pick it, then drag it to move it, drag its
 // handles to size it, or drag its corners to reshape it (the E30 and RX-7 bodies too).
@@ -23,6 +24,7 @@ const SETTINGS = 'touge.settings.v4';
 function blank(start = 'e30') {
   // The game's own My M3, exactly as it ships, to carry on from.
   if (start === 'mym3') return { ...structuredClone(MY_M3), id: newId() };
+  if (start === 'mys13') return { ...structuredClone(MY_S13), id: newId() };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
@@ -1848,7 +1850,7 @@ $('b-cars').onclick = () => {
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="s13">THE S13</button><button type="button" data-start="civic">THE CIVIC</button></div>`);
+      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="mys13">S13 SILVIA</button><button type="button" data-start="s13">PLAIN S13</button><button type="button" data-start="civic">THE CIVIC</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         remember();
