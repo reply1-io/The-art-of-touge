@@ -762,6 +762,14 @@ document.addEventListener(
       }
       return;
     }
+    if (boxOn && e.target === renderer.domElement && e.isPrimary) {
+      boxStart = [e.clientX, e.clientY];
+      drawBox(e);
+      e.stopPropagation();
+      e.preventDefault();
+      controls.enabled = false;
+      return;
+    }
     if (drag || !startDrag(e)) return;
     e.stopPropagation();
     e.preventDefault();
@@ -772,9 +780,14 @@ document.addEventListener(
 window.addEventListener('pointermove', (e) => {
   if (sketchPen && e.isPrimary) sketchMove(e);
   else if (stroke && e.isPrimary) moveStroke(e);
+  else if (boxStart && e.isPrimary) drawBox(e);
   else if (drag && e.isPrimary) moveDrag(e);
 });
-const endDrag = () => {
+const endDrag = (e) => {
+  if (boxStart) {
+    finishBox(e);
+    return;
+  }
   if (sketchPen) {
     sketchUp();
     return;
@@ -797,6 +810,71 @@ window.addEventListener('pointercancel', endDrag);
 controls.addEventListener('change', () => {
   if (mode === 'size' && !drag) showHandles();
 });
+
+// ---------- Box select (like Stud.io): drag a box and everything inside is picked as one group ----------
+let boxOn = false;
+let boxStart = null;
+let boxEnd = null;
+function drawBox(e) {
+  boxEnd = [e.clientX, e.clientY];
+  const el = $('boxsel');
+  el.style.display = 'block';
+  el.style.left = `${Math.min(boxStart[0], boxEnd[0])}px`;
+  el.style.top = `${Math.min(boxStart[1], boxEnd[1])}px`;
+  el.style.width = `${Math.abs(boxEnd[0] - boxStart[0])}px`;
+  el.style.height = `${Math.abs(boxEnd[1] - boxStart[1])}px`;
+}
+// A shape counts as inside when its middle is inside the box.
+function partCentreScreen(i) {
+  const box = new THREE.Box3();
+  for (const m of meshes[i] || []) {
+    m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox);
+  }
+  const c = box.isEmpty() ? new THREE.Vector3(...design.parts[i].p) : box.getCenter(new THREE.Vector3());
+  const p = c.project(camera);
+  if (p.z > 1) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+}
+function finishBox() {
+  $('boxsel').style.display = 'none';
+  controls.enabled = true;
+  const a = boxStart;
+  const b = boxEnd || a;
+  boxStart = boxEnd = null;
+  const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
+  const [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+  if (x1 - x0 < 8 && y1 - y0 < 8) return; // just a tap
+  const inside = [];
+  design.parts.forEach((q, i) => {
+    const s = partCentreScreen(i);
+    if (s && s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1) inside.push(i);
+  });
+  if (!inside.length) {
+    toast('Nothing in the box');
+    return;
+  }
+  remember();
+  if (inside.length > 1) {
+    // Adding to the group you are building, or a new group of everything in the box.
+    const g = grouping && selected >= 0 ? design.parts[selected].g : `g${Date.now().toString(36)}`;
+    for (const i of inside) design.parts[i].g = g;
+  }
+  if (!(grouping && selected >= 0)) selected = inside[0];
+  setBox(false);
+  rebuild();
+  toast(inside.length > 1 ? `${inside.length} shapes picked as a group: move or size them together` : 'Picked 1 shape');
+}
+function setBox(on) {
+  boxOn = on;
+  $('b-box').classList.toggle('on', on);
+  $('b-box').textContent = on ? 'BOX: DRAG NOW' : 'BOX SELECT';
+}
+$('b-box').onclick = () => {
+  setBox(!boxOn);
+  if (boxOn) toast('Drag a box around the shapes you want (two fingers still spin the view)');
+};
 
 // ---------- Picking a shape by tapping it ----------
 let down = null;
@@ -1590,6 +1668,7 @@ window.__builder = {
     const r = renderer.domElement.getBoundingClientRect();
     return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
   },
+  partCentreScreen: (i) => partCentreScreen(i),
   partScreen: (i) => {
     const p = new THREE.Vector3(...design.parts[i].p).project(camera);
     const r = renderer.domElement.getBoundingClientRect();

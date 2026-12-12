@@ -58,6 +58,7 @@
       #wheel { width: 120px; height: 120px; border-radius: 50%; touch-action: none; }
       #dark { width: 100%; }
       #swatch { width: 44px; height: 30px; border-radius: 8px; border: 1px solid #3a404a; }
+      #boxsel { position: fixed; border: 2px dashed #e8a33d; background: rgba(232,163,61,0.12); pointer-events: none; display: none; z-index: 5; }
       #hint { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); text-align: center; color: #8b93a0; pointer-events: none; }
     </style>
   </head>
@@ -100,8 +101,10 @@
       <button type="button" id="b-view">VIEW</button>
       <button type="button" id="b-mirror-all">MIRROR</button>
       <button type="button" id="b-sym-live">SYMMETRY</button>
+      <button type="button" id="b-box">BOX SELECT</button>
       <button type="button" id="b-code">CODE</button>
     </div>
+    <div id="boxsel"></div>
     <div id="hint">Tap a shape to pick it · then drag it, its handles or its corners · drag empty space to look around · pinch to zoom</div>
     <div id="panel">
       <div class="lbl" id="pname" style="margin: 0 2px 4px"></div>
