@@ -86,16 +86,6 @@ function carbon() {
   return carbonTex;
 }
 
-const decalMats = {};
-function decalMat(name) {
-  if (decalMats[name]) return decalMats[name];
-  const t = typeof document === 'undefined' ? null : new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`);
-  if (t) {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-  }
-  return (decalMats[name] = new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
-}
 let grilleTex = null;
 function grilleTexture() {
   if (grilleTex || typeof document === 'undefined') return grilleTex;
@@ -165,14 +155,6 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       };
       mesh(polys.paint, paintMat, true);
       mesh(polys.trim, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), false);
-      // Photo-textured faces (the S13's framed grille openings).
-      for (const d of polys.decals) {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute([...d.pts[0], ...d.pts[1], ...d.pts[2]], 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute([...d.uv[0], ...d.uv[1], ...d.uv[2]], 2));
-        geo.computeVertexNormals();
-        g.add(new THREE.Mesh(geo, decalMat(d.tex)));
-      }
       // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
       if (polys.grille.length) {
         const pos = [];

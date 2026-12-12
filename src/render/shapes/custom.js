@@ -657,8 +657,8 @@ const unitZ = (n) => n[2] / (Math.hypot(...n) || 1);
 const texDir = (part) => (part.texFace === 'back' ? -1 : part.texFace === 'front' ? 1 : part.p[2] >= 0 ? 1 : -1);
 function texFrames(design, cuts) {
   const frames = new Map(); // key -> { x0, x1, y0, y1 } (x as |x| unless whole)
-  design.parts.forEach((part, pi) => {
-    if (!part.tex || part.tex === 'trim' || part.cut || part.type === 'stock') return;
+  for (const part of design.parts) {
+    if (!part.tex || part.tex === 'trim' || part.cut || part.type === 'stock') continue;
     const dir = texDir(part);
     for (const mirrored of copies(part)) {
       const { verts, faces } = finalMesh(part, mirrored, cuts);
@@ -667,7 +667,7 @@ function texFrames(design, cuts) {
         const n = normal(pts);
         if (unitZ(n) * dir < 0.6) continue;
         for (const q of pts) {
-          const key = texKey(part, pi, q[0] >= 0 ? 1 : -1);
+          const key = part.texWhole ? `${part.tex}|whole` : `${part.tex}|${q[0] >= 0 ? 1 : -1}`;
           const x = part.texWhole ? q[0] : Math.abs(q[0]);
           const F = frames.get(key) || { x0: 9, x1: -9, y0: 9, y1: -9 };
           F.x0 = Math.min(F.x0, x);
@@ -678,18 +678,15 @@ function texFrames(design, cuts) {
         }
       }
     }
-  });
+  }
   return frames;
 }
-// Which picture frame a face belongs to. texEach: every part its own picture (each grille
-// opening framed on its own) instead of sharing one with the parts of the same picture.
-const texKey = (part, pi, side) => `${part.tex}|${part.texEach ? pi : ''}|${part.texWhole ? 'whole' : side}`;
 
 export function designPolys(design) {
   const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [], decals: [] };
   const cuts = cutters(design);
   const frames = texFrames(design, cuts);
-  for (const [pi, part] of design.parts.entries()) {
+  for (const part of design.parts) {
     if (part.cut) continue;
     for (const mirrored of copies(part)) {
       const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
@@ -724,7 +721,7 @@ export function designPolys(design) {
           }
           if (unitZ(n) * dir >= 0.6) {
             const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
-            const F = frames.get(texKey(part, pi, side));
+            const F = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
             if (F) {
               const uv = pts.map((q) => {
                 let u;
