@@ -108,6 +108,14 @@ export function loadTuning() {
   delete out.rearBumper;
   // The track wing is for the E30s only.
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
+  // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
+  // bumpers, skirts, hood and wing).
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : [];
+  if (out.frontLip === 'custom' && !kit.includes('front')) out.frontLip = 'none';
+  if (out.sideSkirts === 'custom' && !kit.includes('side')) out.sideSkirts = false;
+  if (out.diffuser === 'custom' && !kit.includes('rear')) out.diffuser = false;
+  if (out.hood === 'custom' && !kit.includes('hood')) out.hood = 'stock';
+  if (out.wing === 'custom' && !kit.includes('wing')) out.wing = 'none';
   return out;
 }
 

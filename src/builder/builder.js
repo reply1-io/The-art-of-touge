@@ -1,5 +1,6 @@
 import { MY_M3 } from './myM3.js';
 import { MY_S13 } from './myS13.js';
+import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
 // garage and drive it. Works by touch: tap a shape to pick it, then drag it to move it, drag its
 // handles to size it, or drag its corners to reshape it (the E30 and RX-7 bodies too).
@@ -24,7 +25,8 @@ const SETTINGS = 'touge.settings.v4';
 function blank(start = 'e30') {
   // The game's own My M3, exactly as it ships, to carry on from.
   if (start === 'mym3') return { ...structuredClone(MY_M3), id: newId() };
-  if (start === 'mys13') return { ...structuredClone(MY_S13), id: newId() };
+  // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
+  if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId() };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
