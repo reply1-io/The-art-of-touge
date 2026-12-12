@@ -652,7 +652,8 @@ export function triLook(part, meta) {
 // the car share it, laid flat across all of them (the S13's two-piece tail lamp is one picture);
 // each side is a mirror image, from the inner end out. texWhole: one picture across both sides
 // (a badge that must read the right way round). lamp: 'head' | 'tail' glows when lit (glow:
-// its own glow picture). tex: 'trim' is the rubber moulding instead.
+// its own glow picture). texY: [bottom, top] heights of the picture, if not the whole face.
+// tex: 'trim' is the rubber moulding instead.
 const unitZ = (n) => n[2] / (Math.hypot(...n) || 1);
 const texDir = (part) => (part.texFace === 'back' ? -1 : part.texFace === 'front' ? 1 : part.p[2] >= 0 ? 1 : -1);
 function texFrames(design, cuts) {
@@ -721,7 +722,10 @@ export function designPolys(design) {
           }
           if (unitZ(n) * dir >= 0.6) {
             const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
-            const F = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
+            const F0 = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
+            // texY: [bottom, top] of the picture when part of the face is hidden in the body
+            // (the S13's grille piece reaches up under the bonnet).
+            const F = F0 && part.texY ? { ...F0, y0: part.texY[0], y1: part.texY[1] } : F0;
             if (F) {
               const uv = pts.map((q) => {
                 let u;
