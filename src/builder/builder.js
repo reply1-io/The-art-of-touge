@@ -46,10 +46,12 @@ let selected = -1;
 let mode = 'move';
 const steps = { move: 0.05, size: 0.05, turn: 5 };
 const undoStack = [];
+const redoStack = []; // what UNDO took back, for REDO
 
 function remember() {
   undoStack.push(JSON.stringify(design));
   if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0; // a new change: what was undone can't be redone any more
 }
 function saveDraft() {
   try {
@@ -1196,11 +1198,84 @@ $('paint').oninput = (e) => {
 };
 $('b-undo').onclick = () => {
   if (!undoStack.length) return toast('Nothing to undo');
+  redoStack.push(JSON.stringify(design));
   design = JSON.parse(undoStack.pop());
   if (selected >= design.parts.length) selected = -1;
   syncTop();
   buildWheels();
   rebuild();
+};
+$('b-redo').onclick = () => {
+  if (!redoStack.length) return toast('Nothing to redo');
+  undoStack.push(JSON.stringify(design));
+  design = JSON.parse(redoStack.pop());
+  if (selected >= design.parts.length) selected = -1;
+  syncTop();
+  buildWheels();
+  rebuild();
+};
+
+// ---------- Mirror one whole side of the car on to the other ----------
+// from: +1 copies the +x side on to the -x side, -1 the other way.
+// Shapes on the side being copied get a mirror copy; shapes on the other side are replaced by
+// it; shapes across the middle (the stock body's pieces too) have their reshaping mirrored.
+function mirrorSide(from) {
+  remember();
+  const keep = [];
+  for (const part of design.parts) {
+    const x = part.p[0];
+    const across = part.type === 'stock' || Math.abs(x) < 0.02;
+    if (across) {
+      if (part.edits) part.edits = mirrorEdits(part, from);
+      keep.push(part);
+    } else if (part.mirror || Math.sign(x) === from) {
+      part.mirror = true;
+      keep.push(part);
+    }
+    // (a shape only on the other side is dropped: the copy takes its place)
+  }
+  design.parts = keep;
+  selected = -1;
+  rebuild();
+}
+// A shape's reshaping, with each corner on the copied side also applied to its mirror image.
+function mirrorEdits(part, from) {
+  const base = baseMesh(part);
+  const edits = {};
+  base.verts.forEach((v, j) => {
+    const e = part.edits[j];
+    const side = Math.sign(Math.round(v[0] * 1000));
+    if (side === 0) {
+      // on the middle line: keep its up/down and along, centred
+      if (e) edits[j] = [0, e[1], e[2]];
+    } else if (side === from && e) edits[j] = e;
+  });
+  base.verts.forEach((v, j) => {
+    if (Math.sign(Math.round(v[0] * 1000)) !== from) return;
+    const m = base.mirror[j];
+    if (m < 0) return;
+    const e = part.edits[j];
+    if (e) edits[m] = [-e[0], e[1], e[2]];
+  });
+  return Object.keys(edits).length ? edits : undefined;
+}
+$('b-mirror-all').onclick = () => {
+  // Named by what you can see: the side of the car facing the camera, and the far side.
+  const near = Math.sign(camera.position.x - controls.target.x) || 1;
+  modal(`<div class="row"><strong style="flex:1">MIRROR ONE SIDE ON TO THE OTHER</strong></div>
+    <p class="lbl">Everything on the side you pick is copied over the other side (UNDO puts it back). Spin the view to choose which side faces you.</p>
+    <div class="row"><button type="button" id="m-near" class="go">THIS SIDE ▶ FAR SIDE</button><button type="button" id="m-far" class="go">FAR SIDE ▶ THIS SIDE</button><button type="button" id="m-close">CANCEL</button></div>`);
+  $('m-near').onclick = () => {
+    $('modal').classList.remove('open');
+    mirrorSide(near);
+    toast('The side facing you is mirrored on to the far side');
+  };
+  $('m-far').onclick = () => {
+    $('modal').classList.remove('open');
+    mirrorSide(-near);
+    toast('The far side is mirrored on to the side facing you');
+  };
+  $('m-close').onclick = () => $('modal').classList.remove('open');
 };
 $('b-ghost').onclick = () => {
   ghostOn = !ghostOn;
@@ -1250,7 +1325,22 @@ $('b-drive').onclick = () => {
   }
   location.href = './index.html';
 };
-$('b-back').onclick = () => (location.href = './index.html');
+$('b-back').onclick = () => {
+  autosave();
+  location.href = './index.html';
+};
+// Closing the builder (leaving it, switching away, closing the tab) saves the car to MY CARS.
+function autosave() {
+  if (!design?.parts?.length) return;
+  if (!design.name.trim()) design.name = 'My car';
+  try {
+    saveDesign(JSON.parse(JSON.stringify(design)));
+  } catch {
+    // (storage full or blocked: the draft is still kept)
+  }
+}
+window.addEventListener('pagehide', autosave);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && autosave());
 
 if (STANDALONE) {
   $('b-back').style.display = 'none';
