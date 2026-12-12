@@ -659,6 +659,7 @@ function startDrag(e) {
   } else return false;
   // The rest of its group, as they were when the drag began.
   drag.mates = groupMates(selected).map((j) => ({ part: design.parts[j], p0: [...design.parts[j].p], s0: [...design.parts[j].s] }));
+  if (drag.kind === 'move' && snapOn) startSnap(drag);
   remember();
   return true;
 }
@@ -675,6 +676,14 @@ function moveDrag(e) {
     // ...and the rest of its group the same way.
     const dp = part.p.map((v, k) => v - drag.p0[k]);
     for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k]));
+    if (drag.snap) {
+      const off = snapOffset(drag.snap, dp);
+      if (off.some((v) => v)) {
+        part.p = part.p.map((v, k) => mm(v + off[k]));
+        for (const m of drag.mates) m.part.p = m.part.p.map((v, k) => mm(v + off[k]));
+      }
+      selBox.material.color.set(off.some((v) => v) ? 0x4fd18b : 0xffd23f);
+    }
   } else if (drag.kind === 'size') {
     const t = alongLine(drag.o, drag.dir);
     if (t == null) return;
@@ -800,6 +809,7 @@ const endDrag = (e) => {
   }
   if (!drag) return;
   drag = null;
+  selBox.material.color.set(0xffd23f);
   controls.enabled = true;
   activeDot.visible = false;
   showHandles();
@@ -810,6 +820,74 @@ window.addEventListener('pointercancel', endDrag);
 controls.addEventListener('change', () => {
   if (mode === 'size' && !drag) showHandles();
 });
+
+// ---------- Snap: a moved shape jumps flush against the shapes next to it ----------
+// Works on the boxes around each shape: when a side of the moving shape (or group) comes close
+// to a side of another shape, it slides the rest of the way so they touch (or line up).
+let snapOn = (() => {
+  try {
+    return localStorage.getItem('builder-snap') !== '0';
+  } catch {
+    return true;
+  }
+})();
+function boxOf(part, mirrored = false) {
+  const b = new THREE.Box3();
+  for (const v of partMesh(part, mirrored).verts) b.expandByPoint(new THREE.Vector3(...v));
+  return b;
+}
+function startSnap(d) {
+  const moving = new Set([selected, ...groupMates(selected)]);
+  const self = new THREE.Box3();
+  for (const i of moving) self.union(boxOf(design.parts[i]));
+  const others = [];
+  design.parts.forEach((q, i) => {
+    if (!moving.has(i)) for (const m of copies(q)) others.push(boxOf(q, m));
+  });
+  // A mirrored shape can butt up against its own copy across the middle.
+  const part = design.parts[selected];
+  if (part.mirror && moving.size === 1) others.push(boxOf(part, true));
+  d.snap = { self, others, mirrorSelf: part.mirror && moving.size === 1 };
+}
+function snapOffset(sn, dp) {
+  const a = sn.self.clone().translate(new THREE.Vector3(...dp));
+  const tol = camera.position.distanceTo(controls.target) * 0.012;
+  const off = [0, 0, 0];
+  const others = sn.mirrorSelf ? [...sn.others.slice(0, -1), new THREE.Box3(new THREE.Vector3(-a.max.x, a.min.y, a.min.z), new THREE.Vector3(-a.min.x, a.max.y, a.max.z))] : sn.others;
+  for (let k = 0; k < 3; k++) {
+    let best = tol;
+    for (const b of others) {
+      // Only shapes that are beside this one (overlapping on the other two directions).
+      let beside = true;
+      for (let j = 0; j < 3; j++)
+        if (j !== k && (a.max.getComponent(j) < b.min.getComponent(j) - tol || a.min.getComponent(j) > b.max.getComponent(j) + tol)) beside = false;
+      if (!beside) continue;
+      const amin = a.min.getComponent(k), amax = a.max.getComponent(k), bmin = b.min.getComponent(k), bmax = b.max.getComponent(k);
+      // Mirror copy across the middle: the gap closes from both sides, so only half the move is needed.
+      const half = sn.mirrorSelf && b === others[others.length - 1] && k === 0 ? 0.5 : 1;
+      for (const c of [bmax - amin, bmin - amax, bmin - amin, bmax - amax]) {
+        if (Math.abs(c * half) < Math.abs(best)) {
+          best = c * half;
+          off[k] = c * half;
+        }
+      }
+    }
+  }
+  return off;
+}
+function setSnap(on) {
+  snapOn = on;
+  try {
+    localStorage.setItem('builder-snap', on ? '1' : '0');
+  } catch {}
+  $('b-snap').classList.toggle('on', on);
+  $('b-snap').textContent = on ? 'SNAP: ON' : 'SNAP: OFF';
+}
+setSnap(snapOn);
+$('b-snap').onclick = () => {
+  setSnap(!snapOn);
+  toast(snapOn ? 'Snap on: shapes jump flush against each other when they get close' : 'Snap off: shapes move freely');
+};
 
 // ---------- Box select (like Stud.io): drag a box and everything inside is picked as one group ----------
 let boxOn = false;
@@ -1647,6 +1725,7 @@ window.__builder = {
     return design;
   },
   sketch: () => ({ pen: !!sketchPen, view: sketchView, size: [pad.width, pad.height] }),
+  rebuild: () => rebuild(),
   select: (i) => {
     selected = i;
     showSelection();
