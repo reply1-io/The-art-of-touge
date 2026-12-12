@@ -665,6 +665,7 @@ function startDrag(e) {
   // The rest of its group, as they were when the drag began.
   drag.mates = groupMates(selected).map((j) => ({ part: design.parts[j], p0: [...design.parts[j].p], s0: [...design.parts[j].s] }));
   if (drag.kind === 'move' && snapOn) startSnap(drag);
+  if (drag.kind === 'corner' && snapOn) drag.cornerSnap = cornerTargets(new Set(drag.targets.map((t) => design.parts.indexOf(t.part))));
   remember();
   return true;
 }
@@ -719,6 +720,13 @@ function moveDrag(e) {
     const p = onSheet(drag.plane);
     if (!p) return;
     const dw = p.sub(drag.start);
+    // SNAP: the corner jumps onto a corner of another shape when it gets close.
+    if (drag.cornerSnap) {
+      const want = new THREE.Vector3(...drag.c0).add(dw);
+      const hit = nearestCorner(drag.cornerSnap, want, camera.position.distanceTo(controls.target) * 0.015);
+      if (hit) dw.subVectors(hit, new THREE.Vector3(...drag.c0));
+      activeDot.material.color.set(hit ? 0x4fd18b : 0xff3b30);
+    }
     const R = shapeOpts.soft;
     const c0 = drag.c0;
     // The corner you hold and its mirror image, wherever they are (in this piece or the next).
@@ -817,6 +825,7 @@ const endDrag = (e) => {
   selBox.material.color.set(0xffd23f);
   controls.enabled = true;
   activeDot.visible = false;
+  activeDot.material.color.set(0xff3b30);
   showHandles();
 };
 window.addEventListener('pointerup', endDrag);
@@ -853,10 +862,63 @@ function startSnap(d) {
   const part = design.parts[selected];
   if (part.mirror && moving.size === 1) others.push(boxOf(part, true));
   d.snap = { self, others, mirrorSelf: part.mirror && moving.size === 1 };
+  // Corners too: a corner of the moving shape(s) can land exactly on a corner of another.
+  d.snap.mine = [];
+  for (const i of moving) for (const v of partMesh(design.parts[i]).verts) d.snap.mine.push(new THREE.Vector3(...v));
+  if (d.snap.mine.length > 400) d.snap.mine = d.snap.mine.filter((_, k) => k % Math.ceil(d.snap.mine.length / 400) === 0);
+  d.snap.corners = cornerTargets(moving);
+}
+// Every corner of the shapes not in 'skip' (and their mirror copies), bucketed for quick lookups.
+function cornerTargets(skip) {
+  const cell = 0.05;
+  const grid = new Map();
+  design.parts.forEach((q, i) => {
+    if (skip.has(i)) return;
+    for (const m of copies(q))
+      for (const v of partMesh(q, m).verts) {
+        const k = v.map((x) => Math.floor(x / cell)).join(',');
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(new THREE.Vector3(...v));
+      }
+  });
+  return { cell, grid };
+}
+function nearestCorner({ cell, grid }, p, tol) {
+  let best = null;
+  let bd = tol;
+  const r = Math.ceil(tol / cell);
+  const c = [p.x, p.y, p.z].map((x) => Math.floor(x / cell));
+  for (let a = -r; a <= r; a++)
+    for (let b = -r; b <= r; b++)
+      for (let e = -r; e <= r; e++)
+        for (const v of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) || []) {
+          const d = v.distanceTo(p);
+          if (d < bd) {
+            bd = d;
+            best = v;
+          }
+        }
+  return best;
 }
 function snapOffset(sn, dp) {
-  const a = sn.self.clone().translate(new THREE.Vector3(...dp));
   const tol = camera.position.distanceTo(controls.target) * 0.012;
+  // Corner onto corner first: that makes the two shapes meet exactly, with no seam.
+  {
+    const shift = new THREE.Vector3(...dp);
+    let best = null;
+    let bd = tol;
+    const q = new THREE.Vector3();
+    for (const v of sn.mine) {
+      q.copy(v).add(shift);
+      const hit = nearestCorner(sn.corners, q, bd);
+      if (hit) {
+        bd = hit.distanceTo(q);
+        best = hit.clone().sub(q);
+      }
+    }
+    if (best) return best.toArray();
+  }
+  const a = sn.self.clone().translate(new THREE.Vector3(...dp));
   const off = [0, 0, 0];
   const others = sn.mirrorSelf ? [...sn.others.slice(0, -1), new THREE.Box3(new THREE.Vector3(-a.max.x, a.min.y, a.min.z), new THREE.Vector3(-a.min.x, a.max.y, a.max.z))] : sn.others;
   for (let k = 0; k < 3; k++) {
@@ -880,6 +942,82 @@ function snapOffset(sn, dp) {
   }
   return off;
 }
+// SEAL: every corner that is nearly touching a corner of another shape is pulled onto it, so
+// the shapes meet exactly and the little seams between them close. (Undoable.)
+function sealGaps(tol = 0.025) {
+  const pts = []; // { i, j, v, fixed }
+  design.parts.forEach((q, i) => {
+    if (EXTRUDED(q) && q.bevel > 0) return;
+    for (const m of copies(q)) partMesh(q, m).verts.forEach((v, j) => pts.push({ i, j, v: new THREE.Vector3(...v), fixed: m }));
+  });
+  const cell = tol;
+  const grid = new Map();
+  const key = (v) => [v.x, v.y, v.z].map((x) => Math.floor(x / cell));
+  pts.forEach((p, n) => {
+    const k = key(p.v).join(',');
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(n);
+  });
+  // Groups of corners from different shapes that are within tol of each other.
+  const parent = pts.map((_, n) => n);
+  const find = (n) => (parent[n] === n ? n : (parent[n] = find(parent[n])));
+  pts.forEach((p, n) => {
+    const c = key(p.v);
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (let e = -1; e <= 1; e++)
+          for (const o of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) || []) {
+            if (o <= n || pts[o].i === p.i) continue;
+            // Pieces of the same stock body already meet exactly.
+            const A = design.parts[p.i], B = design.parts[pts[o].i];
+            if (A.type === 'stock' && B.type === 'stock' && A.model === B.model) continue;
+            if (pts[o].v.distanceTo(p.v) < tol) parent[find(o)] = find(n);
+          }
+  });
+  const groups = new Map();
+  pts.forEach((p, n) => {
+    const r = find(n);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(p);
+  });
+  const moves = new Map(); // part -> { corner: world delta }
+  let count = 0;
+  for (const g of groups.values()) {
+    if (new Set(g.map((p) => p.i)).size < 2) continue;
+    // Mirror copies can't be moved on their own, so they pin the spot; otherwise meet halfway.
+    const pins = g.filter((p) => p.fixed);
+    const src = pins.length ? pins : g;
+    const target = src.reduce((t, p) => t.add(p.v), new THREE.Vector3()).divideScalar(src.length);
+    for (const p of g) {
+      if (p.fixed) continue;
+      const d = target.clone().sub(p.v);
+      if (d.lengthSq() < 1e-10) continue;
+      if (!moves.has(p.i)) moves.set(p.i, {});
+      moves.get(p.i)[p.j] = d;
+      count++;
+    }
+  }
+  if (!count) return 0;
+  remember();
+  for (const [i, m] of moves) {
+    const q = design.parts[i];
+    const toLocal = new THREE.Matrix3().setFromMatrix4(partMatrix(q)).invert();
+    const edits = { ...(q.edits || {}) };
+    for (const [j, d] of Object.entries(m)) {
+      const l = d.clone().applyMatrix3(toLocal);
+      const e = edits[j] || [0, 0, 0];
+      edits[j] = [e[0] + l.x, e[1] + l.y, e[2] + l.z].map((x) => Math.round(x * 10000) / 10000);
+    }
+    q.edits = edits;
+  }
+  rebuild();
+  return count;
+}
+$('b-seal').onclick = () => {
+  const n = sealGaps();
+  toast(n ? `Sealed: ${n} corners pulled together so the shapes meet (UNDO to put them back)` : 'No gaps to seal: the shapes already meet');
+};
+
 function setSnap(on) {
   snapOn = on;
   try {
