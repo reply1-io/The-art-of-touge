@@ -873,7 +873,7 @@ function setBox(on) {
 }
 $('b-box').onclick = () => {
   setBox(!boxOn);
-  if (boxOn) toast('Drag a box around the shapes you want (two fingers still spin the view)');
+  if (boxOn) toast('Drag a box around the shapes you want (tap BOX SELECT again to cancel)');
 };
 
 // ---------- Picking a shape by tapping it ----------
