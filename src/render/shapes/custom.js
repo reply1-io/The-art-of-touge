@@ -646,9 +646,46 @@ export function triLook(part, meta) {
 }
 
 // The design's parts as polygons, sorted the way CarModel wants them.
+// PHOTO TEXTURES on built parts: a part with tex: '<picture>' shows that picture (public/textures)
+// on its faces that look out of the front (or, for a part at the back of the car, out of the
+// back; texFace: 'front' | 'back' says which). Parts with the same picture on the same side of
+// the car share it, laid flat across all of them (the S13's two-piece tail lamp is one picture);
+// each side is a mirror image, from the inner end out. texWhole: one picture across both sides
+// (a badge that must read the right way round). lamp: 'head' | 'tail' glows when lit (glow:
+// its own glow picture). tex: 'trim' is the rubber moulding instead.
+const unitZ = (n) => n[2] / (Math.hypot(...n) || 1);
+const texDir = (part) => (part.texFace === 'back' ? -1 : part.texFace === 'front' ? 1 : part.p[2] >= 0 ? 1 : -1);
+function texFrames(design, cuts) {
+  const frames = new Map(); // key -> { x0, x1, y0, y1 } (x as |x| unless whole)
+  for (const part of design.parts) {
+    if (!part.tex || part.tex === 'trim' || part.cut || part.type === 'stock') continue;
+    const dir = texDir(part);
+    for (const mirrored of copies(part)) {
+      const { verts, faces } = finalMesh(part, mirrored, cuts);
+      for (const f of faces) {
+        const pts = f.map((i) => verts[i]);
+        const n = normal(pts);
+        if (unitZ(n) * dir < 0.6) continue;
+        for (const q of pts) {
+          const key = part.texWhole ? `${part.tex}|whole` : `${part.tex}|${q[0] >= 0 ? 1 : -1}`;
+          const x = part.texWhole ? q[0] : Math.abs(q[0]);
+          const F = frames.get(key) || { x0: 9, x1: -9, y0: 9, y1: -9 };
+          F.x0 = Math.min(F.x0, x);
+          F.x1 = Math.max(F.x1, x);
+          F.y0 = Math.min(F.y0, q[1]);
+          F.y1 = Math.max(F.y1, q[1]);
+          frames.set(key, F);
+        }
+      }
+    }
+  }
+  return frames;
+}
+
 export function designPolys(design) {
   const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [], decals: [] };
   const cuts = cutters(design);
+  const frames = texFrames(design, cuts);
   for (const part of design.parts) {
     if (part.cut) continue;
     for (const mirrored of copies(part)) {
@@ -658,6 +695,30 @@ export function designPolys(design) {
         const n = normal(pts);
         if (Math.hypot(...n) < 1e-9) return;
         const { bucket, color } = triLook(part, meta[k]);
+        if (part.tex && part.type !== 'stock') {
+          if (part.tex === 'trim') {
+            out.trim.push({ pts, color, out: n, molding: true });
+            return;
+          }
+          const dir = texDir(part);
+          if (unitZ(n) * dir >= 0.6) {
+            const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
+            const F = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
+            if (F) {
+              const uv = pts.map((q) => {
+                let u;
+                // Seen from the front, +x is on the right; from behind, on the left.
+                if (part.texWhole) u = (q[0] - F.x0) / (F.x1 - F.x0 || 1);
+                else u = (Math.abs(q[0]) - F.x0) / (F.x1 - F.x0 || 1); // inner end 0, outer end 1
+                if (part.texWhole && dir < 0) u = 1 - u;
+                if (!part.texWhole && part.texFlip) u = 1 - u;
+                return [u, (q[1] - F.y0) / (F.y1 - F.y0 || 1)];
+              });
+              out.decals.push({ tex: part.tex, glow: part.glow, lamp: part.lamp, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
+              return;
+            }
+          }
+        }
         // Stock pieces keep the real car's photo textures: the slatted grille, the kidneys,
         // the tail lamp lenses, the rubber mouldings and the round headlamps.
         const tex = part.type === 'stock' ? meta[k]?.tex : part.mat === 'grille' ? 'grille' : undefined;

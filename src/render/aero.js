@@ -86,6 +86,17 @@ function carbon() {
   return carbonTex;
 }
 
+let grilleTex = null;
+function grilleTexture() {
+  if (grilleTex || typeof document === 'undefined') return grilleTex;
+  grilleTex = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/grille.png`);
+  grilleTex.colorSpace = THREE.SRGBColorSpace;
+  grilleTex.magFilter = grilleTex.minFilter = THREE.NearestFilter;
+  grilleTex.generateMipmaps = false;
+  grilleTex.wrapS = grilleTex.wrapT = THREE.RepeatWrapping;
+  return grilleTex;
+}
+
 // Build the parts for a setup. paintMat: the body's paint (for body-coloured parts).
 // axles: [front z, rear z].
 export function buildAero(shape, t, paintMat, axles, roof = null) {
@@ -144,6 +155,22 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       };
       mesh(polys.paint, paintMat, true);
       mesh(polys.trim, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), false);
+      // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
+      if (polys.grille.length) {
+        const pos = [];
+        const uv = [];
+        for (const p of polys.grille)
+          for (let k = 1; k < p.pts.length - 1; k++)
+            for (const q of [p.pts[0], p.pts[k], p.pts[k + 1]]) {
+              pos.push(...q);
+              uv.push(q[0] / 0.5, (q[1] - 0.565) / 0.175);
+            }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.computeVertexNormals();
+        g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: grilleTexture(), flatShading: true })));
+      }
     }
   }
 
