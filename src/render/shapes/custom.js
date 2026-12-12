@@ -2,6 +2,7 @@
 // balls), each painted, trimmed, glazed or lit, turned into the same polygon lists the E30 and
 // RX-7 bodies use, so the game drives it exactly like them.
 import * as THREE from 'three';
+import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { GLASS, BLACK, TRIM, CHROME } from './poly.js';
 
 // The game's own car bodies (the E30 and the RX-7), so a build can start from one: a 'stock'
@@ -94,14 +95,18 @@ function sketchGeometry(part) {
   const shape = new THREE.Shape(o.map(([a, b]) => new THREE.Vector2(a, b)));
   // Holes cut through it (part.h: outlines like part.o).
   for (const hole of part.h || []) shape.holes.push(new THREE.Path(hole.map(([a, b]) => new THREE.Vector2(a, b))));
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth: 1,
-    steps: detail(part),
-    bevelEnabled: !!part.bev,
-    bevelThickness: 0.12,
-    bevelSize: 0.025,
-    bevelSegments: 2,
-  });
+  const ax = part.view === 'top' ? [0, 2, 1] : part.view === 'front' ? [0, 1, 2] : [2, 1, 0];
+  const cb = extrudeBevel(part, ax);
+  const g = cb
+    ? new THREE.ExtrudeGeometry(shape, { depth: 1 - 2 * cb.t, steps: detail(part), bevelEnabled: true, bevelThickness: cb.t, bevelSize: cb.size, bevelOffset: -cb.size, bevelSegments: 1 }).translate(0, 0, cb.t)
+    : new THREE.ExtrudeGeometry(shape, {
+        depth: 1,
+        steps: detail(part),
+        bevelEnabled: !!part.bev,
+        bevelThickness: 0.12,
+        bevelSize: 0.025,
+        bevelSegments: 2,
+      });
   g.deleteAttribute('uv');
   const pos = g.toNonIndexed().getAttribute('position');
   const out = [];
@@ -116,6 +121,21 @@ function sketchGeometry(part) {
   const r = new THREE.BufferGeometry();
   r.setAttribute('position', new THREE.Float32BufferAttribute(out.flat(), 3));
   return r;
+}
+
+// BEVEL on a shape made by pushing an outline out (a fender, a sketched shape): the outline's
+// edges on both faces are cut off at 45 degrees. part.bevel is in metres, so it is turned into
+// the shape's unsized space here (ax: which of part.s is along, up and through the outline).
+// (A fender or sketch with a bevel has different corners, so its corner moves are put aside.)
+export const EXTRUDED = (part) => part.type === 'fender' || part.type === 'sketch';
+function extrudeBevel(part, ax) {
+  if (!(part.bevel > 0) || !part.s) return null;
+  const sa = Math.abs(part.s[ax[0]]) || 1;
+  const sb = Math.abs(part.s[ax[1]]) || 1;
+  const st = Math.abs(part.s[ax[2]]) || 1;
+  // A sketch's outline is drawn in metres already; a fender's is a 1 x 1 square.
+  const prof = part.type === 'sketch' ? 1 : Math.min(sa, sb);
+  return { t: Math.min(0.45, part.bevel / st), size: Math.min(part.type === 'sketch' ? 0.2 : 0.03, part.bevel / prof) };
 }
 
 function unitGeometry(part) {
@@ -144,7 +164,12 @@ function unitGeometry(part) {
         sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.93);
       }
       sh.lineTo(-0.5, -0.5);
-      const ex = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
+      const cb = extrudeBevel(part, [2, 1, 0]);
+      const ex = (
+        cb
+          ? new THREE.ExtrudeGeometry(sh, { depth: 1 - 2 * cb.t, bevelEnabled: true, bevelThickness: cb.t, bevelSize: cb.size, bevelOffset: -cb.size, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, cb.t)
+          : new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 })
+      ).toNonIndexed();
       // (drawn as along and up, extruded along z) -> across the car is x, along it is z
       const src = ex.getAttribute('position');
       const pos = [];
@@ -237,6 +262,10 @@ export function baseMesh(part) {
       : part.type === 'sketch'
         ? `sketch:${part.view}:${detail(part)}:${part.bev ? 1 : 0}:${JSON.stringify(part.o)}:${JSON.stringify(part.h || [])}`
         : `${part.type}:${part.t ?? ''}:${detail(part)}`;
+  const bkey = EXTRUDED(part) && part.bevel > 0 ? `${key}:bevel:${part.bevel}:${part.s.map((v) => v.toFixed(3))}` : key;
+  return baseFor(part, bkey);
+}
+function baseFor(part, key) {
   if (baseCache.has(key)) return baseCache.get(key);
   const tris = [];
   if (part.type === 'stock') {
@@ -395,7 +424,7 @@ function normal([a, b, c]) {
 // The part's corners with its edits, still in its own space.
 export function localCorners(part) {
   const base = baseMesh(part);
-  const e = part.edits || {};
+  const e = EXTRUDED(part) && part.bevel > 0 ? {} : part.edits || {};
   return base.verts.map((v, i) => (e[i] ? [v[0] + e[i][0], v[1] + e[i][1], v[2] + e[i][2]] : v));
 }
 
@@ -407,6 +436,127 @@ export function partMesh(part, mirrored = false) {
   const verts = localCorners(part).map((c) => v.set(...c).applyMatrix4(m).toArray());
   const faces = mirrored ? base.faces.map(([a, b, c]) => [a, c, b]) : base.faces;
   return { verts, faces, meta: base.meta };
+}
+
+// ---------- BEVEL: cutting the edges of a shape off flat ----------
+// part.bevel: how much (metres) comes off each side of an edge; part.bevelEdges: 'all', 'top'
+// (edges round the top faces), 'up' (the upright edges) or 'bottom'.
+// For a shape that bulges out everywhere (a box, wedge, taper, pyramid, cylinder, even after
+// its corners were moved, as long as it still bulges out) every edge gets a flat plane across it,
+// and the shape is what is left inside all the planes. A fender or a sketched shape is bevelled
+// as it is made (above). The corners you drag in SHAPE are the shape's own corners, before this.
+const bevelCache = new Map();
+export function shownMesh(part, mirrored = false) {
+  const mesh = partMesh(part, mirrored);
+  if (!(part.bevel > 0) || part.type === 'stock' || part.type === 'ball' || EXTRUDED(part)) return mesh;
+  const c = [0, 1, 2].map((k) => mesh.verts.reduce((a, v) => a + v[k], 0) / mesh.verts.length);
+  const rel = mesh.verts.map((v) => [v[0] - c[0], v[1] - c[1], v[2] - c[2]]);
+  const key = `${part.bevel}:${part.bevelEdges || 'all'}:${rel.map((v) => v.map((x) => x.toFixed(4)).join(',')).join(';')}`;
+  let cut = bevelCache.get(key);
+  if (cut === undefined) {
+    cut = bevelConvex(rel, mesh.faces, part.bevel, part.bevelEdges || 'all');
+    if (bevelCache.size > 400) bevelCache.clear();
+    bevelCache.set(key, cut);
+  }
+  if (!cut) return mesh;
+  return { verts: cut.verts.map((v) => [v[0] + c[0], v[1] + c[1], v[2] + c[2]]), faces: cut.faces, meta: cut.faces.map(() => mesh.meta[0]) };
+}
+function bevelConvex(verts, faces, b, which) {
+  const V = verts.map((v) => new THREE.Vector3(...v));
+  // The flat sides (triangles in the same plane count as one side).
+  const planes = [];
+  const faceSide = faces.map(([i, j, k]) => {
+    const n = new THREE.Vector3().subVectors(V[j], V[i]).cross(new THREE.Vector3().subVectors(V[k], V[i]));
+    if (n.lengthSq() < 1e-14) return -1;
+    n.normalize();
+    const d = n.dot(V[i]);
+    let s = planes.findIndex((q) => q.n.dot(n) > 0.9999 && Math.abs(q.d - d) < 1e-4);
+    if (s < 0) {
+      s = planes.length;
+      planes.push({ n, d });
+    }
+    return s;
+  });
+  // Only for shapes that bulge out everywhere.
+  for (const q of planes) for (const v of V) if (q.n.dot(v) > q.d + 1e-4) return null;
+  // The size of the shape, so a big bevel can't eat it.
+  const box = new THREE.Box3().setFromPoints(V);
+  const size = box.getSize(new THREE.Vector3());
+  const bb = Math.min(b, 0.45 * Math.min(size.x, size.y, size.z));
+  if (bb <= 0) return null;
+  const edges = new Map();
+  faces.forEach((f, t) => {
+    if (faceSide[t] < 0) return;
+    for (let e = 0; e < 3; e++) {
+      const a = f[e], c = f[(e + 1) % 3];
+      const k = a < c ? `${a},${c}` : `${c},${a}`;
+      const l = edges.get(k) || { a, c, sides: new Set() };
+      l.sides.add(faceSide[t]);
+      edges.set(k, l);
+    }
+  });
+  const cuts = [];
+  const seen = new Set();
+  for (const { a, c, sides } of edges.values()) {
+    if (sides.size !== 2) continue;
+    const [s1, s2] = [...sides];
+    const key = s1 < s2 ? `${s1},${s2}` : `${s2},${s1}`;
+    if (seen.has(key)) continue;
+    const n1 = planes[s1].n, n2 = planes[s2].n;
+    const ang = Math.acos(Math.max(-1, Math.min(1, n1.dot(n2))));
+    if (ang < (25 * Math.PI) / 180) continue; // soft facets (round sides of a cylinder) stay
+    const dir = new THREE.Vector3().subVectors(V[c], V[a]).normalize();
+    const up = Math.abs(dir.y) > 0.7;
+    const top = !up && (n1.y > 0.5 || n2.y > 0.5);
+    const bottom = !up && (n1.y < -0.5 || n2.y < -0.5);
+    if (which === 'up' ? !up : which === 'top' ? !top : which === 'bottom' ? !bottom : false) continue;
+    seen.add(key);
+    const m = new THREE.Vector3().addVectors(n1, n2).normalize();
+    cuts.push({ n: m, d: m.dot(V[a]) - bb * Math.sin(ang / 2) });
+  }
+  if (!cuts.length) return null;
+  const all = [...planes, ...cuts];
+  // The new corners: where three planes meet, inside all of them.
+  const pts = [];
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const nij = new THREE.Vector3().crossVectors(all[i].n, all[j].n);
+      if (nij.lengthSq() < 1e-10) continue;
+      for (let k = j + 1; k < all.length; k++) {
+        const det = all[k].n.dot(nij);
+        if (Math.abs(det) < 1e-9) continue;
+        // x = (d_i (n_j x n_k) + d_j (n_k x n_i) + d_k (n_i x n_j)) / det
+        tmp.crossVectors(all[j].n, all[k].n).multiplyScalar(all[i].d);
+        tmp.addScaledVector(new THREE.Vector3().crossVectors(all[k].n, all[i].n), all[j].d);
+        tmp.addScaledVector(nij, all[k].d);
+        tmp.divideScalar(det);
+        if (all.every((q) => q.n.dot(tmp) <= q.d + 1e-6)) pts.push(tmp.clone());
+      }
+    }
+  if (pts.length < 4) return null;
+  const hull = new ConvexHull().setFromPoints(pts);
+  const out = [];
+  const idx = new Map();
+  const id = (p) => {
+    const k = `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
+    if (!idx.has(k)) {
+      idx.set(k, out.length);
+      out.push([p.x, p.y, p.z]);
+    }
+    return idx.get(k);
+  };
+  const tris = [];
+  for (const f of hull.faces) {
+    const loop = [];
+    let e = f.edge;
+    do {
+      loop.push(id(e.head().point));
+      e = e.next;
+    } while (e !== f.edge);
+    for (let q = 1; q + 1 < loop.length; q++) tris.push([loop[0], loop[q], loop[q + 1]]);
+  }
+  return { verts: out, faces: tris };
 }
 
 // The part as a mesh-ready geometry in car space, mirrored if asked.
@@ -435,7 +585,7 @@ export function designPolys(design) {
   const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [], decals: [] };
   for (const part of design.parts) {
     for (const mirrored of copies(part)) {
-      const { verts, faces, meta } = partMesh(part, mirrored);
+      const { verts, faces, meta } = shownMesh(part, mirrored);
       faces.forEach((f, k) => {
         const pts = f.map((i) => verts[i]);
         const n = normal(pts);

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
-import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces } from '../render/shapes/custom.js';
+import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED } from '../render/shapes/custom.js';
 import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
@@ -130,7 +130,7 @@ function repaint() {
 function partMeshes(part, i) {
   const list = [];
   for (const mirrored of copies(part)) {
-    const { verts, faces, meta } = partMesh(part, mirrored);
+    const { verts, faces, meta } = shownMesh(part, mirrored);
     const by = {};
     faces.forEach((f, k) => {
       const look = triLook(part, meta[k]);
@@ -270,6 +270,11 @@ function renderPanel() {
     for (const b of document.querySelectorAll('[data-soft]')) b.classList.toggle('on', +b.dataset.soft === shapeOpts.soft);
     $('detail-row').style.display = part.type === 'stock' ? 'none' : '';
     for (const b of document.querySelectorAll('[data-detail]')) b.classList.toggle('on', +b.dataset.detail === (part.d ?? 2));
+    $('bevel-row').style.display = part.type === 'stock' || part.type === 'ball' ? 'none' : '';
+    for (const b of document.querySelectorAll('[data-bevel]')) b.classList.toggle('on', +b.dataset.bevel === (part.bevel || 0));
+    // A fender or sketched shape bevels the edges round its outline, so there's no choosing.
+    $('bevel-edges').style.display = EXTRUDED(part) || !(part.bevel > 0) ? 'none' : '';
+    for (const b of document.querySelectorAll('[data-edges]')) b.classList.toggle('on', b.dataset.edges === (part.bevelEdges || 'all'));
     return;
   }
   if (mode !== 'turn' && !styling) return;
@@ -833,7 +838,7 @@ let snapOn = (() => {
 })();
 function boxOf(part, mirrored = false) {
   const b = new THREE.Box3();
-  for (const v of partMesh(part, mirrored).verts) b.expandByPoint(new THREE.Vector3(...v));
+  for (const v of shownMesh(part, mirrored).verts) b.expandByPoint(new THREE.Vector3(...v));
   return b;
 }
 function startSnap(d) {
@@ -992,6 +997,26 @@ for (const b of document.querySelectorAll('[data-detail]'))
       delete part.edits;
       toast('More/fewer corners: its reshaping was reset (UNDO brings it back)');
     }
+    rebuild();
+  };
+for (const b of document.querySelectorAll('[data-bevel]'))
+  b.onclick = () => {
+    const part = design.parts[selected];
+    const v = +b.dataset.bevel;
+    if ((part.bevel || 0) === v) return;
+    remember();
+    if (v) part.bevel = v;
+    else delete part.bevel;
+    // A fender or sketch gets new corners when bevelled, so its corner moves are put aside.
+    if (EXTRUDED(part) && part.edits) toast('Bevelled: its dragged corners are off while the bevel is on');
+    rebuild();
+  };
+for (const b of document.querySelectorAll('[data-edges]'))
+  b.onclick = () => {
+    const part = design.parts[selected];
+    remember();
+    if (b.dataset.edges === 'all') delete part.bevelEdges;
+    else part.bevelEdges = b.dataset.edges;
     rebuild();
   };
 $('b-reset-shape').onclick = () => {
