@@ -772,6 +772,9 @@ export class CarModel {
     // reflect what is round the car (the cube map above): sharp in the clear coat, soft below.
     const gloss = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMap: this.cubeRT.texture, envMapIntensity: 1.0 };
     this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, vertexColors: true, flatShading: true, ...gloss });
+    // A car built from shapes: the insides of the shapes draw too, so a hairline crack where two
+    // shapes don't quite meet shows the paint behind it instead of the dark sky.
+    if (design) for (const m of [this.paintMat, flat]) m.side = THREE.DoubleSide;
     this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
     body.add(this.paintMesh);
     this.cabinTop = new THREE.Mesh(polyGeometry(white(shell.cabinTop)), this.paintMat);

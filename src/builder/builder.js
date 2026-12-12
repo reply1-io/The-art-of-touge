@@ -94,7 +94,8 @@ scene.add(wheelGroup);
 let ghost = null;
 let ghostOn = false;
 
-const paintMat = new THREE.MeshPhongMaterial({ color: design.paint, flatShading: true, shininess: 70, specular: 0x555555 });
+// Both sides draw, so a hairline crack between two shapes shows paint, not the dark background.
+const paintMat = new THREE.MeshPhongMaterial({ color: design.paint, flatShading: true, shininess: 70, specular: 0x555555, side: THREE.DoubleSide });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x29323d, transparent: true, opacity: 0.85, flatShading: true });
 const headMat = new THREE.MeshLambertMaterial({ color: 0xe8ecf0, emissive: 0x666666, flatShading: true });
 const tailMat = new THREE.MeshLambertMaterial({ color: 0xd0141c, emissive: 0x400000, flatShading: true });
@@ -105,7 +106,7 @@ function matFor(part) {
   if (part.mat === 'head') return headMat;
   if (part.mat === 'tail') return tailMat;
   const c = part.mat === 'color' ? part.color || '#888888' : '#' + new THREE.Color(...MATS[part.mat]).getHexString();
-  if (!solidMats.has(c)) solidMats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+  if (!solidMats.has(c)) solidMats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true, side: THREE.DoubleSide }));
   return solidMats.get(c);
 }
 
@@ -115,7 +116,7 @@ const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
 scene.add(selBox);
 // The shapes sit a hair behind the handles and corner dots drawn on them.
 for (const m of [paintMat, glassMat, headMat, tailMat]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 // REVERSE BUILD shapes (holes): see-through red, so you can see what they cut and still pick them.
 const cutMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let cuts = [];
@@ -985,13 +986,31 @@ function snapOffset(sn, dp) {
   }
   return off;
 }
-// SEAL: every corner that is nearly touching a corner of another shape is pulled onto it, so
-// the shapes meet exactly and the little seams between them close. (Undoable.)
-function sealGaps(tol = 0.025) {
-  const pts = []; // { i, j, v, fixed }
+// SEAL: corners that nearly touch a corner of another shape are pulled onto it, so the shapes
+// meet exactly and the little seams between them close. (Undoable.)
+// Careful rules, so it only closes seams and never reshapes the car:
+//  - each corner pairs with just one other corner (its nearest), closest pairs first, no chains;
+//  - a corner never moves more than a third of its shortest edge (thin strips don't get squashed);
+//  - body pieces and mirror copies stay put (the shapes come to them);
+//  - corners that already meet are left alone.
+function sealGaps(tol = 0.015) {
+  const pts = []; // { i, j, v, fixed, limit }
   design.parts.forEach((q, i) => {
     if (EXTRUDED(q) && q.bevel > 0) return;
-    for (const m of copies(q)) partMesh(q, m).verts.forEach((v, j) => pts.push({ i, j, v: new THREE.Vector3(...v), fixed: m }));
+    for (const m of copies(q)) {
+      const { verts, faces } = partMesh(q, m);
+      const shortest = verts.map(() => Infinity);
+      for (const f of faces)
+        for (let e = 0; e < 3; e++) {
+          const a = f[e], c = f[(e + 1) % 3];
+          const d = Math.hypot(verts[a][0] - verts[c][0], verts[a][1] - verts[c][1], verts[a][2] - verts[c][2]);
+          if (d > 1e-6) {
+            shortest[a] = Math.min(shortest[a], d);
+            shortest[c] = Math.min(shortest[c], d);
+          }
+        }
+      verts.forEach((v, j) => pts.push({ i, j, v: new THREE.Vector3(...v), fixed: m || q.type === 'stock', limit: shortest[j] / 4 }));
+    }
   });
   const cell = tol;
   const grid = new Map();
@@ -1001,44 +1020,50 @@ function sealGaps(tol = 0.025) {
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(n);
   });
-  // Groups of corners from different shapes that are within tol of each other.
-  const parent = pts.map((_, n) => n);
-  const find = (n) => (parent[n] === n ? n : (parent[n] = find(parent[n])));
+  const pairs = [];
   pts.forEach((p, n) => {
+    if (p.fixed) return;
     const c = key(p.v);
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++)
         for (let e = -1; e <= 1; e++)
           for (const o of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) || []) {
-            if (o <= n || pts[o].i === p.i) continue;
-            // Pieces of the same stock body already meet exactly.
-            const A = design.parts[p.i], B = design.parts[pts[o].i];
-            if (A.type === 'stock' && B.type === 'stock' && A.model === B.model) continue;
-            if (pts[o].v.distanceTo(p.v) < tol) parent[find(o)] = find(n);
+            const q = pts[o];
+            if (q.i === p.i || (!q.fixed && o < n)) continue;
+            // Only shapes of the same stuff (a trim strip laid on paint is meant to sit on top).
+            const A = design.parts[p.i], B = design.parts[q.i];
+            const look = (x) => (x.type === 'stock' ? 'paint' : x.mat === 'color' ? `color${x.color}` : x.mat);
+            if (look(A) !== look(B)) continue;
+            const d = q.v.distanceTo(p.v);
+            if (d < 0.0005 || d >= tol) continue;
+            pairs.push({ n, o, d });
           }
   });
-  const groups = new Map();
-  pts.forEach((p, n) => {
-    const r = find(n);
-    if (!groups.has(r)) groups.set(r, []);
-    groups.get(r).push(p);
-  });
+  pairs.sort((x, y) => x.d - y.d);
+  const used = new Set();
+  // Corners already exactly on another shape's corner are spoken for too.
   const moves = new Map(); // part -> { corner: world delta }
   let count = 0;
-  for (const g of groups.values()) {
-    if (new Set(g.map((p) => p.i)).size < 2) continue;
-    // Mirror copies can't be moved on their own, so they pin the spot; otherwise meet halfway.
-    const pins = g.filter((p) => p.fixed);
-    const src = pins.length ? pins : g;
-    const target = src.reduce((t, p) => t.add(p.v), new THREE.Vector3()).divideScalar(src.length);
-    for (const p of g) {
-      if (p.fixed) continue;
-      const d = target.clone().sub(p.v);
-      if (d.lengthSq() < 1e-10) continue;
-      if (!moves.has(p.i)) moves.set(p.i, {});
-      moves.get(p.i)[p.j] = d;
-      count++;
+  const move = (p, to) => {
+    if (!moves.has(p.i)) moves.set(p.i, {});
+    moves.get(p.i)[p.j] = to.clone().sub(p.v);
+    count++;
+  };
+  for (const { n, o, d } of pairs) {
+    if (used.has(n) || used.has(o)) continue;
+    const p = pts[n], q = pts[o];
+    if (q.fixed) {
+      if (d > p.limit) continue;
+      move(p, q.v);
+    } else {
+      // Both can move: meet halfway.
+      if (d / 2 > p.limit || d / 2 > q.limit) continue;
+      const mid = p.v.clone().add(q.v).multiplyScalar(0.5);
+      move(p, mid);
+      move(q, mid);
     }
+    used.add(n);
+    used.add(o);
   }
   if (!count) return 0;
   remember();
