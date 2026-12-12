@@ -710,7 +710,16 @@ const REFLECT_EVERY = 20;
 const frontTex = {};
 function frontTexture(name, repeat) {
   if (frontTex[name] || typeof document === 'undefined') return frontTex[name] || null;
-  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`);
+  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`, (tex) => {
+    // A big photo (the S13's lamps and grille) is drawn smooth, so it reads sharp, not blocky.
+    if (tex.image.width >= 256) {
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+    }
+  });
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;
