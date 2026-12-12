@@ -745,6 +745,7 @@ export class CarModel {
     const design = !SHAPES[shapeId] && String(shapeId).startsWith('custom') ? (spec.design || loadDesigns().find((d) => d.id === shapeId)) : null;
     const shape = SHAPES[shapeId] || (design ? customShape(design) : E30_SHAPE);
     this.shape = shape;
+    this.fromDesign = !!design;
     this.root = new THREE.Group();
     const body = new THREE.Group();
     // bodyLift: how much higher a car's body sits over its wheels at stock ride height (the
@@ -1058,6 +1059,15 @@ export class CarModel {
         roofRear = Math.min(roofRear, vz);
         if (vz > -0.4) z0 = Math.min(z0, vz);
       }
+    }
+    // A car built from shapes: its roof is the top of the paint (glass pieces round the cabin can
+    // reach roof height anywhere along it, so they don't say where the roof starts).
+    if (this.fromDesign) {
+      const r = this.#roof();
+      const p = this.paintMesh.geometry.attributes.position;
+      let front = -9;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > r.y - 0.04 && Math.abs(p.getX(i)) < r.hw + 0.01) front = Math.max(front, p.getZ(i));
+      if (front > r.zRear) return { y, z0: front + 0.05, z1: z1 === -9 ? 0.8 : z1, roofRear: r.zRear };
     }
     return { y, z0: z0 === 9 ? 0 : z0, z1: z1 === -9 ? 0.8 : z1, roofRear: roofRear === 9 ? -1 : roofRear };
   }
