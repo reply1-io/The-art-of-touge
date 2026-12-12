@@ -441,11 +441,10 @@ $('b-dup').onclick = () => {
   remember();
   const copy = JSON.parse(JSON.stringify(design.parts[selected]));
   delete copy.g;
-  copy.p[1] += 0.1;
   design.parts.push(copy);
   selected = design.parts.length - 1;
   rebuild();
-  toast('Copied: the copy is just above the original');
+  toast('Copied: the copy is in the same spot (picked, ready to move)');
 };
 $('b-mirror').onclick = () => {
   remember();
