@@ -3,6 +3,7 @@
 // RX-7 bodies use, so the game drives it exactly like them.
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { solid, subtract, triangles } from './csg.js';
 import { GLASS, BLACK, TRIM, CHROME } from './poly.js';
 
 // The game's own car bodies (the E30 and the RX-7), so a build can start from one: a 'stock'
@@ -559,6 +560,70 @@ function bevelConvex(verts, faces, b, which) {
   return { verts: out, faces: tris };
 }
 
+// ---------- REVERSE BUILD: shapes that cut holes ----------
+// A part with cut: true is not part of the car: it is taken away from every shape it overlaps
+// (a cylinder through a box makes a tunnel). cutters(design) lists them, once per design.
+function meshBox(mesh) {
+  const b = new THREE.Box3();
+  for (const v of mesh.verts) b.expandByPoint(new THREE.Vector3(...v));
+  return b;
+}
+export function cutters(design) {
+  const out = [];
+  for (const q of design.parts)
+    if (q.cut)
+      for (const m of copies(q)) {
+        const mesh = shownMesh(q, m);
+        out.push({ key: JSON.stringify([q.type, q.p, q.s, q.r, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
+      }
+  return out;
+}
+const cutCache = new Map();
+// The part as it ends up: its own mesh with every overlapping cutter taken out of it.
+export function finalMesh(part, mirrored, cuts) {
+  const mesh = shownMesh(part, mirrored);
+  if (!cuts?.length) return mesh;
+  const box = meshBox(mesh);
+  const hit = cuts.filter((c) => c.box.intersectsBox(box));
+  if (!hit.length) return mesh;
+  const key = JSON.stringify([part.type, part.model, part.piece, part.p, part.s, part.r, part.edits, part.bevel, part.bevelEdges, part.d, part.t, part.o, part.h, mirrored]) + hit.map((c) => c.key).join('|');
+  if (cutCache.has(key)) return cutCache.get(key);
+  // Decals (photo textures on stock bodies) aren't cut: one inside a hole is just dropped.
+  const isDecal = (k) => mesh.meta[k]?.tex === 'decal';
+  const solidFaces = mesh.faces.map((_, k) => k).filter((k) => !isDecal(k));
+  let polys = solid(
+    solidFaces.map((k) => mesh.faces[k].map((i) => mesh.verts[i])),
+    solidFaces,
+  );
+  for (const c of hit) polys = subtract(polys, solid(c.mesh.faces.map((f) => f.map((i) => c.mesh.verts[i]))));
+  const { tris, tags } = triangles(polys);
+  // The walls of the hole look like the part's own surface (a stock body: its paint).
+  const wall = mesh.meta.find((m) => m?.bucket === 'paint') || mesh.meta[0];
+  const verts = [];
+  const faces = [];
+  const meta = [];
+  tris.forEach((t, k) => {
+    faces.push([verts.length, verts.length + 1, verts.length + 2]);
+    verts.push(...t);
+    meta.push(tags[k] === 'cut' ? wall : mesh.meta[tags[k]]);
+  });
+  const c3 = new THREE.Vector3();
+  mesh.faces.forEach((f, k) => {
+    if (!isDecal(k)) return;
+    c3.set(0, 0, 0);
+    for (const i of f) c3.add(new THREE.Vector3(...mesh.verts[i]));
+    c3.divideScalar(3);
+    if (hit.some((c) => c.box.containsPoint(c3))) return;
+    faces.push([verts.length, verts.length + 1, verts.length + 2]);
+    verts.push(...f.map((i) => mesh.verts[i]));
+    meta.push(mesh.meta[k]);
+  });
+  const out = { verts, faces, meta };
+  if (cutCache.size > 200) cutCache.clear();
+  cutCache.set(key, out);
+  return out;
+}
+
 // The part as a mesh-ready geometry in car space, mirrored if asked.
 export function partGeometry(part, mirrored = false) {
   const { verts, faces } = partMesh(part, mirrored);
@@ -583,9 +648,11 @@ export function triLook(part, meta) {
 // The design's parts as polygons, sorted the way CarModel wants them.
 export function designPolys(design) {
   const out = { paint: [], trim: [], glass: [], head: [], tail: [], grille: [], kidney: [], tailLens: [], lamps: new Map(), wing: [], decals: [] };
+  const cuts = cutters(design);
   for (const part of design.parts) {
+    if (part.cut) continue;
     for (const mirrored of copies(part)) {
-      const { verts, faces, meta } = shownMesh(part, mirrored);
+      const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
       faces.forEach((f, k) => {
         const pts = f.map((i) => verts[i]);
         const n = normal(pts);

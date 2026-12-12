@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
-import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED } from '../render/shapes/custom.js';
+import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh } from '../render/shapes/custom.js';
 import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
@@ -116,6 +116,9 @@ scene.add(selBox);
 // The shapes sit a hair behind the handles and corner dots drawn on them.
 for (const m of [paintMat, glassMat, headMat, tailMat]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// REVERSE BUILD shapes (holes): see-through red, so you can see what they cut and still pick them.
+const cutMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+let cuts = [];
 const BUCKET_MAT = { paint: paintMat, glass: glassMat, head: headMat, tail: tailMat, trim: trimMat };
 // The drawing on the car (DRAW): one texture over every surface.
 const art = paintTexture(design.paintLayer);
@@ -130,7 +133,20 @@ function repaint() {
 function partMeshes(part, i) {
   const list = [];
   for (const mirrored of copies(part)) {
-    const { verts, faces, meta } = shownMesh(part, mirrored);
+    if (part.cut) {
+      const { verts, faces } = shownMesh(part, mirrored);
+      const pos = [];
+      for (const f of faces) for (const v of f) pos.push(...verts[v]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(g, cutMat);
+      m.renderOrder = 5;
+      m.userData = { part: i, mirrored };
+      partsGroup.add(m);
+      list.push(m);
+      continue;
+    }
+    const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
     const by = {};
     faces.forEach((f, k) => {
       const look = triLook(part, meta[k]);
@@ -160,6 +176,7 @@ function rebuild(light = false) {
   if (design.sym) for (const q of design.parts) if (q.type !== 'stock' && Math.abs(q.p[0]) >= 0.02) q.mirror = true;
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear();
+  cuts = cutters(design);
   meshes = design.parts.map((part, i) => partMeshes(part, i));
   paintMat.color.set(design.paint);
   if (!light) repaint();
@@ -252,6 +269,9 @@ function renderPanel() {
   const kinds = { box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
+  $('b-hole').style.display = part.type === 'stock' ? 'none' : '';
+  $('b-hole').textContent = part.cut ? 'MAKE SOLID' : 'MAKE HOLE';
+  $('b-hole').classList.toggle('on', !!part.cut);
   for (const b of document.querySelectorAll('#modes [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
   const styling = mode === 'style';
   const shaping = mode === 'shape';
@@ -506,13 +526,36 @@ for (const b of document.querySelectorAll('[data-add]')) {
       toast(`${STOCK_NAMES[type]} added in ${pieces.length} pieces: tap any piece to move, reshape or delete it`);
       return;
     }
-    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}) });
+    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}), ...(reverseOn ? { cut: true } : {}) });
     selected = design.parts.length - 1;
     mode = 'move';
     rebuild();
-    toast('New shape above the car: move it into place');
+    toast(reverseOn ? 'New HOLE shape (red): move it into a shape to cut it out' : 'New shape above the car: move it into place');
   };
 }
+
+// ---------- REVERSE BUILD: new shapes cut holes instead of adding ----------
+let reverseOn = false;
+function setReverse(on) {
+  reverseOn = on;
+  $('b-reverse').classList.toggle('on', on);
+  $('b-reverse').textContent = on ? 'REVERSE: ON' : 'REVERSE BUILD';
+  document.body.classList.toggle('reverse', on);
+}
+$('b-reverse').onclick = () => {
+  setReverse(!reverseOn);
+  toast(reverseOn ? 'Reverse build: shapes you add now cut holes (red) through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
+};
+// Turn the picked shape into a hole, or back into a solid.
+$('b-hole').onclick = () => {
+  const part = design.parts[selected];
+  if (!part || part.type === 'stock') return toast('Body pieces can be cut, but not turned into holes');
+  remember();
+  if (part.cut) delete part.cut;
+  else part.cut = true;
+  rebuild();
+  toast(part.cut ? 'Now a hole: it cuts through whatever it overlaps' : 'Solid again');
+};
 
 // ---------- Handles: orange size handles, yellow corner dots ----------
 const handles = new THREE.Group();
@@ -1501,7 +1544,7 @@ $('sk-save').onclick = () => {
     const cb = (Math.min(...ys) + Math.max(...ys)) / 2;
     const rel = (loop) => loop.map(([a, bb]) => [Math.round((a - ca) * 1000) / 1000, Math.round((bb - cb) * 1000) / 1000]);
     const holes = b.holes.map(toM).filter((h) => h.length >= 3).map(rel);
-    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}) });
+    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}), ...(reverseOn ? { cut: true } : {}) });
   }
   padCtx.clearRect(0, 0, pad.width, pad.height);
   setSketching(false);
