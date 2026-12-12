@@ -106,6 +106,8 @@ export function loadTuning() {
   if (out.rearBumper === 'custom') out.diffuser = 'custom';
   delete out.frontBumper;
   delete out.rearBumper;
+  // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && (out.wheel === 'bbs' || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
   // The track wing is for the E30s only.
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's

@@ -3,7 +3,7 @@
 // height are all visible), applies to the physics, and is saved on the device.
 import * as THREE from 'three';
 import {
-  CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, DIFFS_FWD, WHEELS, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
+  CAR, BASE_CAR, CARS, ENGINE_SWAPS, carSave, TIRES, DIFFS, DIFFS_FWD, WHEELS, wheelsFor, wheelName, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
   RIM_WIDTH_IN, GEARBOXES, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
@@ -1150,7 +1150,7 @@ export class Shop {
     if (!this.readoutEl) return;
     const t = this.tune;
     const ws = wheelSetup(t);
-    const style = WHEELS[t.wheel] || WHEELS.bbs;
+    const style = { name: wheelName(CAR.id, t.wheel) };
     const run = dynoRun(t);
     const hp = Math.round(run.peakHp.hp);
     const nm = Math.round(run.peakNm.nm);
@@ -1226,7 +1226,7 @@ export class Shop {
     }
     if (this.tab === 'wheels') {
       return [
-        this.#section('Rims', this.#cards(WHEELS, 'wheel'), ...this.#wheelColorChips()),
+        this.#section('Rims', this.#cards(wheelsFor(CAR.id), 'wheel'), ...this.#wheelColorChips()),
         this.#section(
           'Size & fitment',
           this.#chips('Rim size', 'rim', RIM_SIZES.map((r) => [r, `${r}"`])),
@@ -1762,7 +1762,7 @@ export class Shop {
       if (slot) {
         const t = slot.tune || {};
         const ws = wheelSetup({ ...TUNABLE_DEFAULTS, ...t });
-        info.textContent = `${(WHEELS[t.wheel] || WHEELS.bbs).name} ${ws.rim}" · ${(TIRES[t.tire] || TIRES.street).name} · ${((CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS)[t.diff] || DIFFS.lsd).name} · ${(EXHAUSTS[t.exhaust] || EXHAUSTS.stock).name} exhaust`;
+        info.textContent = `${wheelName(CAR.id, t.wheel)} ${ws.rim}" · ${(TIRES[t.tire] || TIRES.street).name} · ${((CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS)[t.diff] || DIFFS.lsd).name} · ${(EXHAUSTS[t.exhaust] || EXHAUSTS.stock).name} exhaust`;
       } else info.textContent = 'Empty slot';
       const save = document.createElement('button');
       save.type = 'button';

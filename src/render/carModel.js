@@ -747,7 +747,9 @@ export class CarModel {
     this.shape = shape;
     this.root = new THREE.Group();
     const body = new THREE.Group();
-    body.position.y = GROUND;
+    // bodyLift: how much higher a car's body sits over its wheels at stock ride height (the
+    // S13's built body is drawn from the ground up, so it is lifted to its factory stance).
+    body.position.y = GROUND + (spec.bodyLift || 0);
     this.root.add(body);
 
     const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });

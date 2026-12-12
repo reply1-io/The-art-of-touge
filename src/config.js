@@ -149,8 +149,9 @@ const S13 = {
   shape: MY_S13.id,
   design: MY_S13,
   name: 'S13 Silvia',
+  bodyLift: 0.06, // factory stance: a few fingers of gap over the tyres
   blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
-  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
   centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
@@ -713,6 +714,25 @@ export const WHEELS = {
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
+
+// Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
+// on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const WHEEL_NAMES = {
+  s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
+};
+export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
+// The wheels a car can fit, with the names they go by on it.
+export function wheelsFor(carId) {
+  const out = {};
+  for (const [id, w] of Object.entries(WHEELS)) {
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
+  }
+  return out;
+}
+// A wheel's name on a car.
+export const wheelName = (carId, id) => (wheelsFor(carId)[id] || WHEELS[id] || WHEELS.bbs).name;
 
 // Rim colours. Each wheel comes in its own set (WHEELS[id].colors: colour -> picture); the first
 // listed is how it comes from the factory.
