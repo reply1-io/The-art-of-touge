@@ -701,6 +701,24 @@ export function designPolys(design) {
             return;
           }
           const dir = texDir(part);
+          // cornerTex: a second picture on the faces that turn the corner at the outer end (the
+          // S13's turn signals wrapping round the headlamps), laid along the car.
+          const L = Math.hypot(...n) || 1;
+          const side0 = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
+          if (part.cornerTex && (n[0] / L) * side0 > 0.35 && Math.abs(n[1] / L) < 0.7) {
+            const zs = [], ys = [];
+            for (const g of faces) {
+              const gp = g.map((i) => verts[i]);
+              const gn = normal(gp);
+              const gl = Math.hypot(...gn) || 1;
+              if ((gn[0] / gl) * side0 > 0.35 && Math.abs(gn[1] / gl) < 0.7) for (const q of gp) zs.push(q[2]), ys.push(q[1]);
+            }
+            const z0 = Math.min(...zs), z1 = Math.max(...zs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+            // Toward the front of the car is the inner end (0), as on the front face.
+            const uv = pts.map((q) => [dir > 0 ? (z1 - q[2]) / (z1 - z0 || 1) : (q[2] - z0) / (z1 - z0 || 1), (q[1] - y0) / (y1 - y0 || 1)]);
+            out.decals.push({ tex: part.cornerTex, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
+            return;
+          }
           if (unitZ(n) * dir >= 0.6) {
             const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
             const F = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
