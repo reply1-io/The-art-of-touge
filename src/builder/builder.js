@@ -181,6 +181,7 @@ function showSelection(light = false) {
   }
   $('b-group').textContent = grouping ? 'DONE' : design.parts[selected]?.g ? `GROUP (${1 + groupMates(selected).length})` : 'GROUP';
   $('b-group').classList.toggle('on', grouping);
+  $('b-ungroup').style.display = design.parts.some((q) => q.g) ? '' : 'none';
   $('panel').classList.toggle('open', selected >= 0);
   document.body.classList.toggle('editing', selected >= 0);
   $('hint').style.display = selected >= 0 ? 'none' : '';
@@ -421,6 +422,15 @@ $('b-group').onclick = () => {
     toast(n > 1 ? `${n} shapes grouped: size or move one and they all follow` : 'Not grouped');
   }
   rebuild();
+};
+$('b-ungroup').onclick = () => {
+  const n = design.parts.filter((q) => q.g).length;
+  if (!n) return;
+  remember();
+  for (const q of design.parts) delete q.g;
+  grouping = false;
+  rebuild();
+  toast(`Ungrouped all ${n} shapes (UNDO puts the groups back)`);
 };
 function groupTap(i) {
   const g = design.parts[selected].g;
