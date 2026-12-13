@@ -7,8 +7,8 @@ import { MY_S13 } from './builder/myS13.js';
 const E30 = {
   id: 'e30',
   shape: 'e30',
-  name: 'BMW E30 325i',
-  blurb: '2.5 straight-six, 170 hp, 6,500 rpm. Heavier nose, smooth and torquey: easy to balance.',
+  name: '1987 BMW 325i',
+  blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
@@ -82,11 +82,11 @@ const CIVIC = {
   ...E30,
   id: 'civic',
   shape: 'civic',
-  name: 'Honda Civic Si (EF)',
+  name: '1988 Honda Civic Si',
   drive: 'fwd', // front-wheel drive
   // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
   tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
-  blurb: '1.6 SOHC four, 108 hp, front-wheel drive. Featherweight and darty: pulls itself through corners, tucks in when you lift.',
+  blurb: 'An overlooked, 2,100 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L D16A6 four-cylinder under the hood that makes 108 hp and 100 lb-ft of torque and revs to 6,800 rpm.',
   mass: 980,
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
@@ -148,9 +148,9 @@ const S13 = {
   // The body you built in the Car Builder.
   shape: MY_S13.id,
   design: MY_S13,
-  name: 'S13 Silvia',
+  name: '1988 Nissan S13',
   bodyLift: 0.06, // factory stance: a few fingers of gap over the tyres
-  blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
+  blurb: 'A 2,600 lb legend of touge and drift culture, with a 2.0 L SR20DET turbo four making 205 hp and 203 lb-ft of torque and a 7,000 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
