@@ -186,6 +186,7 @@ export class Shop {
   // Aim the camera at the car from where you have walked to, staying inside the workshop.
   update(dt) {
     this.car.updateFx(dt);
+    this.table.userData.update?.(dt); // (the friends on the couch, the candle)
     const at = this.table.position;
     const target = new THREE.Vector3(at.x, 0.8, at.z + 0.1);
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));

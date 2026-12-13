@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 
 // Room size: half width (x), half depth (z), ceiling height. The door is in the front wall (+z).
-export const ROOM = { W: 2.9, D: 3.7, H: 2.8, door: { x0: -1.0, x1: 2.1, h: 2.3 } };
+export const ROOM = { W: 3.7, D: 4.3, H: 3.0, door: { x0: -0.45, x1: 2.75, h: 2.35 } };
 // Where the car stands.
-export const CAR_SPOT = new THREE.Vector3(0.55, -0.08, -0.15);
+export const CAR_SPOT = new THREE.Vector3(1.15, -0.08, -0.1);
 
 // Outside, by the time of day you last drove at.
 const LOOKS = {
@@ -125,7 +125,7 @@ export function buildGarage(scene, time = 'day') {
 
   // ---------- Work desk on the back wall ----------
   const desk = new THREE.Group();
-  desk.position.set(0.55, 0, -D + 0.34);
+  desk.position.set(1.15, 0, -D + 0.34);
   scene.add(desk);
   const navy = phong(0x1c2a4a, 45);
   const handle = phong(0xb9bcc0, 80);
@@ -184,7 +184,7 @@ export function buildGarage(scene, time = 'day') {
   // A candle in a jar on the shelf, lit.
   cyl(0.04, 0.04, 0.08, new THREE.MeshPhongMaterial({ color: 0xe8e0cc, transparent: true, opacity: 0.85 }), 0.15, 1.68, -0.18, 12, desk);
   add(new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.025, 6), new THREE.MeshBasicMaterial({ color: 0xffb347 })), 0.15, 1.735, -0.18, desk);
-  const candle = lamp(0.55 + 0.15, 1.8, -D + 0.34 - 0.1, 0.35, 2.5);
+  const candle = lamp(1.15 + 0.15, 1.8, -D + 0.34 - 0.1, 0.35, 2.5);
   candle.userData.flicker = true;
   // Lamps: a brass desk lamp and a little mushroom lamp on the shelf.
   const brass = phong(0xb08a48, 70);
@@ -194,17 +194,17 @@ export function buildGarage(scene, time = 'day') {
   const shade = add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.12, 14, 1, true), new THREE.MeshPhongMaterial({ color: 0x2a4a3a, side: THREE.DoubleSide })), 0.79, 1.3, 0.04, desk);
   shade.rotation.z = -0.5;
   add(new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a8 })), 0.77, 1.27, 0.04, desk);
-  lamp(0.55 + 0.75, 1.2, -D + 0.4, 0.8, 3.5);
+  lamp(1.15 + 0.75, 1.2, -D + 0.4, 0.8, 3.5);
   cyl(0.02, 0.03, 0.12, brass, -0.55, 1.7, -0.2, 10, desk);
   add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhongMaterial({ color: 0xf2e6cc, emissive: 0x8a6a3a })), -0.55, 1.76, -0.2, desk);
-  lamp(0.55 - 0.55, 1.75, -D + 0.25, 0.6, 3);
+  lamp(1.15 - 0.55, 1.75, -D + 0.25, 0.6, 3);
   // A notebook, a mug and a ratchet on the desk.
   box(0.22, 0.015, 0.3, mat(0x1a1a1a), 0.2, 0.918, 0.06, desk).rotation.y = 0.15;
   cyl(0.04, 0.04, 0.09, phong(0xc9472c, 40), -0.45, 0.955, 0.1, 12, desk);
   box(0.25, 0.02, 0.03, phong(0x9aa0a6, 90), 0.5, 0.92, 0.15, desk).rotation.y = -0.4;
   // A stool tucked under the desk.
   const stool = new THREE.Group();
-  stool.position.set(0.2, 0, -D + 0.85);
+  stool.position.set(0.8, 0, -D + 0.85);
   scene.add(stool);
   cyl(0.18, 0.18, 0.06, phong(0x5a3420, 35), 0, 0.62, 0, 16, stool);
   for (let k = 0; k < 4; k++) {
@@ -281,6 +281,27 @@ export function buildGarage(scene, time = 'day') {
   add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.26, 16, 1, true), new THREE.MeshPhongMaterial({ color: 0xeadcc0, emissive: 0x6a5232, side: THREE.DoubleSide })), 0, 1.55, 0, fl);
   lamp(-W + 0.3, 1.45, 0.75, 1.0, 5);
 
+  // A picture frame on a wall: four mouldings round a w x h picture, standing off the wall.
+  function wallFrame(x, y, z, ry, w, h, color = 0x5a3b22, t = 0.045) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    const m = phong(color, 40);
+    for (const [fw, fh, fx, fy] of [[w + t * 2, t, 0, h / 2 + t / 2], [w + t * 2, t, 0, -h / 2 - t / 2], [t, h, -w / 2 - t / 2, 0], [t, h, w / 2 + t / 2, 0]]) box(fw, fh, 0.035, m, fx, fy, 0.018, g);
+    return g;
+  }
+  // A painting: a little landscape in oils, in a wooden frame.
+  function painting(x, y, z, ry, w, h, draw) {
+    const tex = canvasTex(256, Math.round((256 * h) / w), draw);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat(0xffffff, { map: tex }));
+    p.position.set(x + Math.sin(ry) * 0.012, y, z + Math.cos(ry) * 0.012);
+    p.rotation.y = ry;
+    p.receiveShadow = true;
+    scene.add(p);
+    wallFrame(x, y, z, ry, w, h, 0x7a5430, 0.06);
+  }
+
   // ---------- Motorsport posters ----------
   const poster = (bg, ink, title, sub, year, draw) =>
     canvasTex(256, 360, (g, w, h) => {
@@ -324,11 +345,11 @@ export function buildGarage(scene, time = 'day') {
     g.fill();
   };
   const posters = [
-    [poster('#f1e9d6', '#1a1a1a', 'RALLY', 'FOREST STAGES', '1987 · ROUND 7', (g, w, h, ink) => (stripes(['#c8241d', '#1a1a1a'])(g, w), car(g, w, h, ink))), -W + 0.005, 1.25, -1.85, Math.PI / 2],
-    [poster('#14213d', '#f2c51e', 'TOUGE', 'MOUNTAIN PASS', 'DOWNHILL · NIGHT', (g, w, h, ink) => (mountain(g, w, h, '#2b3d66'), car(g, w, h, ink, 240))), -W + 0.005, 1.25, 0.6, Math.PI / 2],
-    [poster('#c8241d', '#ffffff', 'GRAND PRIX', 'TOURING CARS', '1988 · 24 LAPS', (g, w, h, ink) => (stripes(['#ffffff', '#1a1a1a', '#ffffff'])(g, w), car(g, w, h, '#111'))), -1.65, 1.55, -D + 0.005, 0],
-    [poster('#e8e8e2', '#1f5a32', 'ENDURO', 'DIRT · MUD · GRAVEL', 'CLUB TROPHY', (g, w, h, ink) => mountain(g, w, h, '#7a9a6a')), W - 0.005, 1.5, 0.9, -Math.PI / 2],
-    [poster('#1a1a1a', '#e8711c', 'DRIFT', 'SIDEWAYS SERIES', 'ROUND 3', (g, w, h, ink) => car(g, w, h, ink)), W - 0.005, 1.5, -2.6, -Math.PI / 2],
+    [poster('#f1e9d6', '#1a1a1a', 'RALLY', 'FOREST STAGES', '1987 · ROUND 7', (g, w, h, ink) => (stripes(['#c8241d', '#1a1a1a'])(g, w), car(g, w, h, ink))), -W + 0.005, 1.5, -2.75, Math.PI / 2],
+    [poster('#14213d', '#f2c51e', 'TOUGE', 'MOUNTAIN PASS', 'DOWNHILL · NIGHT', (g, w, h, ink) => (mountain(g, w, h, '#2b3d66'), car(g, w, h, ink, 240))), -W + 0.005, 1.5, 1.6, Math.PI / 2],
+    [poster('#c8241d', '#ffffff', 'GRAND PRIX', 'TOURING CARS', '1988 · 24 LAPS', (g, w, h, ink) => (stripes(['#ffffff', '#1a1a1a', '#ffffff'])(g, w), car(g, w, h, '#111'))), -2.6, 1.6, -D + 0.005, 0],
+    [poster('#e8e8e2', '#1f5a32', 'ENDURO', 'DIRT · MUD · GRAVEL', 'CLUB TROPHY', (g, w, h, ink) => mountain(g, w, h, '#7a9a6a')), W - 0.005, 1.6, 0.6, -Math.PI / 2],
+    [poster('#1a1a1a', '#e8711c', 'DRIFT', 'SIDEWAYS SERIES', 'ROUND 3', (g, w, h, ink) => car(g, w, h, ink)), W - 0.005, 1.6, -2.9, -Math.PI / 2],
   ];
   for (const [tex, x, y, z, ry] of posters) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.87), mat(0xffffff, { map: tex }));
@@ -336,11 +357,158 @@ export function buildGarage(scene, time = 'day') {
     p.rotation.y = ry;
     p.receiveShadow = true;
     scene.add(p);
-    const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.91), mat(0x111111));
-    frame.position.set(x + Math.sin(ry) * 0.006, y, z + Math.cos(ry) * 0.006);
-    frame.rotation.y = ry;
-    scene.add(frame);
+    wallFrame(x, y, z, ry, 0.62, 0.87, 0x15110e);
   }
+
+  // ---------- Paintings, shelves and the rest of the homely bits ----------
+  const sky = (top, bottom) => (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, top);
+    grd.addColorStop(1, bottom);
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+  };
+  const hills = (g, w, h, col, base, amp, seed) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, base + Math.sin(x * 0.03 + seed) * amp + Math.sin(x * 0.011 + seed * 2) * amp * 1.6);
+    g.lineTo(w, h);
+    g.fill();
+  };
+  // Over the couch: misty blue ridges at dusk.
+  painting(-W + 0.005, 1.6, -0.55, Math.PI / 2, 1.15, 0.72, (g, w, h) => {
+    sky('#e9b98a', '#f4dcc0')(g, w, h);
+    g.fillStyle = '#fff3d6';
+    g.beginPath();
+    g.arc(w * 0.7, h * 0.42, 14, 0, Math.PI * 2);
+    g.fill();
+    hills(g, w, h, '#7a8fa8', h * 0.5, 10, 1);
+    hills(g, w, h, '#4d6580', h * 0.62, 12, 3);
+    hills(g, w, h, '#2d3f55', h * 0.75, 9, 5);
+  });
+  // On the back wall: a pine forest by a lake.
+  painting(-0.85, 1.65, -D + 0.005, 0, 0.9, 0.62, (g, w, h) => {
+    sky('#9cc3dc', '#dfeef2')(g, w, h);
+    hills(g, w, h, '#6f8f7a', h * 0.45, 8, 2);
+    g.fillStyle = '#5a86a0';
+    g.fillRect(0, h * 0.68, w, h * 0.32);
+    g.fillStyle = '#1f3d2a';
+    for (let k = 0; k < 14; k++) {
+      const x = k * 19 + 6;
+      const hh = 30 + ((k * 37) % 25);
+      g.beginPath();
+      g.moveTo(x, h * 0.7 - hh);
+      g.lineTo(x - 9, h * 0.7);
+      g.lineTo(x + 9, h * 0.7);
+      g.fill();
+    }
+  });
+  // A little one by the door: a red car on a mountain road.
+  painting(W - 0.005, 1.55, 2.4, -Math.PI / 2, 0.5, 0.4, (g, w, h) => {
+    sky('#f2c27a', '#f7e2b8')(g, w, h);
+    hills(g, w, h, '#8a6a4a', h * 0.55, 7, 4);
+    g.strokeStyle = '#3a3a3a';
+    g.lineWidth = 10;
+    g.beginPath();
+    g.moveTo(0, h * 0.9);
+    g.quadraticCurveTo(w * 0.5, h * 0.55, w, h * 0.75);
+    g.stroke();
+    g.fillStyle = '#c0281e';
+    g.fillRect(w * 0.45, h * 0.62, 34, 12);
+  });
+  // A wall clock over the desk.
+  const clock = cyl(0.17, 0.17, 0.04, phong(0x222222, 40), 1.15, 2.4, -D + 0.03, 24);
+  clock.rotation.x = Math.PI / 2;
+  const face = add(new THREE.Mesh(new THREE.CircleGeometry(0.15, 24), mat(0xf2ede0)), 1.15, 2.4, -D + 0.055);
+  face.castShadow = false;
+  const hand = (len, ang, w) => {
+    const h = box(w, len, 0.005, mat(0x111111), 1.15 + Math.sin(ang) * len / 2, 2.4 + Math.cos(ang) * len / 2, -D + 0.06);
+    h.rotation.z = -ang;
+  };
+  hand(0.1, 1.9, 0.012);
+  hand(0.13, 5.4, 0.008);
+  // Floating shelves: a long one over the couch, two on the right wall by the door.
+  const shelf = (x, y, z, ry, len) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    box(len, 0.04, 0.24, wood, 0, 0, 0.12, g);
+    return g;
+  };
+  const decor = (g, len, seed) => {
+    const r2 = rng(seed);
+    let at = -len / 2 + 0.08;
+    while (at < len / 2 - 0.12) {
+      const kind = Math.floor(r2() * 6);
+      if (kind === 0) {
+        // books
+        const n = 3 + Math.floor(r2() * 5);
+        for (let k = 0; k < n; k++) {
+          const h = 0.15 + r2() * 0.08;
+          box(0.03, h, 0.16, phong(bookCols[Math.floor(r2() * bookCols.length)], 10), at, 0.02 + h / 2, 0.12, g);
+          at += 0.034;
+        }
+      } else if (kind === 1) {
+        // a plant
+        cyl(0.05, 0.04, 0.08, phong([0xd9cfc0, 0x2a2a2a, 0x9a5a3a][Math.floor(r2() * 3)], 20), at + 0.05, 0.06, 0.12, 10, g);
+        for (let k = 0; k < 5; k++) add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), k % 2 ? leaf : leafDark), at + 0.05 + (r2() - 0.5) * 0.08, 0.13 + r2() * 0.06, 0.12 + (r2() - 0.5) * 0.06, g);
+        at += 0.12;
+      } else if (kind === 2) {
+        // a trophy
+        cyl(0.04, 0.05, 0.03, phong(0x2a2a2a, 30), at + 0.05, 0.035, 0.12, 10, g);
+        cyl(0.012, 0.012, 0.08, phong(0xd4a640, 90), at + 0.05, 0.09, 0.12, 8, g);
+        cyl(0.05, 0.02, 0.07, phong(0xd4a640, 90), at + 0.05, 0.16, 0.12, 12, g);
+        at += 0.12;
+      } else if (kind === 3) {
+        // a little framed photo
+        const f = box(0.12, 0.15, 0.015, phong(0x2a2a2a, 30), at + 0.06, 0.095, 0.1, g);
+        f.rotation.x = -0.12;
+        box(0.09, 0.11, 0.004, mat([0x8fb0c8, 0xc89a6a, 0x7a9a6a][Math.floor(r2() * 3)]), at + 0.06, 0.095, 0.11, g).rotation.x = -0.12;
+        at += 0.14;
+      } else if (kind === 4) {
+        // a model car
+        box(0.16, 0.035, 0.07, phong([0xc0281e, 0x1d4fa3, 0xe8e2d0][Math.floor(r2() * 3)], 80), at + 0.08, 0.04, 0.12, g);
+        box(0.08, 0.03, 0.06, phong(0x222222, 60), at + 0.07, 0.07, 0.12, g);
+        at += 0.18;
+      } else {
+        // a vase
+        const v = add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), phong([0x3a6a7a, 0xc8b89a, 0x8a3a2a][Math.floor(r2() * 3)], 60)), at + 0.05, 0.07, 0.12, g);
+        v.scale.y = 1.4;
+        at += 0.12;
+      }
+      at += 0.04;
+    }
+  };
+  decor(shelf(-W, 2.25, -0.55, Math.PI / 2, 1.9), 1.9, 11);
+  decor(shelf(W, 1.15, 1.75, -Math.PI / 2, 1.0), 1.0, 12);
+  decor(shelf(W, 1.55, 1.75, -Math.PI / 2, 1.0), 1.0, 13);
+  decor(shelf(-2.2, 2.25, -D, 0, 1.1), 1.1, 14);
+  // Tall plants in the corners.
+  const bigPlant = (x, z, seed) => {
+    const r2 = rng(seed);
+    cyl(0.2, 0.16, 0.38, phong(0xe2d8c8, 20), x, 0.19, z, 14);
+    for (let k = 0; k < 22; k++) {
+      const a = r2() * Math.PI * 2;
+      const rr = r2() * 0.32;
+      const lf = add(new THREE.Mesh(new THREE.SphereGeometry(0.09 + r2() * 0.05, 6, 5), k % 3 ? leaf : leafDark), x + Math.cos(a) * rr, 0.75 + r2() * 0.9, z + Math.sin(a) * rr);
+      lf.scale.set(1, 0.5, 1.4);
+      lf.rotation.y = a;
+    }
+    cyl(0.02, 0.025, 1.2, mat(0x5a4030), x, 0.9, z, 6);
+  };
+  bigPlant(-W + 0.4, -D + 0.4, 21);
+  bigPlant(-W + 0.4, D - 0.5, 22);
+  bigPlant(W - 0.4, D - 0.45, 23);
+  // A side table with a record player by the couch.
+  const side = new THREE.Group();
+  side.position.set(-W + 0.4, 0, -1.95);
+  scene.add(side);
+  box(0.45, 0.04, 0.45, wood, 0, 0.55, 0, side);
+  for (const sx of [-0.19, 0.19]) for (const sz of [-0.19, 0.19]) box(0.03, 0.55, 0.03, phong(0x2a2a2a, 30), sx, 0.275, sz, side);
+  box(0.36, 0.08, 0.3, phong(0x3a2a1e, 40), 0, 0.61, 0, side);
+  cyl(0.12, 0.12, 0.01, phong(0x111111, 80), -0.03, 0.655, 0, 24, side);
 
   // ---------- A dirt bike leaning on the right wall ----------
   const bike = new THREE.Group();
@@ -467,6 +635,106 @@ export function buildGarage(scene, time = 'day') {
     b.scale.y = 0.6;
   }
 
+  // ---------- Two friends on the couch, playing cards ----------
+  // Blocky people like the roadside crowds. Each plays along, now and then hunches over the
+  // cards to think, and once in a while throws both arms up: a win (the other slumps).
+  const skin = [phong(0xc99a76, 20), phong(0x8a5a3c, 20)];
+  const person = (x, shirt, pants, hairCol, s) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0.45, 0.02);
+    couch.add(g);
+    const pm = phong(pants, 15);
+    // Legs: thighs forward along the seat, shins down to the floor.
+    for (const sx of [-0.1, 0.1]) {
+      box(0.13, 0.13, 0.42, pm, sx, 0.02, 0.2, g);
+      box(0.12, 0.42, 0.13, pm, sx, -0.21, 0.4, g);
+      box(0.13, 0.07, 0.22, phong(0x222222, 30), sx, -0.42, 0.46, g);
+    }
+    const torso = new THREE.Group();
+    torso.position.set(0, 0.06, 0);
+    g.add(torso);
+    box(0.38, 0.5, 0.22, phong(shirt, 15), 0, 0.27, -0.02, torso);
+    const head = new THREE.Group();
+    head.position.set(0, 0.56, 0);
+    torso.add(head);
+    box(0.08, 0.06, 0.08, skin[s], 0, 0.03, 0, head); // neck
+    box(0.22, 0.24, 0.22, skin[s], 0, 0.17, 0, head);
+    box(0.24, 0.08, 0.24, phong(hairCol, 10), 0, 0.31, -0.01, head);
+    box(0.24, 0.16, 0.05, phong(hairCol, 10), 0, 0.22, -0.11, head);
+    for (const ex of [-0.05, 0.05]) box(0.03, 0.03, 0.01, mat(0x1a1a1a), ex, 0.19, 0.111, head);
+    const arms = [];
+    for (const sx of [-1, 1]) {
+      const sh = new THREE.Group();
+      sh.position.set(sx * 0.235, 0.47, 0);
+      torso.add(sh);
+      box(0.1, 0.48, 0.1, phong(shirt, 15), 0, -0.22, 0, sh);
+      box(0.09, 0.09, 0.09, skin[s], 0, -0.49, 0, sh);
+      arms.push(sh);
+    }
+    // A fan of cards in the left hand.
+    const fan = new THREE.Group();
+    fan.position.set(0, -0.52, 0.06);
+    arms[0].add(fan);
+    for (let k = -2; k <= 2; k++) {
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.09), new THREE.MeshLambertMaterial({ color: 0xf4f1ea, side: THREE.DoubleSide }));
+      c.position.set(k * 0.018, 0, 0);
+      c.rotation.set(-Math.PI / 2 + 0.6, 0, k * 0.2);
+      fan.add(c);
+    }
+    return { g, torso, head, arms, state: 'play', t: 0, next: 2 + Math.random() * 4, ph: Math.random() * 6, pose: { lean: 0.1, look: 0, nod: 0, la: -1.1, ra: -0.9, spread: 0, bounce: 0 } };
+  };
+  const friends = [person(-0.45, 0x2f5a8a, 0x2a3140, 0x2a1a10, 0), person(0.48, 0x8a3a2a, 0x4a4030, 0x111111, 1)];
+  // Cards on the glass: a draw pile and a few played.
+  const cardMat = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
+  const backMat = new THREE.MeshLambertMaterial({ color: 0xa8322a });
+  for (let k = 0; k < 6; k++) {
+    const c = add(new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.1), k === 0 ? backMat : cardMat), tableAt.x + (k ? (rand() - 0.5) * 0.3 : -0.15), 0.265 + k * 0.001, tableAt.z + (k ? (rand() - 0.5) * 0.3 : 0.15));
+    c.rotation.set(-Math.PI / 2, 0, rand() * 3);
+    c.castShadow = false;
+  }
+  let clockT = 0;
+  const POSES = {
+    play: { lean: 0.12, nod: 0.1, la: -1.1, ra: -0.85, spread: 0, bounce: 0 },
+    focus: { lean: 0.42, nod: 0.45, la: -1.35, ra: -1.25, spread: 0, bounce: 0 },
+    win: { lean: -0.12, nod: -0.25, la: -2.9, ra: -2.9, spread: 0.35, bounce: 1 },
+    slump: { lean: -0.2, nod: 0.15, la: -0.5, ra: -0.3, spread: 0, bounce: 0 },
+  };
+  const update = (dt) => {
+    clockT += dt;
+    for (const [n, f] of friends.entries()) {
+      f.t += dt;
+      if (f.t > f.next) {
+        f.t = 0;
+        const r = Math.random();
+        f.state = r < 0.12 ? 'win' : r < 0.45 ? 'focus' : 'play';
+        f.next = f.state === 'win' ? 2.2 : 3 + Math.random() * 5;
+        // Someone wins: the other one slumps back.
+        if (f.state === 'win') {
+          const o = friends[1 - n];
+          o.state = 'slump';
+          o.t = 0;
+          o.next = 2.6;
+        }
+      }
+      const P = POSES[f.state];
+      const k = Math.min(1, dt * (f.state === 'win' ? 9 : 3));
+      for (const key of Object.keys(P)) f.pose[key] += (P[key] - f.pose[key]) * k;
+      const q = f.pose;
+      // Little life on top: breathing, glancing round, playing a card now and then.
+      const play = f.state === 'play' ? Math.max(0, Math.sin(clockT * 0.9 + f.ph)) ** 6 * 0.6 : 0;
+      f.torso.rotation.x = q.lean + Math.sin(clockT * 1.3 + f.ph) * 0.015;
+      f.head.rotation.x = q.nod;
+      f.head.rotation.y = (f.state === 'play' ? Math.sin(clockT * 0.5 + f.ph) * 0.35 : 0) + (n ? -0.15 : 0.15);
+      f.arms[0].rotation.x = q.la;
+      f.arms[1].rotation.x = q.ra + play;
+      f.arms[0].rotation.z = -q.spread;
+      f.arms[1].rotation.z = q.spread;
+      f.g.position.y = 0.45 + Math.abs(Math.sin(clockT * 11)) * 0.04 * q.bounce;
+    }
+    // The candle flickers.
+    candle.intensity = 0.35 * look.lamps * (0.85 + Math.sin(clockT * 13) * 0.08 + Math.sin(clockT * 31) * 0.07);
+  };
+
   // The car stands here (the shop puts it on this).
   const table = new THREE.Group();
   table.position.copy(CAR_SPOT);
@@ -474,5 +742,6 @@ export function buildGarage(scene, time = 'day') {
   scene.add(table);
   // Where the camera may go: inside the walls.
   table.userData.bounds = { x0: -W + 0.35, x1: W - 0.35, z0: -D + 0.35, z1: D + 2.5, y1: H - 0.25 };
+  table.userData.update = update;
   return table;
 }
