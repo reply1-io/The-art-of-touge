@@ -1257,17 +1257,31 @@ export class Shop {
       const row = document.createElement('div');
       row.className = 'shop-cards';
       for (const c of Object.values(CARS)) {
+        const owned = !this.wallet || this.wallet.ownsCar(c.id);
+        const price = owned ? 0 : this.wallet.carPrice(c.id);
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'shop-card' + (c.id === CAR.id ? ' sel' : '');
+        card.className = 'shop-card' + (c.id === CAR.id ? ' sel' : '') + (owned ? '' : ' locked');
         card.innerHTML = '<strong></strong><span></span><em class="owned"></em>';
         card.querySelector('strong').textContent = c.name;
         card.querySelector('span').textContent = c.blurb;
-        card.querySelector('em').textContent = c.id === CAR.id ? 'DRIVING' : '';
-        card.addEventListener('click', () => c.id !== CAR.id && this.onCar?.(c.id));
+        card.querySelector('em').textContent = c.id === CAR.id ? 'DRIVING' : owned ? '' : `BUY ${money(price)}`;
+        if (!owned && price > this.wallet.balance) card.querySelector('em').classList.add('lock');
+        card.addEventListener('click', () => {
+          if (c.id === CAR.id) return;
+          if (!owned) {
+            // Buying it: you drive it straight away.
+            if (!this.wallet.buyCar(c.id)) {
+              this.flashMsg = `Not enough money: the ${c.name} costs ${money(price)}.`;
+              this.render();
+              return;
+            }
+          }
+          this.onCar?.(c.id);
+        });
         row.append(card);
       }
-      return [this.#section('Your cars', row, this.#hint('Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
+      return [this.#section('Your cars', row, this.#hint('Tap a car you own to drive it, or buy one. Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
     }
     if (this.tab === 'wheels') {
       return [

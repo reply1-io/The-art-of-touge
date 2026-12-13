@@ -2610,3 +2610,67 @@ body.pad #steer {
   border: 2px solid rgba(255, 255, 255, 0.12);
   cursor: pointer;
 }
+
+/* First car picker. */
+.starter {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 8, 10, 0.86);
+}
+.starter-card {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 18px;
+  background: #15140f;
+  border: 2px solid var(--accent);
+  color: #e8e2d6;
+  font-family: 'VT323', ui-monospace, monospace;
+}
+.starter-card h2 {
+  margin: 2px 0 4px;
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+.starter-sub {
+  margin: 0 0 12px;
+  font-size: 19px;
+  color: rgba(232, 226, 214, 0.7);
+}
+.starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.starter-list button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.starter-list button:active,
+.starter-list button:hover {
+  border-color: var(--accent);
+}
+.starter-list b {
+  font-size: 24px;
+  font-weight: 400;
+}
+.starter-list span {
+  font-size: 18px;
+  color: rgba(232, 226, 214, 0.7);
+}
+.starter-list small {
+  font-size: 16px;
+  color: var(--accent);
+}

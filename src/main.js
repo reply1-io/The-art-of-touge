@@ -1,4 +1,5 @@
 // The Art of Touge - Phase 2: the E30 on the Akina-inspired pass at night.
+import './game/freshStart.js'; // (first: resets saves once for the money update)
 import './styles.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -27,7 +28,8 @@ import { CAREER, careerState, beatRival } from './game/career.js';
 import { Damage } from './game/damage.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
-import { Wallet, money } from './game/wallet.js';
+import { Wallet, money, STARTERS } from './game/wallet.js';
+import { CARS } from './config.js';
 import { Sparks } from './render/sparks.js';
 import { Glints } from './render/glints.js';
 import { TyreSmoke } from './render/smoke.js';
@@ -849,7 +851,7 @@ $('btn-music').addEventListener('click', () => {
   renderChoices();
   toast(`MUSIC: ${DRIVE_MUSIC.find(([id]) => id === next)[1].toUpperCase()}`);
 });
-const wallet = new Wallet(tune);
+const wallet = new Wallet(tune, CAR.id, CAR.tuneDefaults || {});
 const shop = new Shop($('shop'), tune, () => {
   saveTuning(tune);
   carModel?.applySetup(tune);
@@ -860,6 +862,45 @@ wallet.onChange = () => {
   for (const el of document.querySelectorAll('.title-money')) el.textContent = money(wallet.balance);
 };
 wallet.setUnlimited(settings.money === 'unlimited');
+// ---------- Your first car: pick one for free (the rest you buy) ----------
+function pickStarter() {
+  const box = document.createElement('div');
+  box.className = 'starter';
+  box.innerHTML = '<div class="starter-card"><p class="kicker">THE ART OF TOUGE</p><h2>PICK YOUR FIRST CAR</h2><p class="starter-sub">It is yours for free. Win races and drift to earn money for parts and the other cars.</p><div class="starter-list"></div></div>';
+  const list = box.querySelector('.starter-list');
+  for (const id of STARTERS) {
+    const c = CARS[id];
+    if (!c) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<b></b><span></span><small></small>';
+    b.querySelector('b').textContent = c.name;
+    b.querySelector('span').textContent = c.blurb || '';
+    b.querySelector('small').textContent = `${c.engineName || ''} · ${c.drive === 'fwd' ? 'front-wheel drive' : 'rear-wheel drive'}`;
+    b.addEventListener('click', () => {
+      wallet.pickStarter(id);
+      if (id !== CAR.id) {
+        settings.car = id;
+        saveSettings(settings);
+        location.reload();
+        return;
+      }
+      box.remove();
+    });
+    list.append(b);
+  }
+  document.body.append(box);
+}
+if (!wallet.unlimited && !wallet.picked) pickStarter();
+else if (!wallet.unlimited && !wallet.ownsCar(CAR.id)) {
+  // Driving a car you don't own (from before money): back to one you do.
+  const mine = Object.keys(CARS).find((id) => wallet.ownsCar(id) && id in CARS);
+  if (mine && mine !== CAR.id) {
+    settings.car = mine;
+    saveSettings(settings);
+    location.reload();
+  }
+}
 shopRef = shop;
 shop.onCar = (id) => {
   settings.car = id;
