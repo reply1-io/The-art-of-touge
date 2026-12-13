@@ -57,7 +57,10 @@ export class Terrain {
   // lakes: optional (road) => [{ x, z, r, level }] in place of the lake behind the start;
   // peak: optional { x, z, r, rise } cone that tops out the mountain the road circles.
   // links: other roads joining this one ([{ road, a, b }]); the ground is shaped round them too.
-  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, town = null, links = [], bridges = [] } = {}) {
+  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, town = null, links = [], bridges = [], creek = null, valleys = [] } = {}) {
+    // A creek beside the road ({ i0, i1, side, off }), and deep valleys (bowls) on one side.
+    this.creek = creek;
+    this.valleys = valleys;
     // `road` is every road (the loop and its links); `this.main` is the loop itself, which the
     // lots, the town and the lake placement follow.
     const road = links.length ? new RoadSet(main, links) : main;
@@ -320,6 +323,17 @@ export class Terrain {
 
   #height(x, z, near) {
     let h = this.natural(x, z) + this.reliefAt(x, z);
+    // Valleys: the land falls away steeply into a deep bowl beside the road.
+    for (const v of this.valleys) {
+      const dx = x - v.x;
+      const dz = z - v.z;
+      if (Math.abs(dx) > v.r || Math.abs(dz) > v.r) continue;
+      const dv = Math.hypot(dx, dz);
+      if (dv >= v.r) continue;
+      const u = dv / v.r;
+      const target = v.floor + u * u * (Math.max(v.top, h) - v.floor) + fbm(x, z) * 10; // (meeting the land at the rim)
+      if (target < h) h = target;
+    }
     // The peak the road spirals around.
     const pk = this.peak;
     if (pk) {
@@ -342,6 +356,19 @@ export class Terrain {
       const t = smoothstep(VERGE - 0.5, VERGE + 16, near.d);
       h = near.h - 0.7 + (h - (near.h - 0.7)) * t;
       h = this.#levelZones(x, z, near.i, h);
+      // The creek's bed, out past the verge.
+      const cr = this.creek;
+      if (cr && near.i >= cr.i0 - 10 && near.i <= cr.i1 + 10) {
+        const road = this.road;
+        const hd = road.heading[near.i];
+        const lat = (x - road.x[near.i]) * Math.cos(hd) - (z - road.z[near.i]) * Math.sin(hd);
+        const dl = Math.abs(lat * cr.side - cr.off);
+        if (lat * cr.side > 0 && dl < 7) {
+          const fade = smoothstep(cr.i0 - 10, cr.i0 + 10, near.i) * smoothstep(cr.i1 + 10, cr.i1 - 10, near.i);
+          const bed = road.y[near.i] - 2.8 + (dl / 7) ** 2 * 3.4;
+          if (bed < h) h += (bed - h) * fade;
+        }
+      }
     }
     // Gorges under the bridges: steep rock sides down to the creek, running across the road.
     for (const b of this.bridges) {
@@ -388,7 +415,19 @@ export class Terrain {
   // Is (x, z) in or right by water?
   inLake(x, z, pad = 10) {
     for (const lk of this.lakes) if (Math.hypot(x - lk.x, z - lk.z) < lk.r + pad) return true;
-    return false;
+    return this.inCreek(x, z, Math.min(pad, 3));
+  }
+
+  // Is (x, z) in the creek (or within pad of its banks)?
+  inCreek(x, z, pad = 1) {
+    const cr = this.creek;
+    if (!cr) return false;
+    const near = this.nearestRoad(x, z, cr.off + 8);
+    if (near.i < cr.i0 - 10 || near.i > cr.i1 + 10) return false;
+    const road = this.road;
+    const hd = road.heading[near.i];
+    const lat = (x - road.x[near.i]) * Math.cos(hd) - (z - road.z[near.i]) * Math.sin(hd);
+    return lat * cr.side > 0 && Math.abs(lat * cr.side - cr.off) < 3.2 + pad;
   }
 
   // Bilinear height of the grid at (x, z).

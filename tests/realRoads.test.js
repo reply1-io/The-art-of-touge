@@ -52,7 +52,7 @@ test('Real roads: the same road both ways', () => {
 });
 
 test('Real roads: banked like the real roads (superelevated corners, flat straights)', () => {
-  const most = { dragon: 0.07, 'tunitas-down': 0.015, 'tunitas-up': 0.015, 'us276-up': 0.06, 'us276-down': 0.06 };
+  const most = { dragon: 0.125, 'tunitas-down': 0.015, 'tunitas-up': 0.015, 'us276-up': 0.06, 'us276-down': 0.06 };
   for (const [id, t] of REAL) {
     const road = t.road();
     let banked = 0;

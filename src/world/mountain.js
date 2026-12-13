@@ -447,12 +447,17 @@ export class Mountain {
     // Bridges on a real road: [{ f0, f1, depth }] -> sample ranges.
     const n1 = this.road.count - 1;
     this.bridges = (this.track.bridges?.() ?? []).map((b) => ({ ...b, i0: Math.round(b.f0 * n1), i1: Math.round(b.f1 * n1) }));
-    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges });
+    // A creek beside the road and a valley falling away under it (as sample ranges).
+    const cr = this.track.creek?.();
+    const creek = cr ? { i0: Math.round(cr.f[0] * n1), i1: Math.round(cr.f[1] * n1), side: cr.side, off: cr.off } : null;
+    this.creek = creek;
+    const valleys = this.#valleys(this.track.valley?.());
+    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges, creek, valleys });
     // The scenery changes along a real road: which part of it is nearest, on a coarse grid.
     if (this.track.sceneAt) this.#buildNearGrid();
     this.layout = buildMountainPhysics(world, this.road, this.terrain, this.links, { rails: this.track.rails !== false });
     // Tunnels where the road cuts through a hill (planned first, so nothing else is put inside).
-    this.tunnelSpans = this.track.tunnels === false ? [] : planTunnels(this.road, this.terrain, { inZone: (i, side, pad) => this.inZone(i, side, pad), bridges: this.bridges, keepClear: [this.road.startIndex, this.road.finishIndex] });
+    this.tunnelSpans = this.track.tunnels === false ? [] : planTunnels(this.road, this.terrain, { inZone: (i, side, pad) => this.inZone(i, side, pad), bridges: this.bridges, keepClear: [this.road.startIndex, this.road.finishIndex], force: this.track.tunnelsAt?.() ?? [] });
     this.chunks = []; // { group, x, z, r }
     this.#buildRoad();
     for (const l of this.links) this.#buildRoad(l.road, true);
@@ -619,6 +624,91 @@ export class Mountain {
       if (Math.abs(lat) < zn.outerAt(k) + pad) return true;
     }
     return false;
+  }
+
+  // The creek beside the road: a ribbon of water in its bed, with stones along the banks.
+  #buildCreek() {
+    const cr = this.creek;
+    if (!cr) return;
+    const road = this.road;
+    const t = this.terrain;
+    const water = new THREE.MeshLambertMaterial({ color: 0x24404a, emissive: 0x08141a });
+    const foam = new THREE.MeshLambertMaterial({ color: 0xb8c4c4 });
+    const stone = new THREE.MeshLambertMaterial({ color: 0x77736a, flatShading: true });
+    const stoneGeo = new THREE.IcosahedronGeometry(0.5, 0);
+    const SEG = 40; // samples per piece
+    for (let a = cr.i0; a < cr.i1; a += SEG) {
+      const b = Math.min(cr.i1, a + SEG);
+      const pos = [];
+      const idx = [];
+      for (let i = a; i <= b; i++) {
+        // Water level: a little under the banks, falling with the road.
+        const y = road.y[i] - 2.0;
+        for (const w of [-2.3, 2.3]) {
+          const [x, , z] = road.pointAt(i, cr.side * (cr.off + w));
+          pos.push(x, y, z);
+        }
+        const k = (i - a) * 2;
+        if (i < b) idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(geo, water);
+      m.material.side = THREE.DoubleSide;
+      g.add(m);
+      // Stones on the banks and a few in the water, with white water round them.
+      for (let i = a; i < b; i += 3) {
+        const r = noise2(i * 0.31, 7);
+        if (r < 0.35) continue;
+        const w = (noise2(i * 0.7, 3) - 0.5) * 6.5;
+        const [x, , z] = road.pointAt(i, cr.side * (cr.off + w));
+        const st = new THREE.Mesh(stoneGeo, stone);
+        const sc = 0.3 + r * 0.6;
+        st.scale.set(sc * 1.3, sc * 0.7, sc);
+        st.rotation.y = r * 9;
+        st.position.set(x, Math.max(road.y[i] - 2.3, t.heightAt(x, z) + 0.05), z);
+        g.add(st);
+        if (Math.abs(w) < 2) {
+          const f = new THREE.Mesh(new THREE.CircleGeometry(sc * 0.9, 8), foam);
+          f.rotation.x = -Math.PI / 2;
+          f.position.set(x, road.y[i] - 1.97, z);
+          g.add(f);
+        }
+      }
+      const mid = Math.floor((a + b) / 2);
+      this.#addChunk(g, road.x[mid], road.z[mid], SEG * STEP * 0.7);
+    }
+  }
+
+  // The valley under a ridge road: a chain of deep bowls down one side, each kept clear of the
+  // road's other legs, its floor far below.
+  #valleys(v) {
+    if (!v) return [];
+    const road = this.road;
+    const n1 = road.count - 1;
+    const i0 = Math.round(v.f[0] * n1);
+    const i1 = Math.round(v.f[1] * n1);
+    const out = [];
+    const clash = (x, z, R, i) => {
+      for (let j = 0; j < road.count; j += 3) {
+        if (j > i - 15 && j < i + 15) continue;
+        if (Math.hypot(road.x[j] - x, road.z[j] - z) < R + 18) return true;
+      }
+      return false;
+    };
+    for (let i = i0; i <= i1; i += 30) {
+      const h = road.heading[i];
+      const sx = Math.cos(h) * v.side;
+      const sz = -Math.sin(h) * v.side;
+      let R = 190;
+      while (R > 70 && clash(road.x[i] + sx * (R + 20), road.z[i] + sz * (R + 20), R, i)) R -= 20;
+      if (R <= 70) continue;
+      out.push({ x: road.x[i] + sx * (R + 20), z: road.z[i] + sz * (R + 20), r: R, top: road.y[i] + 4, floor: road.y[i] - R * 1.2 });
+    }
+    return out;
   }
 
   // True when sample i on `side` is inside (or within `pad` samples of) a pull-off or lot.
@@ -869,6 +959,42 @@ export class Mountain {
       const c2 = at(pt, car);
       c2.rotation.y = pt.yaw + (Math.PI / 2) * z.side;
     });
+    // A rest stop: a pair of glowing vending machines at the back of the lot.
+    if (lot.vending) {
+      const front = document.createElement('canvas');
+      front.width = 32;
+      front.height = 64;
+      const g = front.getContext('2d');
+      g.fillStyle = '#e9eef2';
+      g.fillRect(0, 0, 32, 64);
+      g.fillStyle = '#f7fbff';
+      g.fillRect(2, 3, 28, 30);
+      const cans = ['#c4261d', '#1d5fb4', '#e0a020', '#2f8a3c', '#f2f2f2', '#6b3a1e'];
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) {
+        g.fillStyle = cans[(r * 5 + k * 3) % cans.length];
+        g.fillRect(3 + k * 4.5, 5 + r * 10, 3, 6);
+      }
+      g.fillStyle = '#1b1f23';
+      g.fillRect(4, 52, 24, 7);
+      const tex = new THREE.CanvasTexture(front);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      const body = lambert(0xd9dee2);
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+      const pair = new THREE.Group();
+      for (const x of [-0.55, 0.55]) {
+        const mm = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.85, 0.75), [body, body, body, body, faceMat, body]);
+        mm.position.set(x, 0.93, 0);
+        mm.castShadow = true;
+        pair.add(mm);
+      }
+      const glowL = new THREE.PointLight(0xd8ecff, 1.2, 7, 2);
+      glowL.position.set(0, 1.4, 1.0);
+      pair.add(glowL);
+      const spot = zonePoint(road, z, 0.75, z.inner + Math.max(3, z.width - 1.6));
+      const placed = at(spot, pair);
+      placed.rotation.y = spot.yaw + (Math.PI / 2) * z.side + Math.PI;
+    }
     // Looking Glass Falls: a sheet of water down a rock face into a pool, out past the lot.
     if (lay.falls) {
       const f = lay.falls;
@@ -2365,6 +2491,7 @@ export class Mountain {
   #buildLake() {
     const water = new THREE.MeshLambertMaterial({ color: 0x0c1b33, emissive: 0x050b18 });
     this.waterMat = water;
+    this.#buildCreek();
     const glintMat = new THREE.MeshBasicMaterial({ map: glowTexture('rgba(190,210,255,0.5)', 'rgba(120,150,220,0)'), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
     for (const lk of this.terrain.lakes) {
       const w = new THREE.Mesh(new THREE.CircleGeometry(lk.r + 30, 40), water);

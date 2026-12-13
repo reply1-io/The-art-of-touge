@@ -110,6 +110,11 @@ export const SCENES = {
   sage: { forest: 'juniper', trees: 0.2, ground: 'sage', rock: 0.7, bush: 1, maple: 0, sagebrush: true },
   sageRock: { forest: 'juniper', trees: 0.3, ground: 'sage', rock: 1, bush: 0.8, maple: 0, sagebrush: true },
   basin: { forest: 'pine', trees: 0.6, ground: 'sage', rock: 0.6, bush: 0.9, maple: 0, sagebrush: true },
+  // Dragon's Tail: the cliff road (rock walls, thin trees), the open skyway ridge (few trees, so
+  // the views stay open) and the creek valley (thick, ferny, rhododendron).
+  cliff: { forest: 'hardwood', trees: 0.55, ground: 'hardwood', rock: 1, bush: 0.6, maple: 0.25 },
+  skyway: { forest: 'hardwood', trees: 0.3, ground: 'hardwood', rock: 0.5, bush: 0.7, maple: 0.35 },
+  creek: { forest: 'hardwood', trees: 1.25, ground: 'hardwood', rock: 0.55, bush: 1.6, maple: 0.25, rhodo: true, ferns: true },
 };
 
 // A TRACKS entry for a real road, one way or the other.
@@ -139,7 +144,7 @@ function realTrack(def, reverse = false) {
             const i = Math.max(0, Math.min(r.length - 1, Math.floor(s)));
             return r.y[i] + (r.y[i + 1] - r.y[i]) * (s - i);
           };
-      const bank = def.superelevation != null ? { superAt: () => def.superelevation } : { bankAt: (f) => per(f)[1] };
+      const bank = def.superelevation != null ? { superAt: def.bankByPiece ? (f) => def.superelevation * per(f)[1] : () => def.superelevation } : { bankAt: (f) => per(f)[1] };
       return new Road(pts, 0, { world: true, width: def.width || 'wide', profile: yAt, ...bank });
     },
     sceneAt: (f) => SCENES[per(f)[2]] || SCENES.pine,
@@ -163,6 +168,17 @@ function realTrack(def, reverse = false) {
         (def.lots || []).map((l) => ({ ...l, f: fb(at(l.at) / get().length), side: typeof l.side === 'number' ? (reverse ? -l.side : l.side) : l.side })),
     },
   };
+  // A tunnel between two marks, a creek beside the road, a valley falling away on one side:
+  // all as fractions along the road as driven.
+  const span = (a, b) => {
+    const r = get();
+    const f0 = r.marks[a] / r.length;
+    const f1 = r.marks[b] / r.length;
+    return reverse ? [1 - f1, 1 - f0] : [f0, f1];
+  };
+  if (def.tunnel) t.tunnelsAt = () => [span(...def.tunnel)];
+  if (def.creek) t.creek = () => ({ ...def.creek, f: span(def.creek.from, def.creek.to), side: reverse ? -def.creek.side : def.creek.side });
+  if (def.valley) t.valley = () => ({ f: span(def.valley.from, def.valley.to), side: reverse ? -def.valley.side : def.valley.side });
   // Bridges, between two marks: [{ f0, f1 }] as driven.
   if (def.bridge) {
     t.bridges = () => {
@@ -304,37 +320,85 @@ const DRAGON = {
   show: false,
   homeAt: 2200, // your cabin and workshop, in the forest past the gap
   town: false,
-  // The real US 129: the store at the NC 28 junction (506 m), up 1.1 km to Deals Gap (606 m),
-  // then down the Tennessee side past Calderwood (about 350 m) and along Chilhowee Lake (pool
-  // 266 m) to the Tabcat Creek bridge.
-  elev: [[0, 506], [0.55, 560], [1.15, 606], [4.5, 520], [8, 430], [11.5, 350], [13.4, 296], [17.4, 280]],
-  // A US highway: corners superelevated to about 7%.
-  superelevation: 0.07,
+  // From the store (506 m) up to the gap (606 m), down the upper Dragon and the cliff road, the
+  // hairpins and the tunnel, along the skyway ridge (about 450 m, the valley far below), down the
+  // creek and along the lake (280 m) to the bridge. Heights in km along the road as built.
+  elev: [[0, 506], [1.2, 606], [2.72, 560], [3.81, 522], [4.75, 466], [5.22, 458], [6.84, 446], [8.7, 432], [11.59, 365], [12.9, 318], [14.5, 296], [16.62, 280]],
+  // Banked hard like the real Tail of the Dragon: 9% superelevation, times each section's b.
+  superelevation: 0.09,
+  bankByPiece: true,
   pieces: [
-    { S: 110, g: 0.01, b: 0.2, sc: 'cedar' },
-    // Up to the gap.
-    { W: 1050, r: [22, 68], a: [25, 85], gap: 12, g: 0.042, b: 0.3 },
-    { S: 20, g: 0.01, mark: 'gap' },
-    // The upper Dragon: corner after corner, falling steadily off the gap.
-    { W: 5600, r: [16, 55], a: [35, 125], gap: 7, g: -0.04, b: 0.15 },
-    // Lower down: longer bends through mixed forest, gently downhill.
-    { W: 6200, r: [20, 75], a: [28, 100], gap: 10, g: -0.009, b: 0.8, sc: 'cedarMix' },
-    // Along the lake shore: fast, open sweepers above the water.
-    { E: 60, g: -0.004, b: 0.9, sc: 'lakeside', mark: 'lake0' },
+    { S: 110, b: 1, sc: 'cedar' },
+    // 1. The Gap: up through tight corners to the gap, then the upper Dragon's tech section.
+    { W: 1050, r: [18, 60], a: [30, 110], gap: 10, b: 1.2 },
+    { S: 20, mark: 'gap' },
+    { W: 700, r: [16, 46], a: [40, 130], gap: 6, b: 1.35 },
+    { S: 90 },
+    { W: 700, r: [16, 46], a: [40, 130], gap: 6, b: 1.35 },
+    // 2. The cliff road: rock wall on one side, the drop on the other, short straights between
+    // the corners; then a stack of hairpins down the face.
+    { S: 70, sc: 'cliff', mark: 'cliff', b: 1.1 },
+    { T: 55, r: 60 }, { S: 140 }, { T: -80, r: 38 }, { S: 90 }, { T: 100, r: 30 }, { S: 160 }, { T: -70, r: 45 }, { S: 110 },
+    { T: 115, r: 22 }, { S: 70 }, { T: -120, r: 24 }, { S: 120 },
+    { E: 50 }, { S: 180, mark: 'pins' },
+    { T: 160, r: 12, b: 1.25 }, { S: 140 }, { T: -150, r: 13 }, { S: 130 }, { T: 165, r: 11 }, { S: 120 }, { T: -140, r: 14 }, { S: 110 }, { T: 110, r: 16 }, { S: 60 },
+    { E: 70, b: 1 }, { T: -60, r: 40 }, { S: 30 },
+    // 3. The tunnel through the ridge (curving gently, so you can't see the far end at first).
+    { T: 50, r: 240, mark: 'tunnel0', b: 0.6 }, { S: 10, mark: 'tunnel1' },
+    // 4. The skyway: along the ridge, fast sweepers, the land falling away on the right to the
+    // ranges beyond (after the Cherohala Skyway), with an overlook.
+    { T: -35, r: 90, sc: 'skyway', mark: 'ridge', b: 1 },
+    { W: 1500, r: [65, 165], a: [20, 65], gap: 45 },
+    { S: 40, mark: 'look1' },
+    { W: 1700, r: [60, 160], a: [20, 70], gap: 45 },
+    { T: 75, r: 34, mark: 'ridge1' },
+    // 5. Down the creek valley: the creek just past the bushes on the right the whole way, and a
+    // rest stop halfway.
+    { S: 30, sc: 'creek', mark: 'creek', b: 1.15 },
+    { W: 1300, r: [35, 95], a: [25, 85], gap: 25 },
+    { S: 100 },
+    { W: 1300, r: [30, 85], a: [30, 95], gap: 20 },
+    { S: 40, mark: 'rest' },
+    { W: 1200, r: [35, 95], a: [25, 85], gap: 25 },
+    { S: 20, mark: 'creek1' },
+    // 6. Along the lake shore: fast, open sweepers above the water, to the bridge.
+    { E: 60, sc: 'lakeside', mark: 'lake0', b: 0.9 },
     { W: 1500, r: [28, 72], a: [26, 80], gap: 10 },
     { S: 30, mark: 'overlook' },
-    { W: 2600, r: [28, 72], a: [26, 80], gap: 10, mark: 'lake1' },
-    { S: 20, mark: 'bridge0', g: 0 },
+    { W: 2000, r: [28, 72], a: [26, 80], gap: 10, mark: 'lake1' },
+    { S: 20, mark: 'bridge0' },
     { S: 40, mark: 'bridge1' },
     { S: 30 },
   ],
   bridge: ['bridge0', 'bridge1'],
   bridgeDepth: 16,
   bridgeName: 'TABCAT CREEK',
+  // The tunnel, between these marks.
+  tunnel: ['tunnel0', 'tunnel1'],
+  // The creek beside the road (right side, about 12 m out).
+  creek: { from: 'creek', to: 'creek1', side: -1, off: 12 },
+  // The valley under the skyway (right side).
+  valley: { from: 'ridge', to: 'ridge1', side: -1 },
   lots: [
+    { at: 'look1', len: 60, side: -1, width: 14, label: ['展望台', 'SKYWAY OVERLOOK'], surface: 'asphalt', stone: true, cars: 1 },
+    { at: 'rest', len: 56, side: 1, width: 13, label: ['休憩所', 'REST STOP'], surface: 'asphalt', cars: 2, vending: true },
     { at: 'overlook', len: 60, side: 'out', width: 14, label: ['展望台', 'LAKE OVERLOOK'], surface: 'asphalt', stone: true, cars: 1 },
     { at: 1e9, len: 50, side: 'out', width: 12, label: ['終点', 'END OF THE DRAGON'], surface: 'gravel' },
   ],
+  // Its sections: start at any of them from the map.
+  stages: (get) => {
+    const r = get();
+    const m = (k) => r.marks[k] / r.length;
+    return {
+      list: [
+        { name: 'The Gap', f0: 0, f1: m('cliff'), blurb: 'Up to the gap and down the upper Dragon: tight corner after corner' },
+        { name: 'Cliff Road', f0: m('cliff'), f1: m('tunnel1'), blurb: 'Rock wall and drop, short straights, then the hairpins and the tunnel' },
+        { name: 'Skyway', f0: m('tunnel1'), f1: m('ridge1'), blurb: 'Fast sweepers along the ridge, the valley falling away below' },
+        { name: 'Creek Valley', f0: m('ridge1'), f1: m('creek1'), blurb: 'Down through the forest, the creek beside you all the way' },
+        { name: 'Lakeside', f0: m('creek1'), f1: 1, blurb: 'Sweepers along the lake shore to the bridge' },
+      ],
+    };
+  },
   // The lake: a chain of water down the outside of the last stretch.
   lakes: (road) => {
     const r = layRoute(DRAGON.pieces, DRAGON.seed);
@@ -370,9 +434,9 @@ const DRAGON = {
 export const REAL_TRACKS = {
   dragon: Object.assign(realTrack(DRAGON), {
     name: "Dragon's Tail",
-    blurb: '18 km · 300 corners, no side roads, no driveways',
+    blurb: '17 km · five roads: the gap, the cliffs, the skyway, the creek, the lake',
     region: 'Mountain pass',
-    desc: 'From the store at the foot of the gap up to the pass, then down through hundreds of tight corners in the cedars, out into longer bends, and along the lake shore past the overlook to the bridge at the end. Your cabin and workshop are just past the gap.',
+    desc: 'Up to the gap and down the banked corners of the upper Dragon, along the cliff road and down its hairpins, through the tunnel onto the skyway with the valley falling away below, down the creek valley past the rest stop, and along the lake to the bridge. Start at any of the five.',
   }),
   'tunitas-down': Object.assign(realTrack(TUNITAS), {
     name: 'Tunitas Creek',

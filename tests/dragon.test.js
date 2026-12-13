@@ -10,8 +10,8 @@ import { CAR, TUNABLE_DEFAULTS } from '../src/config.js';
 
 const road = TRACKS.dragon.road();
 
-test("Dragon's Tail: the real length and corner count, no long straights, never crosses itself", () => {
-  assert.ok(road.length > 16500 && road.length < 18500, `length ${road.length}`); // the real road: 11 miles
+test("Dragon's Tail: its length, plenty of corners, only short straights, never crosses itself", () => {
+  assert.ok(road.length > 16000 && road.length < 18500, `length ${road.length}`); // about 11 miles
   let corners = 0;
   let inCorner = false;
   let sign = 0;
@@ -24,13 +24,14 @@ test("Dragon's Tail: the real length and corner count, no long straights, never 
     if (c && (!inCorner || Math.sign(k) !== sign)) corners++;
     inCorner = c;
     if (c) sign = Math.sign(k);
-    straight = c ? 0 : straight + 2;
+    // (a straight: hardly curving at all; the skyway's long sweepers are not straights)
+    straight = Math.abs(k) > 1 / 400 ? 0 : straight + 2;
     if (i > 60 && i < road.count - 70) longest = Math.max(longest, straight);
     if (i > 5 && i < road.count - 5) minR = Math.min(minR, 1 / Math.max(1e-6, Math.abs(k)));
   }
-  assert.ok(corners > 280 && corners < 340, `${corners} corners`); // about 318 on the real road
-  assert.ok(longest <= 50, `longest straight ${longest} m`); // (only the run onto the bridge at the end)
-  assert.ok(minR > 11, `tightest radius ${minR}`);
+  assert.ok(corners > 150, `${corners} corners`); // tight sections, hairpins and sweepers
+  assert.ok(longest <= 340, `longest straight ${longest} m`); // (through the tunnel)
+  assert.ok(minR > 10.5, `tightest radius ${minR}`); // (the hairpins)
   let closest = Infinity;
   for (let i = 0; i < road.count; i += 3) for (let j = i + 60; j < road.count; j += 3) closest = Math.min(closest, Math.hypot(road.x[i] - road.x[j], road.z[i] - road.z[j]));
   assert.ok(closest > 4 * HALF, `closest legs ${closest}`);
@@ -71,7 +72,7 @@ test("Dragon's Tail: a careful driver gets from start to finish", async () => {
   assert.ok(q.index >= road.finishIndex, `stopped at s=${q.s}`);
 });
 
-test("Dragon's Tail: all corners, nowhere near 80 mph even flat out", async () => {
+test("Dragon's Tail: the skyway is fast, but nowhere is flat out (under 110 mph)", async () => {
   const n = road.count;
   const cap = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -91,5 +92,5 @@ test("Dragon's Tail: all corners, nowhere near 80 mph even flat out", async () =
   let at = 0;
   for (let i = 0; i < n; i++) if (v[i] > v[at]) at = i;
   const top = Math.max(...v) * 2.237;
-  assert.ok(top < 76, `${top.toFixed(1)} mph possible at ${at * 2} m of ${n * 2}`);
+  assert.ok(top < 110, `${top.toFixed(1)} mph possible at ${at * 2} m of ${n * 2}`);
 });

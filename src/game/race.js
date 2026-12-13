@@ -19,7 +19,15 @@ const PRIZES = {
 
 function loadRecords() {
   try {
-    return JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+    const r = JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+    // The Dragon's Tail was rebuilt (Dec 2026): its old times and ghosts are for a road that is
+    // gone, so they go (once).
+    if (!localStorage.getItem('touge.records.dragon2')) {
+      for (const k of Object.keys(r)) if (k === 'dragon' || k.startsWith('dragon:')) delete r[k];
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(r));
+      localStorage.setItem('touge.records.dragon2', '1');
+    }
+    return r;
   } catch {
     return {};
   }
