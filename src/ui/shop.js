@@ -1015,6 +1015,52 @@ export class Shop {
     if (rerender) this.render();
   }
 
+  // ---------- Parts list: a category with several parts shows them as a list; tapping one
+  // opens its own page (with BACK to the list). ----------
+  #partsPages(sections) {
+    const named = sections.filter((s) => s.querySelector?.(':scope > h3'));
+    if (named.length < 2 || this.swapView) return sections;
+    const title = (s) => s.querySelector(':scope > h3').textContent;
+    const open = this.page?.tab === this.tab ? named.find((s) => title(s) === this.page.title) : null;
+    if (open) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'shop-back';
+      back.textContent = '◀ ALL PARTS';
+      back.addEventListener('click', () => {
+        this.page = null;
+        this.render();
+      });
+      return [back, open];
+    }
+    const list = document.createElement('div');
+    list.className = 'shop-list';
+    for (const s of sections) {
+      if (!named.includes(s)) {
+        list.append(s); // (notes and the like stay on the list)
+        continue;
+      }
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'shop-list-row';
+      // What is fitted now: the picked card or chip in it.
+      const now = [...s.querySelectorAll('.sel')]
+        .map((n) => (n.querySelector('strong') || n).textContent.trim())
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' · ');
+      row.innerHTML = '<b></b><span></span><i>›</i>';
+      row.querySelector('b').textContent = title(s);
+      row.querySelector('span').textContent = now;
+      row.addEventListener('click', () => {
+        this.page = { tab: this.tab, title: title(s) };
+        this.render();
+      });
+      list.append(row);
+    }
+    return [list];
+  }
+
   // ---------- Panel building blocks ----------
   #section(title, ...children) {
     const box = document.createElement('div');
@@ -1188,17 +1234,16 @@ export class Shop {
     }
     if (this.tab === 'kit') {
       const kit = kitParts(CAR.id);
+      const aero = this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph.`);
       return [
-        this.#section(
-          'Body kit',
-          this.#chips('Front', 'frontLip', [...LIPS.slice(0, 2), ...(kit.includes('front') ? [['custom', 'Custom bumper']] : []), ...LIPS.slice(2)], t.frontLip || 'none'),
-          this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : []), [true, 'Time attack']], typeof t.sideSkirts === 'string' ? t.sideSkirts : !!t.sideSkirts),
-          this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', 'Custom bumper']] : []), [true, `Time attack +${DOWNFORCE.diffuser.lb} lb`]], t.diffuser === 'custom' ? 'custom' : !!t.diffuser),
-          ...(kit.includes('hood') ? [this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', 'Custom']], t.hood || 'stock')] : []),
-          ...(CAR.noWidebody ? [] : [this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody)]),
-          this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'),
-          this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph. Wings cost a little top speed in drag. ${CAR.noWidebody ? 'Fitting a wing takes off the factory one.' : 'Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'}`),
-        ),
+        this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', 'Custom bumper']] : [])], t.frontLip || 'none')),
+        this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false)),
+        this.#section('Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false)),
+        ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', 'Custom']], t.hood || 'stock'))] : []),
+        ...(CAR.noWidebody
+          ? []
+          : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
+        this.#section('Wing', this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), aero, this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)),
         this.#section(
           'Details',
           this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
@@ -1915,6 +1960,7 @@ export class Shop {
       b.addEventListener('click', () => {
         this.tab = id;
         this.swapView = false;
+        this.page = null;
         this.render();
       });
       rail.append(b);
@@ -1934,7 +1980,7 @@ export class Shop {
     const head = document.createElement('div');
     head.className = 'shop-head';
     head.innerHTML = '<h2></h2><span class="shop-money"></span>';
-    head.querySelector('h2').textContent = (TABS.find(([id]) => id === this.tab) || TABS[0])[1];
+    head.querySelector('h2').textContent = (TABS.find(([id]) => id === this.tab) || TABS[0])[1] + (this.page?.tab === this.tab ? ` › ${this.page.title}` : '');
     if (this.wallet) head.querySelector('.shop-money').textContent = money(this.wallet.balance);
     const body = document.createElement('div');
     body.className = 'shop-body';
@@ -1945,7 +1991,7 @@ export class Shop {
       body.append(note);
       this.flashMsg = '';
     }
-    body.append(...this.#tabContent());
+    body.append(...this.#partsPages(this.#tabContent()));
     const reset = document.createElement('button');
     reset.type = 'button';
     reset.className = 'big ghost';

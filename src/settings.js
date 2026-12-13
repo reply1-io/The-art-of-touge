@@ -113,6 +113,11 @@ export function loadTuning() {
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
   const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : [];
+  // The time attack parts are gone from the shop (each car gets its own kit instead).
+  if (out.frontLip === 'splitter') out.frontLip = 'none';
+  if (out.sideSkirts === true) out.sideSkirts = false;
+  if (out.diffuser === true) out.diffuser = false;
+  if (out.wing === 'huge') out.wing = 'none';
   if (out.frontLip === 'custom' && !kit.includes('front')) out.frontLip = 'none';
   if (out.sideSkirts === 'custom' && !kit.includes('side')) out.sideSkirts = false;
   if (out.diffuser === 'custom' && !kit.includes('rear')) out.diffuser = false;

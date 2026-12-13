@@ -22,13 +22,11 @@ export const DOWNFORCE = {
 export const LIPS = [
   ['none', 'Stock'],
   ['street', `Street lip +${DOWNFORCE.street.lb} lb`],
-  ['splitter', `Time attack +${DOWNFORCE.splitter.lb} lb`],
 ];
 export const WINGS = [
   ['none', 'Stock'],
   ['ducktail', `Ducktail +${DOWNFORCE.ducktail.lb} lb`],
   ['gt', `Track wing +${DOWNFORCE.gt.lb} lb`], // E30s only (see wingsFor)
-  ['huge', `Time attack +${DOWNFORCE.huge.lb} lb`],
 ];
 // The wings a car can have: the track wing is for the E30s only; the S13 has its own custom wing.
 export const wingsFor = (carId) => [

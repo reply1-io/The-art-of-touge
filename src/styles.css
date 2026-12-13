@@ -2554,3 +2554,59 @@ body.pad #steer {
   color: #111;
   text-shadow: 0 0 2px #fff;
 }
+
+/* Parts list: one row per part, tap to open its page. */
+#shop .shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+#shop .shop-list-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 8px 10px;
+  text-align: left;
+  font: 400 21px 'VT323', ui-monospace, monospace;
+  color: #e8e2d6;
+  background: rgba(255, 255, 255, 0.03);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+#shop .shop-list-row span {
+  justify-self: end;
+  font-size: 18px;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+#shop .shop-list-row i {
+  font-style: normal;
+  color: rgba(232, 226, 214, 0.5);
+}
+
+#shop .shop-list-row:active {
+  border-color: var(--accent);
+}
+
+#shop .shop-list .shop-section {
+  margin-top: 8px;
+}
+
+#shop .shop-back {
+  margin-top: 10px;
+  padding: 4px 10px;
+  font: 400 19px 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: none;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
