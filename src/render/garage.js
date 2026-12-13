@@ -737,101 +737,220 @@ export function buildGarage(scene, time = 'day') {
   }
 
   // ---------- Two friends on the couch, playing cards ----------
-  // Blocky people like the roadside crowds. Each plays along, now and then hunches over the
-  // cards to think, and once in a while throws both arms up: a win (the other slumps).
-  const skin = [phong(0xc99a76, 20), phong(0x8a5a3c, 20)];
-  const person = (x, shirt, pants, hairCol, s) => {
-    const g = new THREE.Group();
+  // Blocky people with jointed arms and legs, faces (eyes that blink, brows, a mouth that talks
+  // and laughs) and their own clothes. They chat and play, slap cards down, hunch over to think
+  // with a hand on the chin, shuffle, sip from a can, crack up laughing, and now and then one
+  // jumps about with both fists pumping: a win (the other one holds his head or laughs it off).
+  const skins = [0xd2a07a, 0x8a5a3c];
+  const person = (x, look2) => {
+    const sk = phong(skins[look2.skin], 18);
+    const g = new THREE.Group(); // the hips, on the seat
     g.position.set(x, 0.45, 0.02);
     couch.add(g);
-    const pm = phong(pants, 15);
-    // Legs: thighs forward along the seat, shins down to the floor.
+    const pants = phong(look2.pants, 12);
+    const shoe = phong(look2.shoes, 30);
+    const legs = [];
     for (const sx of [-0.1, 0.1]) {
-      box(0.13, 0.13, 0.42, pm, sx, 0.02, 0.2, g);
-      box(0.12, 0.42, 0.13, pm, sx, -0.21, 0.4, g);
-      box(0.13, 0.07, 0.22, phong(0x222222, 30), sx, -0.42, 0.46, g);
+      const thigh = new THREE.Group();
+      thigh.position.set(sx, 0.02, 0);
+      g.add(thigh);
+      box(0.14, 0.14, 0.42, pants, 0, 0, 0.2, thigh);
+      const knee = new THREE.Group();
+      knee.position.set(0, 0, 0.4);
+      thigh.add(knee);
+      box(0.13, 0.42, 0.13, pants, 0, -0.21, 0, knee);
+      box(0.135, 0.04, 0.135, phong(0xf2f2f2, 10), 0, -0.4, 0, knee); // sock
+      box(0.14, 0.08, 0.26, shoe, 0, -0.45, 0.05, knee);
+      box(0.145, 0.02, 0.27, phong(0xf4f4f4, 20), 0, -0.49, 0.05, knee); // sole
+      legs.push({ thigh, knee });
     }
     const torso = new THREE.Group();
     torso.position.set(0, 0.06, 0);
     g.add(torso);
-    box(0.38, 0.5, 0.22, phong(shirt, 15), 0, 0.27, -0.02, torso);
+    const shirt = phong(look2.shirt, 14);
+    box(0.4, 0.5, 0.23, shirt, 0, 0.27, -0.02, torso);
+    box(0.41, 0.06, 0.24, phong(0x2a2420, 30), 0, 0.03, -0.02, torso); // belt line
+    if (look2.hoodie) {
+      box(0.22, 0.1, 0.01, phong(look2.shirt - 0x101010, 10), 0, 0.13, 0.095, torso); // pocket
+      for (const dx of [-0.05, 0.05]) box(0.012, 0.12, 0.012, phong(0xeeeeee, 10), dx, 0.42, 0.1, torso); // strings
+      box(0.36, 0.1, 0.12, shirt, 0, 0.5, -0.14, torso); // hood
+    } else {
+      box(0.1, 0.1, 0.01, phong(look2.logo, 20), -0.08, 0.38, 0.095, torso); // a logo
+      box(0.16, 0.04, 0.02, phong(look2.shirt + 0x101010, 10), 0, 0.52, 0.09, torso); // collar
+    }
     const head = new THREE.Group();
-    head.position.set(0, 0.56, 0);
+    head.position.set(0, 0.55, 0);
     torso.add(head);
-    box(0.08, 0.06, 0.08, skin[s], 0, 0.03, 0, head); // neck
-    box(0.22, 0.24, 0.22, skin[s], 0, 0.17, 0, head);
-    box(0.24, 0.08, 0.24, phong(hairCol, 10), 0, 0.31, -0.01, head);
-    box(0.24, 0.16, 0.05, phong(hairCol, 10), 0, 0.22, -0.11, head);
-    for (const ex of [-0.05, 0.05]) box(0.03, 0.03, 0.01, mat(0x1a1a1a), ex, 0.19, 0.111, head);
+    box(0.09, 0.07, 0.09, sk, 0, 0.03, 0, head); // neck
+    box(0.23, 0.25, 0.23, sk, 0, 0.18, 0, head);
+    for (const ex of [-0.12, 0.12]) box(0.03, 0.06, 0.05, sk, ex, 0.17, 0, head); // ears
+    box(0.04, 0.05, 0.04, sk, 0, 0.15, 0.125, head); // nose
+    const hair = phong(look2.hair, 8);
+    if (look2.cap) {
+      box(0.25, 0.08, 0.25, phong(look2.cap, 20), 0, 0.32, 0, head);
+      box(0.2, 0.02, 0.12, phong(look2.cap, 20), 0, 0.29, 0.16, head); // brim
+    } else {
+      box(0.25, 0.07, 0.25, hair, 0, 0.32, -0.005, head);
+      for (let k = 0; k < 4; k++) box(0.05, 0.06, 0.05, hair, -0.08 + k * 0.055, 0.37, 0.04 - (k % 2) * 0.05, head); // tufts
+    }
+    box(0.245, 0.17, 0.05, hair, 0, 0.23, -0.115, head);
+    const eyes = new THREE.Group();
+    eyes.position.set(0, 0.2, 0.116);
+    head.add(eyes);
+    for (const ex of [-0.055, 0.055]) {
+      box(0.045, 0.03, 0.005, mat(0xf6f3ee), ex, 0, 0, eyes);
+      box(0.02, 0.025, 0.006, mat(0x1a1410), ex, 0, 0.002, eyes);
+    }
+    const brows = [];
+    for (const ex of [-0.055, 0.055]) brows.push(box(0.06, 0.015, 0.01, hair, ex, 0.245, 0.118, head));
+    const mouth = box(0.08, 0.02, 0.01, mat(0x4a1a18), 0, 0.1, 0.118, head);
+    // Arms: shoulder, elbow, hand.
     const arms = [];
     for (const sx of [-1, 1]) {
       const sh = new THREE.Group();
-      sh.position.set(sx * 0.235, 0.47, 0);
+      sh.position.set(sx * 0.245, 0.47, 0);
       torso.add(sh);
-      box(0.1, 0.48, 0.1, phong(shirt, 15), 0, -0.22, 0, sh);
-      box(0.09, 0.09, 0.09, skin[s], 0, -0.49, 0, sh);
-      arms.push(sh);
+      box(0.11, 0.28, 0.11, shirt, 0, -0.13, 0, sh);
+      const el = new THREE.Group();
+      el.position.set(0, -0.27, 0);
+      sh.add(el);
+      box(0.1, 0.24, 0.1, look2.hoodie ? shirt : sk, 0, -0.12, 0, el);
+      if (!look2.hoodie && sx < 0) box(0.105, 0.03, 0.105, phong(0x222222, 60), 0, -0.2, 0, el); // watch
+      const hand = new THREE.Group();
+      hand.position.set(0, -0.27, 0);
+      el.add(hand);
+      box(0.09, 0.09, 0.07, sk, 0, 0, 0.01, hand);
+      box(0.035, 0.05, 0.035, sk, sx * -0.045, 0.01, 0.05, hand); // thumb
+      arms.push({ sh, el, hand });
     }
     // A fan of cards in the left hand.
     const fan = new THREE.Group();
-    fan.position.set(0, -0.52, 0.06);
-    arms[0].add(fan);
+    fan.position.set(0, -0.02, 0.06);
+    arms[0].hand.add(fan);
     for (let k = -2; k <= 2; k++) {
-      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.09), new THREE.MeshLambertMaterial({ color: 0xf4f1ea, side: THREE.DoubleSide }));
-      c.position.set(k * 0.018, 0, 0);
-      c.rotation.set(-Math.PI / 2 + 0.6, 0, k * 0.2);
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.065, 0.095), new THREE.MeshLambertMaterial({ color: k === 0 ? 0xf4f1ea : 0xeee9de, side: THREE.DoubleSide }));
+      c.position.set(k * 0.02, 0.03, k * 0.002);
+      c.rotation.set(-0.5, 0, -k * 0.22);
       fan.add(c);
     }
-    return { g, torso, head, arms, state: 'play', t: 0, next: 2 + Math.random() * 4, ph: Math.random() * 6, pose: { lean: 0.1, look: 0, nod: 0, la: -1.1, ra: -0.9, spread: 0, bounce: 0 } };
+    // A can of drink: on the table until he picks it up.
+    const can = cyl(0.033, 0.033, 0.12, phong(look2.can, 70), 0, -0.04, 0.05, 12, arms[1].hand);
+    can.visible = false;
+    return { g, torso, head, eyes, brows, mouth, arms, legs, fan, can, state: 'play', t: 0, next: 1 + Math.random() * 3, ph: Math.random() * 6, blink: 2 + Math.random() * 3, p: {} };
   };
-  const friends = [person(-0.45, 0x2f5a8a, 0x2a3140, 0x2a1a10, 0), person(0.48, 0x8a3a2a, 0x4a4030, 0x111111, 1)];
+  const friends = [
+    person(-0.47, { skin: 0, shirt: 0x2f5a8a, pants: 0x2a3550, shoes: 0xe8e8e8, hair: 0x3a2412, logo: 0xf2c51e, can: 0xc0281e }),
+    person(0.49, { skin: 1, shirt: 0x8a3a2a, pants: 0x3e3a30, shoes: 0x1a1a1a, hair: 0x111111, hoodie: true, cap: 0x1d3f7a, can: 0x2f8a3c }),
+  ];
   // Cards on the glass: a draw pile and a few played.
   const cardMat = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
   const backMat = new THREE.MeshLambertMaterial({ color: 0xa8322a });
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 7; k++) {
     const c = add(new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.1), k === 0 ? backMat : cardMat), tableAt.x + (k ? (rand() - 0.5) * 0.3 : -0.15), 0.265 + k * 0.001, tableAt.z + (k ? (rand() - 0.5) * 0.3 : 0.15));
     c.rotation.set(-Math.PI / 2, 0, rand() * 3);
     c.castShadow = false;
   }
+  // Their cans, on the table.
+  const tableCans = friends.map((f, n) => cyl(0.033, 0.033, 0.12, f.can.material, tableAt.x - 0.2, 0.32, tableAt.z + (n ? -0.28 : 0.28), 12));
   let clockT = 0;
+  // Poses: lean (body forward), nod (head down), turn (look at the other), the shoulders and
+  // elbows (x: forward/up, negative), spread (arms out), mouth (open), brow (up/down).
   const POSES = {
-    play: { lean: 0.12, nod: 0.1, la: -1.1, ra: -0.85, spread: 0, bounce: 0 },
-    focus: { lean: 0.42, nod: 0.45, la: -1.35, ra: -1.25, spread: 0, bounce: 0 },
-    win: { lean: -0.12, nod: -0.25, la: -2.9, ra: -2.9, spread: 0.35, bounce: 1 },
-    slump: { lean: -0.2, nod: 0.15, la: -0.5, ra: -0.3, spread: 0, bounce: 0 },
+    play: { lean: 0.15, nod: 0.12, turn: 0.35, lSh: -0.75, lEl: -1.2, rSh: -0.55, rEl: -1.1, spread: 0, mouth: 0.15, brow: 0 },
+    slam: { lean: 0.55, nod: 0.45, turn: 0, lSh: -0.75, lEl: -1.2, rSh: -1.35, rEl: -0.15, spread: 0, mouth: 0.5, brow: 0.5 },
+    focus: { lean: 0.45, nod: 0.45, turn: 0, lSh: -0.95, lEl: -1.35, rSh: -1.25, rEl: -2.35, spread: 0, mouth: 0, brow: -1 },
+    shuffle: { lean: 0.25, nod: 0.35, turn: 0, lSh: -0.95, lEl: -1.25, rSh: -0.95, rEl: -1.25, spread: -0.25, mouth: 0, brow: 0 },
+    drink: { lean: -0.05, nod: -0.35, turn: 0.2, lSh: -0.6, lEl: -1.1, rSh: -1.25, rEl: -2.55, spread: 0, mouth: 0.2, brow: 0.3 },
+    laugh: { lean: -0.25, nod: -0.25, turn: 0.5, lSh: -0.55, lEl: -1.0, rSh: -0.35, rEl: -0.5, spread: 0, mouth: 1, brow: 1 },
+    win: { lean: -0.1, nod: -0.35, turn: 0.2, lSh: -2.95, lEl: -0.5, rSh: -2.95, rEl: -0.5, spread: 0.4, mouth: 1, brow: 1 },
+    slump: { lean: -0.32, nod: -0.4, turn: -0.2, lSh: -0.35, lEl: -0.25, rSh: -2.5, rEl: -2.2, spread: 0.2, mouth: 0.45, brow: -0.6 },
+  };
+  for (const f of friends) Object.assign(f.p, POSES.play);
+  const LENGTH = { slam: 0.9, win: 2.6, slump: 2.6, laugh: 2.2, drink: 2.2, shuffle: 2.0 };
+  const pick = () => {
+    const r = Math.random();
+    return r < 0.32 ? 'play' : r < 0.5 ? 'focus' : r < 0.64 ? 'slam' : r < 0.74 ? 'shuffle' : r < 0.84 ? 'drink' : r < 0.93 ? 'laugh' : 'win';
   };
   const update = (dt) => {
     clockT += dt;
-    for (const [n, f] of friends.entries()) {
+    friends.forEach((f, n) => {
+      const o = friends[1 - n];
       f.t += dt;
       if (f.t > f.next) {
         f.t = 0;
-        const r = Math.random();
-        f.state = r < 0.12 ? 'win' : r < 0.45 ? 'focus' : 'play';
-        f.next = f.state === 'win' ? 2.2 : 3 + Math.random() * 5;
-        // Someone wins: the other one slumps back.
-        if (f.state === 'win') {
-          const o = friends[1 - n];
-          o.state = 'slump';
-          o.t = 0;
-          o.next = 2.6;
-        }
+        f.state = pick();
+        f.next = LENGTH[f.state] ?? 1.5 + Math.random() * 3;
+        // The other one reacts.
+        if (f.state === 'win') Object.assign(o, { state: Math.random() < 0.6 ? 'slump' : 'laugh', t: 0, next: 2.6 });
+        if (f.state === 'laugh' && Math.random() < 0.5 && o.state !== 'win') Object.assign(o, { state: 'laugh', t: 0, next: 2 });
       }
       const P = POSES[f.state];
-      const k = Math.min(1, dt * (f.state === 'win' ? 9 : 3));
-      for (const key of Object.keys(P)) f.pose[key] += (P[key] - f.pose[key]) * k;
-      const q = f.pose;
-      // Little life on top: breathing, glancing round, playing a card now and then.
-      const play = f.state === 'play' ? Math.max(0, Math.sin(clockT * 0.9 + f.ph)) ** 6 * 0.6 : 0;
-      f.torso.rotation.x = q.lean + Math.sin(clockT * 1.3 + f.ph) * 0.015;
+      const k = Math.min(1, dt * (f.state === 'slam' || f.state === 'win' ? 12 : 6));
+      for (const key of Object.keys(P)) f.p[key] += (P[key] - f.p[key]) * k;
+      const q = f.p;
+      const t = clockT + f.ph;
+      // On top of the pose: chatting hands, fist pumps, laughing shakes, shuffling, knee slaps.
+      let rSh = q.rSh;
+      let rEl = q.rEl;
+      let lEl = q.lEl;
+      let lean = q.lean + Math.sin(t * 1.4) * 0.02;
+      let bounce = 0;
+      let mouth = q.mouth;
+      if (f.state === 'play') {
+        rSh += Math.sin(t * 3.1) * 0.25 + Math.sin(t * 1.7) * 0.15;
+        rEl += Math.sin(t * 4.3) * 0.35;
+        mouth = 0.15 + Math.max(0, Math.sin(t * 9) * Math.sin(t * 1.3)) * 0.8; // talking
+      }
+      if (f.state === 'win') {
+        const pump = Math.sin(t * 14);
+        rEl += pump * 0.5;
+        lEl += -pump * 0.5;
+        bounce = Math.abs(Math.sin(t * 7)) * 0.07;
+      }
+      if (f.state === 'laugh') {
+        lean += Math.sin(t * 18) * 0.04;
+        rEl += Math.sin(t * 6) * 0.6; // slapping his knee
+        mouth = 0.6 + Math.abs(Math.sin(t * 12)) * 0.4;
+        bounce = Math.abs(Math.sin(t * 9)) * 0.02;
+      }
+      if (f.state === 'shuffle') {
+        rEl += Math.sin(t * 22) * 0.12;
+        lEl += Math.sin(t * 22 + 1) * 0.12;
+      }
+      if (f.state === 'slam' && f.t < 0.25) rSh -= 0.6 * (1 - f.t / 0.25); // the wind-up
+      if (f.state === 'focus') f.head.rotation.z = Math.sin(t * 0.8) * 0.08;
+      else f.head.rotation.z *= 0.9;
+      f.torso.rotation.x = lean;
+      f.torso.rotation.y = Math.sin(t * 0.6) * 0.06 + (f.state === 'play' ? (n ? -0.12 : 0.12) : 0);
       f.head.rotation.x = q.nod;
-      f.head.rotation.y = (f.state === 'play' ? Math.sin(clockT * 0.5 + f.ph) * 0.35 : 0) + (n ? -0.15 : 0.15);
-      f.arms[0].rotation.x = q.la;
-      f.arms[1].rotation.x = q.ra + play;
-      f.arms[0].rotation.z = -q.spread;
-      f.arms[1].rotation.z = q.spread;
-      f.g.position.y = 0.45 + Math.abs(Math.sin(clockT * 11)) * 0.04 * q.bounce;
-    }
+      f.head.rotation.y = q.turn * (n ? -1 : 1) + (f.state === 'play' ? Math.sin(t * 0.7) * 0.25 : 0);
+      f.arms[0].sh.rotation.x = q.lSh;
+      f.arms[0].el.rotation.x = lEl;
+      f.arms[1].sh.rotation.x = rSh;
+      f.arms[1].el.rotation.x = rEl;
+      f.arms[0].sh.rotation.z = -q.spread;
+      f.arms[1].sh.rotation.z = q.spread;
+      f.g.position.y = 0.45 + bounce;
+      // Feet: tapping along, kicking when he wins.
+      const tap = f.state === 'win' ? Math.sin(t * 14) * 0.25 : Math.max(0, Math.sin(t * 5)) * 0.12;
+      f.legs[0].knee.rotation.x = tap;
+      f.legs[1].knee.rotation.x = f.state === 'win' ? -tap : 0;
+      // Face: mouth, brows, blinking.
+      f.mouth.scale.y = 1 + mouth * 3.5;
+      f.mouth.scale.x = 1 + mouth * 0.4;
+      f.brows[0].position.y = 0.245 + q.brow * 0.012;
+      f.brows[1].position.y = 0.245 + q.brow * 0.012;
+      f.brows[0].rotation.z = -q.brow * 0.25;
+      f.brows[1].rotation.z = q.brow * 0.25;
+      f.blink -= dt;
+      f.eyes.scale.y = f.blink < 0.12 ? 0.15 : f.state === 'laugh' ? 0.4 : 1;
+      if (f.blink < 0) f.blink = 2 + Math.random() * 4;
+      // The can: in his hand while he drinks, back on the table after.
+      const drinking = f.state === 'drink';
+      f.can.visible = drinking;
+      tableCans[n].visible = !drinking;
+      f.fan.visible = f.state !== 'win' || f.t < 0.15;
+    });
     // The candle flickers.
     candle.intensity = 0.35 * look.lamps * (0.85 + Math.sin(clockT * 13) * 0.08 + Math.sin(clockT * 31) * 0.07);
   };
@@ -844,5 +963,6 @@ export function buildGarage(scene, time = 'day') {
   // Where the camera may go: inside the walls.
   table.userData.bounds = { x0: -W + 0.35, x1: W - 0.35, z0: -D + 0.35, z1: D - 0.35, y1: H - 0.25 };
   table.userData.update = update;
+  table.userData.friends = friends; // (for tests)
   return table;
 }
