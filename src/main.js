@@ -891,6 +891,25 @@ function pickStarter() {
   }
   document.body.append(box);
 }
+// A one-off gift link: opening the game with the right ?gift= code pays out once on that device.
+// (Only the code's fingerprint is kept here.)
+(async () => {
+  const code = new URLSearchParams(location.search).get('gift');
+  if (!code || !crypto?.subtle) return;
+  const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const url = new URL(location.href);
+  url.searchParams.delete('gift');
+  history.replaceState(null, '', url);
+  if (hex !== '875385592d3b822b480bfce24a77c67b899b8ee106204b70a6cbfc2ff2d092f4') return;
+  try {
+    if (localStorage.getItem('touge.gift.' + hex.slice(0, 12))) return;
+    localStorage.setItem('touge.gift.' + hex.slice(0, 12), '1');
+  } catch {
+    return;
+  }
+  wallet.earn(100000000);
+  toast('A GIFT: $100,000,000', 3);
+})();
 if (!wallet.unlimited && !wallet.picked) pickStarter();
 else if (!wallet.unlimited && !wallet.ownsCar(CAR.id)) {
   // Driving a car you don't own (from before money): back to one you do.

@@ -20,10 +20,10 @@ export function loadDesigns() {
   }
 }
 
-// One-time clean-up (Dec 2026): remove every saved "My E30" and "My M3" (the M3 now ships with
-// the game as the E30 M3, which is not stored here).
-const TIDY_KEY = 'touge.customCars.tidy2';
-const GONE = new Set(['my e30', 'my m3']);
+// One-time clean-ups (Dec 2026): remove every saved "My E30" and "My M3" (the M3 ships with the
+// game as the E30 M3), then every "My S13" and "My E30" (the S13 ships as the 1991 Nissan S13).
+const TIDY_KEY = 'touge.customCars.tidy3';
+const GONE = new Set(['my e30', 'my m3', 'my s13']);
 function tidy(list) {
   if (localStorage.getItem(TIDY_KEY)) return list;
   const out = list.filter((d) => !GONE.has((d.name || '').trim().toLowerCase()));
