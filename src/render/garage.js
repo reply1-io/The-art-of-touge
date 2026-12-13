@@ -97,7 +97,7 @@ export function buildGarage(scene, time = 'day') {
   floor.receiveShadow = true;
   scene.add(floor);
   // Walls: smooth painted drywall, warm off-white, with a dark skirting board.
-  const wallMat = mat(0xe4ddd0);
+  const wallMat = mat(0xf1e6cb); // cream above the dado rail
   const T = 0.12; // wall thickness
   box(W * 2 + T * 2, H, T, wallMat, 0, H / 2, -D - T / 2); // back
   box(T, H, D * 2, wallMat, -W - T / 2, H / 2, 0); // left
@@ -113,6 +113,23 @@ export function buildGarage(scene, time = 'day') {
   box(W * 2, 0.1, 0.02, skirt, 0, 0.05, -D + 0.01);
   box(0.02, 0.1, D * 2, skirt, -W + 0.01, 0.05, 0);
   box(0.02, 0.1, D * 2, skirt, W - 0.01, 0.05, 0);
+  // Dark green below the dado rail (about 1.1 m up), with a wooden rail along the top.
+  const green = phong(0x1f3b2c, 25);
+  const railMat = phong(0x6b4a2a, 40);
+  const DADO = 1.1;
+  const panel = (w, x, z, ry) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    box(w, DADO, 0.02, green, 0, DADO / 2, 0.01, g);
+    box(w, 0.05, 0.035, railMat, 0, DADO, 0.018, g);
+  };
+  panel(W * 2, 0, -D, 0);
+  panel(D * 2, -W, 0, Math.PI / 2);
+  panel(D * 2, W, 0, -Math.PI / 2);
+  panel(dl + W, (-W + dl) / 2, D, Math.PI);
+  panel(W - dr, (W + dr) / 2, D, Math.PI);
   // The roller door, rolled up under the ceiling, and its frame.
   const doorMat = phong(0xd9d6cf, 20);
   box(dr - dl - 0.1, 0.06, 2.3, doorMat, (dl + dr) / 2, H - 0.12, D - 1.25);
@@ -254,24 +271,6 @@ export function buildGarage(scene, time = 'day') {
   };
   chair(-W + 1.55, -2.0, 0.15);
   chair(-W + 1.5, 0.95, Math.PI - 0.15);
-  // A rug under the lounge.
-  const rugTex = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#6b2f24';
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#d9c7a0';
-    g.lineWidth = 6;
-    g.strokeRect(14, 14, 228, 228);
-    g.strokeStyle = '#2a3a5a';
-    g.lineWidth = 10;
-    g.strokeRect(34, 34, 188, 188);
-    g.fillStyle = '#d9c7a0';
-    for (let k = 0; k < 6; k++) g.fillRect(60 + k * 24, 120, 12, 16);
-  });
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.6), mat(0xffffff, { map: rugTex }));
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set(-W + 1.35, 0.005, -0.55);
-  rug.receiveShadow = true;
-  scene.add(rug);
   // A floor lamp behind the couch's end.
   const fl = new THREE.Group();
   fl.position.set(-W + 0.3, 0, 0.75);
@@ -510,6 +509,106 @@ export function buildGarage(scene, time = 'day') {
   box(0.36, 0.08, 0.3, phong(0x3a2a1e, 40), 0, 0.61, 0, side);
   cyl(0.12, 0.12, 0.01, phong(0x111111, 80), -0.03, 0.655, 0, 24, side);
 
+  // ---------- More along and on the walls ----------
+  // A red rolling tool chest in the back right corner, a neat pegboard over it.
+  const chest = new THREE.Group();
+  chest.position.set(W - 0.35, 0, -D + 0.55);
+  chest.rotation.y = -Math.PI / 2;
+  scene.add(chest);
+  const red = phong(0xb3261e, 60);
+  box(1.0, 0.95, 0.5, red, 0, 0.55, 0, chest);
+  box(1.02, 0.03, 0.52, phong(0x1a1a1a, 50), 0, 1.04, 0, chest);
+  for (let k = 0; k < 6; k++) box(0.9, 0.012, 0.02, handle, 0, 0.28 + k * 0.13, 0.26, chest);
+  for (const sx of [-0.42, 0.42]) for (const sz of [-0.18, 0.18]) cyl(0.04, 0.04, 0.05, phong(0x111111, 20), sx, 0.04, sz, 10, chest).rotation.z = Math.PI / 2;
+  const pegTex = canvasTex(256, 160, (g) => {
+    g.fillStyle = '#c9b08a';
+    g.fillRect(0, 0, 256, 160);
+    g.fillStyle = '#8a7350';
+    for (let y = 8; y < 160; y += 12) for (let x = 8; x < 256; x += 12) g.fillRect(x, y, 2, 2);
+    g.fillStyle = '#2b2d31';
+    for (let k = 0; k < 7; k++) {
+      g.fillRect(20 + k * 16, 30, 5, 60 + k * 6);
+      g.beginPath();
+      g.arc(22 + k * 16, 30, 7, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#c0281e';
+    for (let k = 0; k < 4; k++) g.fillRect(150 + k * 22, 30, 9, 50);
+    g.fillStyle = '#2b2d31';
+    for (let k = 0; k < 4; k++) g.fillRect(152 + k * 22, 80, 4, 40);
+  });
+  const peg = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), mat(0xffffff, { map: pegTex }));
+  peg.position.set(W - 0.02, 1.62, -D + 0.55);
+  peg.rotation.y = -Math.PI / 2;
+  scene.add(peg);
+  // A mini fridge by the lounge, magnets and a photo on the door, and a bowl of snacks on top.
+  const fridge = new THREE.Group();
+  fridge.position.set(-1.75, 0, -D + 0.32);
+  scene.add(fridge);
+  box(0.55, 0.85, 0.55, phong(0x2a2c30, 70), 0, 0.425, 0, fridge);
+  box(0.03, 0.3, 0.03, handle, 0.22, 0.6, 0.29, fridge);
+  for (const [mx, my, c] of [[-0.12, 0.7, 0xe0a020], [0.05, 0.55, 0x1d4fa3], [-0.08, 0.4, 0xffffff]]) box(0.07, 0.07, 0.01, mat(c), mx, my, 0.28, fridge);
+  cyl(0.12, 0.08, 0.07, phong(0xd8cfc0, 30), 0, 0.885, 0, 14, fridge);
+  // A wall rack of spare wheels and tyres on the front wall, beside the door.
+  const rack = new THREE.Group();
+  rack.position.set(-2.1, 0, D - 0.3);
+  scene.add(rack);
+  for (const y of [1.45, 2.25]) box(1.6, 0.04, 0.04, phong(0x333333, 40), 0, y, -0.12, rack);
+  for (let k = 0; k < 4; k++) {
+    const tg = add(new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.1, 8, 18), phong(0x151515, 10)), -0.6 + k * 0.4, 1.85, 0, rack);
+    tg.rotation.y = Math.PI / 2 - 0.3;
+    const rim = add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 14), phong(0xb8bcc2, 80)), -0.6 + k * 0.4, 1.85, 0, rack);
+    rim.rotation.z = Math.PI / 2;
+    rim.rotation.y = -0.3;
+  }
+  // A coat rack by the door: a jacket, a cap and a helmet.
+  const coat = new THREE.Group();
+  coat.position.set(-W + 0.06, 1.75, 2.75);
+  coat.rotation.y = Math.PI / 2;
+  scene.add(coat);
+  box(0.9, 0.08, 0.03, railMat, 0, 0, 0.015, coat);
+  for (const x of [-0.3, 0, 0.3]) box(0.03, 0.03, 0.12, handle, x, 0, 0.08, coat);
+  box(0.42, 0.7, 0.14, phong(0x3a4a2a, 15), -0.3, -0.38, 0.12, coat); // jacket
+  add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), phong(0xf2f2f2, 80)), 0.3, -0.12, 0.17, coat); // helmet
+  box(0.22, 0.08, 0.22, phong(0x1d3f7a, 20), 0, -0.05, 0.12, coat); // cap
+  // License plates and a road sign over the tool chest.
+  const plate = (x, y, z, ry, text, bg, ink) => {
+    const tex = canvasTex(128, 64, (g) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 128, 64);
+      g.strokeStyle = ink;
+      g.lineWidth = 4;
+      g.strokeRect(3, 3, 122, 58);
+      g.fillStyle = ink;
+      g.font = 'bold 26px Arial, sans-serif';
+      g.textAlign = 'center';
+      g.fillText(text, 64, 42);
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.17), mat(0xffffff, { map: tex }));
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    scene.add(m);
+  };
+  plate(W - 0.01, 2.25, -D + 0.25, -Math.PI / 2, 'TOUGE', '#f4f1e6', '#1d3f7a');
+  plate(W - 0.01, 2.25, -D + 0.65, -Math.PI / 2, '87-62', '#f4f1e6', '#1a1a1a');
+  plate(W - 0.01, 2.25, -D + 1.05, -Math.PI / 2, 'SR20', '#f2c51e', '#1a1a1a');
+  // A neon sign on the back wall: a little car, glowing.
+  const neon = canvasTex(256, 96, (g) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 256, 96);
+    g.shadowColor = '#ff5a3c';
+    g.shadowBlur = 12;
+    g.strokeStyle = '#ff8a6a';
+    g.lineWidth = 5;
+    g.font = 'italic bold 44px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.strokeText('GARAGE', 128, 62);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: neon, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  sign.position.set(-0.85, 2.38, -D + 0.02);
+  scene.add(sign);
+  lamp(-0.85, 2.3, -D + 0.4, 0.25, 2.5).color.set(0xff6a4a);
+
   // ---------- A dirt bike leaning on the right wall ----------
   const bike = new THREE.Group();
   bike.position.set(W - 0.42, 0, -0.9);
@@ -623,10 +722,12 @@ export function buildGarage(scene, time = 'day') {
     // Keep the drive clear, widening as it goes; the trees close in at the far end.
     const clear = z < D + 30 ? 3.2 : 1.2;
     if (Math.abs(x - mid) < clear) x = mid + Math.sign(x - mid || 1) * (clear + rand() * 2);
+    // Not so close to the garage that the branches come through the roof.
+    if (z < D + 8 && Math.abs(x) < W + 6) continue;
     tree(x, z, 9 + rand() * 9);
   }
   // A few beside the garage too (seen past the door frame).
-  for (const [x, z] of [[-5, D + 1.5], [6, D + 1.2], [-7.5, D + 4], [8, D + 3.5]]) tree(x, z, 12 + rand() * 5);
+  for (const [x, z] of [[-W - 6, D + 3], [W + 6.5, D + 3], [-W - 9, D + 6], [W + 9, D + 6]]) tree(x, z, 12 + rand() * 5);
   // Ferns and bushes along the drive.
   for (let k = 0; k < 40; k++) {
     const z = D + 1 + rand() * 28;
@@ -741,7 +842,7 @@ export function buildGarage(scene, time = 'day') {
   table.userData.lift = 0;
   scene.add(table);
   // Where the camera may go: inside the walls.
-  table.userData.bounds = { x0: -W + 0.35, x1: W - 0.35, z0: -D + 0.35, z1: D + 2.5, y1: H - 0.25 };
+  table.userData.bounds = { x0: -W + 0.35, x1: W - 0.35, z0: -D + 0.35, z1: D - 0.35, y1: H - 0.25 };
   table.userData.update = update;
   return table;
 }
