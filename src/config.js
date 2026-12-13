@@ -75,19 +75,19 @@ const E30 = {
   sound: 'm20',
 };
 
-// Honda Civic Si hatchback (EF, 1988-91): D16A6 1.6 SOHC 16-valve, 108 hp at 6,000 rpm, about
-// 950 kg. Light, short and eager, with a revvy four and short gearing. (The real car drives its
+// Honda Civic SiR hatchback (EF9, 1989-91, Japan): B16A 1.6 DOHC VTEC, 160 PS at 7,600 rpm and
+// 150 N m at 7,000, revving to 8,200; about 990 kg. Light, short and eager, with close gearing. (The real car drives its
 // front wheels, like here.)
 const CIVIC = {
   ...E30,
   id: 'civic',
   shape: 'civic',
-  name: '1988 Honda Civic Si',
+  name: '1989 Honda Civic SiR',
   drive: 'fwd', // front-wheel drive
   // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
   tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
-  blurb: 'An overlooked, 2,100 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L D16A6 four-cylinder under the hood that makes 108 hp and 100 lb-ft of torque and revs to 6,800 rpm.',
-  mass: 980,
+  blurb: 'An overlooked, 2,200 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L B16A DOHC VTEC four-cylinder under the hood that makes 158 hp and 111 lb-ft of torque and screams to 8,200 rpm.',
+  mass: 1040, // the SiR (EF9): 990 kg, plus driver and fuel
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
   inertia: { x: 1150, y: 1400, z: 380 },
@@ -104,40 +104,43 @@ const CIVIC = {
   engine: {
     idleRpm: 795, // settles about 45 below: a 750 rpm idle
     idleMaxThrottle: 0.25,
-    redline: 6800,
-    limiterRpm: 7200,
-    limiterResumeRpm: 6950,
-    stallRpm: 430,
+    redline: 8000,
+    limiterRpm: 8200,
+    limiterResumeRpm: 7950,
+    stallRpm: 450,
     inertia: 0.11, // a light little four: quick to rev
-    // rpm -> N m at full throttle (D16A6: 108 hp at 6,000, 136 N m at 5,000)
+    // rpm -> N m at full throttle (B16A: 160 PS at 7,600, 150 N m at 7,000; VTEC's high cam
+    // takes over at about 5,500)
     torqueCurve: [
-      [0, 70],
-      [800, 95],
-      [1500, 108],
-      [2500, 118],
-      [3500, 126],
-      [4500, 133],
-      [5000, 136],
-      [5800, 132],
-      [6300, 124],
-      [6800, 114],
-      [7200, 104],
-      [7600, 88],
+      [0, 65],
+      [800, 90],
+      [1500, 104],
+      [2500, 117],
+      [3500, 125],
+      [4500, 130],
+      [5200, 131],
+      [5500, 138],
+      [6000, 145],
+      [7000, 150],
+      [7600, 148],
+      [8000, 141],
+      [8200, 136],
+      [8600, 116],
     ],
     frictionTorque: 15,
     frictionPerRpm: 0.006,
   },
-  gears: [3.25, 1.894, 1.259, 0.937, 0.771],
+  gears: [3.23, 1.9, 1.36, 1.034, 0.787], // the SiR's closer box
   reverse: 3.153,
-  finalDrive: 4.25,
+  finalDrive: 4.4,
   clutchTorque: 230,
   brakeTorqueFront: 1350,
   brakeTorqueRear: 520,
   handbrakeTorque: 1500,
   paint: 0xb3262b, // Rio Red
-  engineName: 'D16A6',
-  engineKg: 120,
-  sound: 'd16',
+  engineName: 'B16A',
+  engineKg: 125,
+  sound: 'b16',
 };
 
 // Nissan Silvia K's (S13, 1991-93): SR20DET 2.0 turbo, 205 PS at 6,000 rpm and 275 N m at
@@ -148,7 +151,7 @@ const S13 = {
   // The body you built in the Car Builder.
   shape: MY_S13.id,
   design: MY_S13,
-  name: '1988 Nissan S13',
+  name: '1991 Nissan S13',
   bodyLift: 0.06, // factory stance: a few fingers of gap over the tyres
   blurb: 'A 2,600 lb legend of touge and drift culture, with a 2.0 L SR20DET turbo four making 205 hp and 203 lb-ft of torque and a 7,000 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys

@@ -252,6 +252,14 @@ ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VT
   zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5, level: 0.26 },
   rasp: [1500, 0.06, 15], level: 0.95 };
 
+// Honda B16A 1.6 DOHC VTEC (EF9 Civic SiR): the K20's voice, a little smaller and raspier. The
+// high cam comes in at 5,500 and it howls on to 8,200.
+ENGINES.b16 = { ...ENGINES.k20, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
+  rpmEq: [[680, 1.15, 1.8, 4300, 7600], [230, 1.0, -5, 4300, 7600]],
+  vtec: { ...ENGINES.k20.vtec, on: 5500, off: 5200 },
+  zing: { ...ENGINES.k20.zing, from: 3200, to: 6600, base: 0.45 },
+  rasp: [1500, 0.04, 15] };
+
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
 // degrees, so each trumpet's gulp ends as the next begins: short, separate gulps with hard edges,
