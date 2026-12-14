@@ -20,6 +20,7 @@ export const PRICES = {
   diffuser: { false: 0, custom: 480, true: 480 },
   wing: { none: 0, ducktail: 260, custom: 750, gt: 900, huge: 1400 },
   hood: { stock: 0, custom: 450 },
+  mirrors: { stock: 0, custom: 180 },
   towHook: { none: 0, front: 40, both: 70 },
   hoodPins: { false: 0, true: 60 },
   widebody: { false: 0, true: 1800 },

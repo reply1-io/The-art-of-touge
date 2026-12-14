@@ -7,6 +7,7 @@ import { E30_KIT } from './kitE30.js';
 import { S13_KIT } from './kitS13.js';
 import { MY_S13 } from '../builder/myS13.js';
 import { MY_CIVIC } from '../builder/myCivic.js';
+import { CIVIC_KIT } from './kitCivic.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
@@ -33,11 +34,13 @@ export const WINGS = [
 export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
   ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
+  ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`]] : []),
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
 // Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
-const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT };
-export const kitParts = (carId) => (carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : []);
+const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT };
+export const kitParts = (carId) =>
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors'] : [];
 export const TOW_HOOKS = [
   ['none', 'None'],
   ['front', 'Front'],
@@ -129,6 +132,9 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
       ...(t.diffuser === 'custom' ? kit.rear : kit.stockRear || []),
       ...(t.hood === 'custom' && kit.hood ? kit.hood : []),
       ...(t.wing === 'custom' && kit.wing ? kit.wing : []),
+      // The car's own roof spoiler stays unless another one goes on.
+      ...((!t.wing || t.wing === 'none') && kit.stockWing ? kit.stockWing : []),
+      ...(t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : kit.stockMirrors || []),
     ];
     // Holes in the body (the S13's exhaust openings) go through the kit too.
     const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];

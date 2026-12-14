@@ -1,6 +1,7 @@
 import { MY_M3 } from './myM3.js';
 import { MY_S13 } from './myS13.js';
 import { MY_CIVIC } from './myCivic.js';
+import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
 // garage and drive it. Works by touch: tap a shape to pick it, then drag it to move it, drag its
@@ -29,7 +30,7 @@ function blank(start = 'e30') {
   // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
   if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's own EF Civic body, as it ships.
-  if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), id: newId(), name: 'Civic SiR kit' };
+  if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), parts: structuredClone([...MY_CIVIC.parts, ...CIVIC_KIT.stockWing, ...CIVIC_KIT.stockMirrors]), id: newId(), name: 'Civic SiR kit' };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));

@@ -538,6 +538,7 @@ export const TUNABLE_DEFAULTS = {
   flareColor: '', // widebody fenders: '' = same as the body
   hoodPins: false,
   hood: 'stock', // 'stock' | 'custom' (the S13's custom kit)
+  mirrors: 'stock', // 'stock' | 'custom' (the Civic's custom kit)
   widebody: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)

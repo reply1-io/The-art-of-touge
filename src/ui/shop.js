@@ -463,11 +463,14 @@ export class Shop {
     }
     if (this.tab === 'kit') {
       const kit = kitParts(CAR.id);
+      const lipKit = CAR.id === 'civic';
       const aero = this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph.`);
       return [
-        this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', 'Custom bumper']] : [])], t.frontLip || 'none')),
+        // (the Civic's custom front and rear pieces are a lip and a diffuser, not whole bumpers)
+        this.#section(lipKit ? 'Front lip' : 'Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', lipKit ? 'Custom lip' : 'Custom bumper']] : [])], t.frontLip || 'none')),
         this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false)),
-        this.#section('Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false)),
+        this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', lipKit ? 'Custom diffuser' : 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false)),
+        ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Custom']], t.mirrors || 'stock'))] : []),
         ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', 'Custom']], t.hood || 'stock'))] : []),
         ...(CAR.noWidebody
           ? []
