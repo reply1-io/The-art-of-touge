@@ -8,9 +8,9 @@ import { TRACKS } from '../src/world/tracks.js';
 import { Terrain } from '../src/world/terrain.js';
 import { buildMountainPhysics } from '../src/world/mountainPhysics.js';
 import { BotDriver } from '../src/game/bot.js';
-import { RIVALS, rivalFor } from '../src/game/rivals.js';
+import { RIVALS, rivalFor, streetRival } from '../src/game/rivals.js';
 
-async function botRun(id, level) {
+async function botRun(id, level, street = null) {
   await RAPIER.init();
   const road = TRACKS[id].road();
   const terrain = new Terrain(road, { margin: road.length > 6000 ? 180 : 260, relief: TRACKS[id].relief });
@@ -18,7 +18,7 @@ async function botRun(id, level) {
   world.timestep = 1 / 60;
   const layout = buildMountainPhysics(world, road, terrain);
   // As in a tandem: the level's own car and build (see rivals.js).
-  const rv = rivalFor(level);
+  const rv = street || rivalFor(level);
   const car = new Vehicle(world, rv.car, rv.setup, 'auto');
   car.surfaceOf = layout.surfaceOf;
   const i0 = road.startIndex - 12;
@@ -27,6 +27,7 @@ async function botRun(id, level) {
   car.trans.setDrive('D', 0);
   const bot = new BotDriver(road, { drift: rv.drift });
   bot.gripScale = rv.gripScale;
+  bot.touge = !!street;
   const q = { index: i0, lateral: 0, s: 0 };
   let hint = i0;
   const barrier = new SoftBarrier((x, z, out) => {
@@ -65,3 +66,16 @@ for (const [id, level] of [['dragon', 'hard'], ['dragon', 'medium']]) {
     assert.ok(r.railHits < 180, `rail contact for ${r.railHits} steps`);
   });
 }
+
+// A street driver you've honked at: your upgrades, flat out, with trail braking, late apexes in
+// hairpins and a feint into the bends (rear drive).
+test('a street driver racing you drives dragon top to bottom cleanly', async () => {
+  const orig = Math.random;
+  Math.random = () => 0.7; // (the S13, on its wheels)
+  const rv = streetRival({ ...TUNABLE_DEFAULTS, tire: 'street', diff: 'lsd' });
+  Math.random = orig;
+  const r = await botRun('dragon', 'street', rv);
+  console.log('street', rv.car.id, JSON.stringify(r));
+  assert.ok(r.done, `stopped at s=${r.s}`);
+  assert.ok(r.railHits < 240, `rail contact for ${r.railHits} steps`);
+});

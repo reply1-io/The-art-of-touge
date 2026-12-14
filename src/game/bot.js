@@ -27,6 +27,12 @@ export class BotDriver {
     this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
     this.lane = null; // set (m, + = left): it keeps to that lane instead of the racing line
+    // Touge technique (a street driver racing you flat out): trail braking into corners, a late
+    // apex in hairpins, and a feint (a flick the other way) to swing a rear-drive car in.
+    this.touge = false;
+    this.trail = 0; // how much brake it's carrying into the corner
+    this.flick = null; // { t, sign } while flicking
+    this.flickedAt = -1; // the road index of the bend it last flicked into
     this.#racingLine();
   }
 
@@ -129,7 +135,14 @@ export class BotDriver {
     }
     // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
-    let line = this.lane != null ? this.lane : clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
+    // Late apex in hairpins: it holds wide longer and turns in later, so it's straight and on the
+    // power sooner on the way out (the racing line, taken a few metres later).
+    let li = q.index + 2;
+    if (this.touge) {
+      const kh = this.#bendAhead(q, 0, 14);
+      if (Math.abs(kh) > 1 / 28) li -= 4;
+    }
+    let line = this.lane != null ? this.lane : clamp(this.rl[clamp(li, 0, road.count - 1)], -half, half);
     // Defend, fairly. With you close behind (not yet overlapping) it covers the inside of the
     // next bend, the way you'd have to come past, so overtaking is hard. Once your car overlaps
     // its car it never moves toward you: it holds its line or makes room (a car's width).
@@ -184,9 +197,37 @@ export class BotDriver {
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
     // (Lift only: braking hard while sideways is how a car spins.)
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
+    // The feint: a rear-drive car coming into a proper bend at pace, a quick flick away from the
+    // corner, then into it, so the weight swings and the tail comes round.
+    if (this.touge && this.drift && this.lane == null) {
+      const f = this.#feint(q, v);
+      if (f != null) {
+        this.trail = 0;
+        return { throttle: 0.35, brake: 0, handbrake: 0, clutch: false, steer: clamp(f, -1, 1) };
+      }
+    }
     if (this.drift && this.lane == null) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
+    }
+    // Trail braking: on the brakes hard in a straight line, then easing off them as the wheel
+    // goes in (never all at once), carrying a little brake to the apex to keep the nose biting.
+    if (this.touge) {
+      const over = v - target;
+      let brake = over > 0.4 ? clamp(0.35 + over / 3, 0, 1) : 0;
+      const turning = Math.abs(steer);
+      if (brake > 0) this.trail = Math.max(this.trail, brake);
+      else if (turning > 0.12 && this.trail > 0) brake = this.trail * clamp(1 - turning * 1.3, 0.15, 0.6);
+      this.trail = Math.max(0, this.trail - (turning > 0.12 ? 1.4 : 4) / 60);
+      if (Math.abs(vehicle.slideAngle) > 0.25) brake = 0; // (not while it's sliding)
+      const tc2 = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
+      return {
+        throttle: brake > 0 || offLine ? 0 : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc2,
+        brake,
+        handbrake: 0,
+        clutch: false,
+        steer,
+      };
     }
     // Traction control of a sort: ease off if the tail is stepping out on its own.
     const tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
@@ -198,6 +239,34 @@ export class BotDriver {
       clutch: false,
       steer,
     };
+  }
+
+  // The feint: returns a steering input while flicking, else null.
+  #feint(q, v) {
+    const dt = 1 / 60;
+    if (this.flick) {
+      this.flick.t += dt;
+      // A short flick away (~0.22 s), then it lets the normal steering throw it in.
+      if (this.flick.t < 0.22) return -this.flick.sign * 0.45;
+      this.flick = null;
+      return null;
+    }
+    if (v < 13) return null;
+    // A bend 12-26 m ahead, tight enough to be worth it, not one already flicked into.
+    let at = -1;
+    let k = 0;
+    for (let j = q.index + 6; j < Math.min(this.road.count - 1, q.index + 13); j++)
+      if (Math.abs(this.road.kappa[j]) > Math.abs(k)) {
+        k = this.road.kappa[j];
+        at = j;
+      }
+    const R = Math.abs(k) > 1e-4 ? 1 / Math.abs(k) : 1e9;
+    if (R > 45 || R < 10 || Math.abs(at - this.flickedAt) < 20) return null;
+    // ...and straight-ish here (it's the entry, not the middle of another bend).
+    if (Math.abs(this.road.kappa[q.index]) > 1 / 80) return null;
+    this.flickedAt = at;
+    this.flick = { t: 0, sign: Math.sign(k) };
+    return -this.flick.sign * 0.45;
   }
 
   // The corner coming up: its sharpest curvature (signed) a few metres to ~30 m ahead.

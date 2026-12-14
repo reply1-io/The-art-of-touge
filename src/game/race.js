@@ -192,6 +192,7 @@ export class Race {
   challenge() {
     if (!this.cruising || !this.canChallenge) return false;
     this.driver.lane = null;
+    this.driver.touge = true;
     this.driver.gripScale = this.streetRival?.gripScale ?? 1;
     this.cruising = false;
     this.canChallenge = false;
