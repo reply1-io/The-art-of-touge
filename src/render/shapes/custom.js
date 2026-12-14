@@ -258,7 +258,9 @@ const baseCache = new Map();
 // car space, where the game puts it).
 export function baseMesh(part) {
   const key =
-    part.type === 'stock'
+    part.type === 'mesh'
+      ? `mesh:${part.m?.id}`
+      : part.type === 'stock'
       ? `stock:${part.model}:${part.piece ?? 'all'}`
       : part.type === 'sketch'
         ? `sketch:${part.view}:${detail(part)}:${part.bev ? 1 : 0}:${JSON.stringify(part.o)}:${JSON.stringify(part.h || [])}`
@@ -269,7 +271,14 @@ export function baseMesh(part) {
 function baseFor(part, key) {
   if (baseCache.has(key)) return baseCache.get(key);
   const tris = [];
-  if (part.type === 'stock') {
+  if (part.type === 'mesh') {
+    // A shape that has been cut (see bakeCut): its own triangles, in metres round p.
+    const { v = [], f = [], meta = [] } = part.m || {};
+    for (let k = 0; k < f.length; k += 3) {
+      const pt = (i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]];
+      tris.push({ pts: [pt(f[k]), pt(f[k + 1]), pt(f[k + 2])], ...(meta[k / 3] || {}) });
+    }
+  } else if (part.type === 'stock') {
     const all = stockTris(part.model);
     if (!all) return { verts: [], faces: [], meta: [], mirror: [] };
     if (part.piece == null) tris.push(...all);
@@ -624,6 +633,26 @@ export function finalMesh(part, mirrored, cuts) {
   return out;
 }
 
+// CUT: make a hole for good. The part (one copy of it) with the hole shapes taken out, as a new
+// 'mesh' part of its own (null if the holes miss it). Its corners are kept in metres round
+// their middle, so it still moves, sizes and turns like any shape.
+export function bakeCut(part, mirrored, holes, force = false) {
+  const cuts = cutters({ parts: holes });
+  const mesh = shownMesh(part, mirrored);
+  const box = meshBox(mesh);
+  if (!force && !cuts.some((c) => c.box.intersectsBox(box))) return null;
+  const out = finalMesh(part, mirrored, cuts);
+  const c = [0, 1, 2].map((k) => out.verts.reduce((a, q) => a + q[k], 0) / Math.max(1, out.verts.length));
+  const v = [];
+  for (const q of out.verts) v.push(+(q[0] - c[0]).toFixed(4), +(q[1] - c[1]).toFixed(4), +(q[2] - c[2]).toFixed(4));
+  const f = out.faces.flat();
+  // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
+  const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
+  const keep = {};
+  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texY', 'glow', 'lamp', 'cornerTex', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
+  return { type: 'mesh', m: { id: Math.random().toString(36).slice(2, 10), v, f, meta }, p: c.map((x) => +x.toFixed(4)), s: [1, 1, 1], r: [0, 0, 0], ...keep, mat: part.mat || 'paint' };
+}
+
 // The part as a mesh-ready geometry in car space, mirrored if asked.
 export function partGeometry(part, mirrored = false) {
   const { verts, faces } = partMesh(part, mirrored);
@@ -640,7 +669,7 @@ export const copies = (part) => (part.type !== 'stock' && part.mirror && Math.ab
 
 // What a triangle of a part is: paint, trim, glass, headlight or taillight, and its colour.
 export function triLook(part, meta) {
-  if (part.type === 'stock') return { bucket: meta.bucket, color: meta.color || [1, 1, 1] };
+  if (part.type === 'stock' || (part.type === 'mesh' && meta?.bucket)) return { bucket: meta.bucket, color: meta.color || [1, 1, 1] };
   const bucket = part.mat === 'paint' ? 'paint' : part.mat === 'glass' ? 'glass' : part.mat === 'head' ? 'head' : part.mat === 'tail' ? 'tail' : 'trim';
   return { bucket, color: part.mat === 'color' ? hex(part.color) : MATS[part.mat] || [1, 1, 1] };
 }

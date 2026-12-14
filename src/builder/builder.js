@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
-import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh } from '../render/shapes/custom.js';
+import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh, bakeCut } from '../render/shapes/custom.js';
 import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
@@ -228,7 +228,7 @@ function partMeshes(part, i) {
 // light: only the shapes change (a drag), so the panel and its buttons stay as they are.
 function rebuild(light = false) {
   // SYMMETRY on: every shape off the middle line has a live mirror twin on the other side.
-  if (design.sym) for (const q of design.parts) if (q.type !== 'stock' && Math.abs(q.p[0]) >= 0.02) q.mirror = true;
+  if (design.sym) for (const q of design.parts) if (q.type !== 'stock' && !q.nosym && Math.abs(q.p[0]) >= 0.02) q.mirror = true;
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear();
   cuts = cutters(design);
@@ -326,11 +326,12 @@ function fmt(v) {
 
 function renderPanel() {
   const part = design.parts[selected];
-  const kinds = { box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
+  const kinds = { mesh: 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
   $('b-hole').style.display = part.type === 'stock' ? 'none' : '';
   $('b-hole').textContent = part.cut ? 'MAKE SOLID' : 'MAKE HOLE';
+  $('b-cutnow').style.display = part.cut ? '' : 'none';
   $('b-hole').classList.toggle('on', !!part.cut);
   for (const b of document.querySelectorAll('#modes [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
   const styling = mode === 'style';
@@ -605,6 +606,44 @@ function setReverse(on) {
 $('b-reverse').onclick = () => {
   setReverse(!reverseOn);
   toast(reverseOn ? 'Reverse build: shapes you add now cut holes through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
+};
+// CUT: the picked hole shape cuts everything in its path for good, and goes.
+$('b-cutnow').onclick = () => {
+  const hi = selected;
+  const hole = design.parts[hi];
+  if (!hole?.cut) return;
+  const holes = [hole];
+  // A hole on the middle line (or mirrored) cuts both sides alike, so mirrored shapes stay mirrored.
+  const even = hole.mirror || Math.abs(hole.p[0]) < 0.02;
+  const out = [];
+  let n = 0;
+  design.parts.forEach((q, i) => {
+    if (i === hi) return;
+    if (q.cut) return void out.push(q);
+    if (q.mirror && !even) {
+      const a = bakeCut(q, false, holes);
+      const b = bakeCut(q, true, holes);
+      if (!a && !b) return void out.push(q);
+      // Cut on one side only: the two sides become shapes of their own.
+      for (const [m, mirrored] of [[a, false], [b, true]]) out.push({ ...(m || bakeCut(q, mirrored, holes, true)), nosym: true });
+      n++;
+      return;
+    }
+    const b = bakeCut(q, false, holes);
+    if (!b) return void out.push(q);
+    if (q.mirror) b.mirror = true;
+    out.push(b);
+    n++;
+  });
+  if (!n) {
+    toast('The hole shape is not touching anything to cut');
+    return;
+  }
+  remember();
+  design.parts = out;
+  selected = -1;
+  rebuild();
+  toast(`Cut through ${n} shape${n > 1 ? 's' : ''}: the hole is part of them now (UNDO puts it back)`);
 };
 // Turn the picked shape into a hole, or back into a solid.
 $('b-hole').onclick = () => {
