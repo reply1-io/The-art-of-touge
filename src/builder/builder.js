@@ -30,7 +30,7 @@ function blank(start = 'e30') {
   // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
   if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's own EF Civic body, as it ships.
-  if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), parts: structuredClone([...MY_CIVIC.parts, ...CIVIC_KIT.stockWing, ...CIVIC_KIT.stockMirrors]), id: newId(), name: 'Civic SiR kit' };
+  if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), parts: structuredClone([...MY_CIVIC.parts, ...CIVIC_KIT.stockFront, ...CIVIC_KIT.stockSide, ...CIVIC_KIT.stockFenders, ...CIVIC_KIT.stockHood, ...CIVIC_KIT.stockWing, ...CIVIC_KIT.stockMirrors]), id: newId(), name: 'Civic SiR kit' };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));

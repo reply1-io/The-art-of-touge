@@ -1177,9 +1177,9 @@ export class CarModel {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== !!tune.widebody) {
+      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== (tune.widebody === true)) {
         this.valanceOff = tune.diffuser === true;
-        this.archCut = !!tune.widebody;
+        this.archCut = tune.widebody === true; // (custom fenders are the kit's own)
         this.#refreshBody();
       }
       this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());

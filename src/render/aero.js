@@ -20,6 +20,8 @@ export const DOWNFORCE = {
   gt: { lb: 300, axle: 'rear', ld: 9 },
   huge: { lb: 600, axle: 'rear', ld: 10 },
   custom: { lb: 150, axle: 'rear', ld: 9 }, // the S13's own wing, from its custom kit
+  track: { lb: 280, axle: 'rear', ld: 9 }, // the EF Civic's track wing
+  trackFront: { lb: 90, axle: 'front', ld: 18 }, // the EF Civic's track bumper and splitter
 };
 export const LIPS = [
   ['none', 'Stock'],
@@ -34,13 +36,13 @@ export const WINGS = [
 export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
   ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
-  ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`]] : []),
+  ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
 // Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
 const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT };
 export const kitParts = (carId) =>
-  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors'] : [];
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : [];
 export const TOW_HOOKS = [
   ['none', 'None'],
   ['front', 'Front'],
@@ -127,14 +129,18 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   const kit = KITS[shape.id];
   if (kit) {
     const parts = [
-      ...(t.frontLip === 'custom' ? kit.front : kit.stockFront || []),
-      ...(t.sideSkirts === 'custom' ? kit.side : []),
+      // (a kit with a track bumper too (the Civic) keeps the stock bumper under its custom lip)
+      ...(t.frontLip === 'track' && kit.trackFront ? kit.trackFront : t.frontLip === 'custom' ? [...kit.front, ...(kit.trackFront ? kit.stockFront : [])] : kit.stockFront || []),
+      ...(t.sideSkirts === 'track' && kit.trackSide ? kit.trackSide : [...(t.sideSkirts === 'custom' ? kit.side : []), ...(kit.stockSide || [])]),
       ...(t.diffuser === 'custom' ? kit.rear : kit.stockRear || []),
-      ...(t.hood === 'custom' && kit.hood ? kit.hood : []),
+      ...(t.hood === 'custom' && kit.hood ? kit.hood : kit.stockHood || []),
+      ...(t.widebody === 'custom' && kit.fenders ? kit.fenders : kit.stockFenders || []),
       ...(t.wing === 'custom' && kit.wing ? kit.wing : []),
-      // The car's own roof spoiler stays unless another one goes on.
-      ...((!t.wing || t.wing === 'none') && kit.stockWing ? kit.stockWing : []),
-      ...(t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : kit.stockMirrors || []),
+      ...(t.wing === 'track' && kit.trackWing ? kit.trackWing : []),
+      // The car's own roof spoiler stays unless another one takes its place (a track wing
+      // stands clear of it).
+      ...((!t.wing || t.wing === 'none' || t.wing === 'track') && kit.stockWing ? kit.stockWing : []),
+      ...(t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : t.mirrors === 'racing' && kit.racingMirrors ? kit.racingMirrors : kit.stockMirrors || []),
     ];
     // Holes in the body (the S13's exhaust openings) go through the kit too.
     const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];
@@ -326,7 +332,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
 
   // ---- Widebody: bolt-on flares round all four arches, standing proud of the body, reaching
   // down to the sills; the arch behind is cut to match and lined in black ----
-  if (t.widebody) {
+  if (t.widebody === true) {
     for (const az of [fa, ra]) {
       const { cy, R, sill, hw } = archOf(shape, az);
       const r0 = R - 0.005;
@@ -409,6 +415,8 @@ export function aeroOf(t) {
   if (t.wing === 'ducktail') parts.push(DOWNFORCE.ducktail);
   if (t.wing === 'huge') parts.push(DOWNFORCE.huge);
   if (t.wing === 'custom') parts.push(DOWNFORCE.custom);
+  if (t.wing === 'track') parts.push(DOWNFORCE.track);
+  if (t.frontLip === 'track') parts.push(DOWNFORCE.trackFront);
   let lbFront = 0;
   let lbRear = 0;
   let drag = t.widebody ? 0.04 : 0;

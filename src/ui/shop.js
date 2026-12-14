@@ -467,14 +467,14 @@ export class Shop {
       const aero = this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph.`);
       return [
         // (the Civic's custom front and rear pieces are a lip and a diffuser, not whole bumpers)
-        this.#section(lipKit ? 'Front lip' : 'Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', lipKit ? 'Custom lip' : 'Custom bumper']] : [])], t.frontLip || 'none')),
-        this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false)),
+        this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', lipKit ? 'Custom lip' : 'Custom bumper']] : []), ...(kit.includes('track') ? [['track', `Track bumper +${DOWNFORCE.trackFront.lb} lb`]] : [])], t.frontLip || 'none')),
+        this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : []), ...(kit.includes('track') ? [['track', 'Track']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false)),
         this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', lipKit ? 'Custom diffuser' : 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false)),
-        ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Custom']], t.mirrors || 'stock'))] : []),
-        ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', 'Custom']], t.hood || 'stock'))] : []),
+        ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Aero'], ...(kit.includes('track') ? [['racing', 'Racing']] : [])], t.mirrors || 'stock'))] : []),
+        ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', lipKit ? 'Exhaust hood' : 'Custom']], t.hood || 'stock'))] : []),
         ...(CAR.noWidebody
           ? []
-          : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares']], !!t.widebody), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
+          : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares'], ...(kit.includes('fenders') ? [['custom', 'Over fenders']] : [])], t.widebody === 'custom' ? 'custom' : !!t.widebody), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
         this.#section('Wing', this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), aero, this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)),
         this.#section(
           'Details',
