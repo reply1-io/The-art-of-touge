@@ -80,10 +80,59 @@ controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.52;
 controls.minDistance = 1.2;
 controls.maxDistance = 14;
-scene.add(new THREE.HemisphereLight(0xdde6ff, 0x3a3328, 1.6));
+const hemi = new THREE.HemisphereLight(0xdde6ff, 0x3a3328, 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(4, 7, 3);
-scene.add(sun);
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 30 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.015;
+scene.add(sun, sun.target);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // crisp edges
+// The floor catches the car's shadow.
+const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.55 }));
+shadowFloor.rotation.x = -Math.PI / 2;
+shadowFloor.position.y = 0.002;
+shadowFloor.receiveShadow = true;
+scene.add(shadowFloor);
+// LIGHT: soft all round; harsh (one strong light from above and to the side, deep shadows); or
+// raking (low light skimming across the body from beside you, so every seam, step and
+// mismatched panel throws a shadow).
+const LIGHTS = ['soft', 'harsh', 'rake'];
+let lightMode = (() => {
+  try {
+    return LIGHTS.includes(localStorage.getItem('builder-light')) ? localStorage.getItem('builder-light') : 'soft';
+  } catch {
+    return 'soft';
+  }
+})();
+function setLight(mode) {
+  lightMode = mode;
+  try {
+    localStorage.setItem('builder-light', mode);
+  } catch {}
+  const soft = mode === 'soft';
+  hemi.intensity = soft ? 1.6 : mode === 'harsh' ? 0.22 : 0.18;
+  sun.intensity = soft ? 2.2 : 4.2;
+  sun.castShadow = !soft;
+  shadowFloor.visible = !soft;
+  if (soft) sun.position.set(4, 7, 3);
+  if (mode === 'harsh') sun.position.set(-3.5, 6, 2.5); // high and to the side: hard shadows down every step
+  sun.target.position.set(0, 0.5, 0);
+  const b = document.getElementById('b-light');
+  if (b) b.textContent = `LIGHT: ${mode.toUpperCase()}`;
+}
+// Raking light follows you round: from your side, low, across the car.
+function aimRake() {
+  if (lightMode !== 'rake') return;
+  const t = controls.target;
+  const off = camera.position.clone().sub(t);
+  const a = Math.atan2(off.x, off.z) + 1.25;
+  sun.position.set(t.x + Math.sin(a) * 6, t.y + 1.3, t.z + Math.cos(a) * 6);
+  sun.target.position.copy(t);
+}
 const grid = new THREE.GridHelper(10, 20, 0x4a5260, 0x2a3038);
 scene.add(grid);
 // An arrow on the ground pointing to the front of the car.
@@ -183,6 +232,10 @@ function rebuild(light = false) {
   partsGroup.clear();
   cuts = cutters(design);
   meshes = design.parts.map((part, i) => partMeshes(part, i));
+  for (const m of partsGroup.children) {
+    m.castShadow = !m.material?.transparent;
+    m.receiveShadow = true;
+  }
   paintMat.color.set(design.paint);
   if (!light) repaint();
   showSelection(light);
@@ -213,6 +266,7 @@ function showSelection(light = false) {
 
 // The wheels of the car it is built on, where the game will put them.
 function buildWheels() {
+  queueMicrotask(() => wheelGroup.traverse((o) => o.isMesh && (o.castShadow = true)));
   wheelGroup.clear();
   const spec = CARS[design.base] || CARS.e30;
   const tyre = new THREE.MeshLambertMaterial({ color: 0x18181a });
@@ -1945,8 +1999,14 @@ resize();
 syncTop();
 buildWheels();
 rebuild();
+setLight(lightMode);
+$('b-light').onclick = () => {
+  setLight(LIGHTS[(LIGHTS.indexOf(lightMode) + 1) % LIGHTS.length]);
+  toast(lightMode === 'soft' ? 'Soft light all round' : lightMode === 'harsh' ? 'Harsh light: one strong light, deep shadows' : 'Raking light: low across the car from your side, so seams and steps throw shadows');
+};
 renderer.setAnimationLoop(() => {
   controls.update();
+  aimRake();
   renderer.render(scene, camera);
 });
 // For testing: the design, picking a part, and where a roof corner is on screen.
