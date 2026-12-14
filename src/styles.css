@@ -2675,32 +2675,14 @@ body.pad #steer {
   color: var(--accent);
 }
 
-/* The horn: always there while driving. It glows when there's a street driver close ahead
-   to honk at (honk to race them). */
+/* The horn: beside the clutch, like the other driving buttons. */
 #btn-challenge {
-  position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 58px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  font: 400 20px 'VT323', ui-monospace, monospace;
-  letter-spacing: 0.12em;
-  color: #ffb066;
-  background: rgba(10, 10, 14, 0.55);
-  border: 2px solid rgba(255, 160, 74, 0.7);
-  padding: 6px 18px;
+  position: absolute;
+  left: calc(5vw + 20vw + 2vw + var(--sl));
+  bottom: calc(32vh + var(--sb));
+  width: 11vw;
+  height: 14vh;
 }
-#btn-challenge:active { transform: translateX(-50%) scale(0.94); }
-#btn-challenge.hidden { display: none; }
-#btn-challenge.hot {
-  color: #111;
-  background: #ff8c1a;
-  border-color: #ffd2a0;
-  animation: challenge-pulse 0.9s ease-in-out infinite alternate;
-}
-body.in-shop #btn-challenge,
-body.in-menu #btn-challenge { display: none; }
-@keyframes challenge-pulse { from { box-shadow: 0 0 6px rgba(255, 140, 26, 0.5); } to { box-shadow: 0 0 22px rgba(255, 140, 26, 0.95); } }
 
 /* Photo mode: the gallery of shots you've taken. */
 #replay #photo-bar #ph-gallery {

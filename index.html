@@ -27,6 +27,8 @@
       <button type="button" id="left" class="btn" aria-label="Steer left"><svg class="pxicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2h1v12h-1zM9 3h1v10H9zM8 4h1v8H8zM7 5h1v6H7zM6 6h1v4H6zM5 7h1v2H5z" fill-rule="evenodd" /></svg></button>
       <button type="button" id="right" class="btn" aria-label="Steer right"><svg class="pxicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h1v12H5zM6 3h1v10H6zM7 4h1v8H7zM8 5h1v6H8zM9 6h1v4H9zM10 7h1v2h-1z" fill-rule="evenodd" /></svg></button>
       <button type="button" id="clutch" class="btn" aria-label="Clutch"><svg class="pxicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h2v12H4zM10 2h2v12h-2zM1 7h3v2H1zM6 7h4v2H6zM12 7h3v2h-3z" fill-rule="evenodd" /></svg></button>
+      <!-- The horn (it glows when there's a street driver close ahead to honk at). -->
+      <button type="button" id="btn-challenge" class="btn" aria-label="Horn"><svg class="pxicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h2v6H4zM6 4h2v8H6zM8 3h2v10H8zM11 5h1v1h-1zM12 4h1v1h-1zM11 10h1v1h-1zM12 11h1v1h-1zM11 7h4v2h-4z" fill-rule="evenodd" /></svg></button>
       <!-- Sequential shifter: tap up or down a gear. -->
       <div id="shifter">
         <button type="button" id="shift-up" class="btn" aria-label="Shift up"><svg class="pxicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3h2v1H7zM6 4h4v1H6zM5 5h6v1H5zM4 6h8v1H4zM3 7h10v1H3zM7 8h2v5H7z" fill-rule="evenodd" /></svg></button>
@@ -55,7 +57,6 @@
       <canvas id="minimap" aria-label="Map around the car"></canvas>
     </div>
 
-    <button type="button" id="btn-challenge" class="hidden" aria-label="Horn">HONK</button>
     <div id="toast"></div>
     <div id="road-banner" aria-live="polite"><small></small><b></b><span></span></div>
     <div id="chat" class="hidden">

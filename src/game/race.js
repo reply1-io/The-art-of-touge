@@ -173,7 +173,7 @@ export class Race {
     this.botBarrier.apply(this.bot.body);
     // Close behind it (and a good stretch of road left): you can call it out.
     const could = this.canChallenge;
-    this.canChallenge = gap > 2 && gap < 35 && road.finishIndex - this.botQ.index > 120;
+    this.canChallenge = gap > 2 && gap < 12 && road.finishIndex - this.botQ.index > 120;
     if (this.canChallenge && !could && !this.told) {
       this.told = true;
       this.toast(`Look, ${this.cruiseName} is driving, honk to race them to the bottom.`, 3.5);

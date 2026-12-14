@@ -2517,11 +2517,10 @@ function frame(now) {
   race.render(dt, alpha, timePreset.lights);
   debris?.update(dt);
   {
+    // The horn glows while there's a street driver close ahead to honk at.
     const b = $('btn-challenge');
-    const show = running && !paused && !rp.active && $('results').classList.contains('hidden');
-    if (show === b.classList.contains('hidden')) b.classList.toggle('hidden', !show);
     const hot = !race.active && !!race.canChallenge;
-    if (hot !== b.classList.contains('hot')) b.classList.toggle('hot', hot);
+    if (hot !== b.classList.contains('on')) b.classList.toggle('on', hot);
   }
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);

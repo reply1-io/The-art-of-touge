@@ -112,7 +112,7 @@ export function streetRival(tune) {
     look,
     // Cruising: brisk, but well inside what the car can do. Pushing: everything it's got.
     cruiseGrip: mu * 0.7,
-    gripScale: mu * 0.95,
+    gripScale: mu * 1.02,
     rival: { name: 'Street', prize: 0.8, look },
     drift: false, // (racing for real, it grips; see Race.challenge)
   };

@@ -27,11 +27,9 @@ export class BotDriver {
     this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
     this.lane = null; // set (m, + = left): it keeps to that lane instead of the racing line
-    // Touge technique (a street driver racing you flat out): trail braking into corners and a feint (a flick the other way) to swing a rear-drive car in.
+    // A street driver racing you flat out: hairpins at full pace, a perfect line (defending
+    // only where it costs nothing), and the door shut when you're alongside.
     this.touge = false;
-    this.trail = 0; // how much brake it's carrying into the corner
-    this.flick = null; // { t, sign } while flicking
-    this.flickedAt = -1; // the road index of the bend it last flicked into
     this.#racingLine();
   }
 
@@ -101,7 +99,8 @@ export class BotDriver {
     // estimate and the car isn't exactly on it).
     const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.5);
     if (k < 1e-4) return this.topSpeed;
-    const g = (k > 1 / 18 ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
+    // (a street driver racing you takes hairpins as hard as anything else: no easy dive up the inside)
+    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 
@@ -148,7 +147,11 @@ export class BotDriver {
         const kIn = this.#bendAhead(q, 4, 30);
         // Cover the inside of the coming bend (or your side, on a straight).
         const cover = Math.abs(kIn) > 1 / 120 ? Math.sign(kIn) * half * 0.8 : rival.lateral;
-        line = clamp(line * 0.3 + cover * 0.7, -half, half);
+        // A street racer covers only the inside of a bend coming up, and only enough to shut the
+        // door: on its line otherwise (a defensive line that costs no time).
+        if (this.touge) {
+          if (Math.abs(this.#bendAhead(q, 2, 14)) > 1 / 120 && Math.sign(kIn) * line < half * 0.5) line = clamp(line * 0.55 + cover * 0.45, -half, half);
+        } else line = clamp(line * 0.3 + cover * 0.7, -half, half);
       }
       // Attack: you're ahead. It sits on your bumper, then goes for the inside of the next bend
       // (or the side you're not on), to get the place back.
@@ -159,17 +162,24 @@ export class BotDriver {
         const side = inside && Math.sign(rival.lateral) !== inside ? inside : away;
         if (gap < 14) line = clamp(line * 0.3 + side * half * 0.8, -half, half);
       }
-      if (overlap) {
+      if (overlap && this.touge) {
+        // Side by side: it holds its line, door shut. It won't steer into you, but it won't
+        // move over to make room either: you have to make it stick.
+        const side = Math.sign(rival.lateral - q.lateral) || 1;
+        const room = rival.lateral - side * 2.0;
+        line = side > 0 ? Math.min(line, room) : Math.max(line, room);
+        line = clamp(line, -half, half);
+      } else if (overlap) {
         const side = Math.sign(rival.lateral - q.lateral) || 1; // + : you're on its left
         const room = rival.lateral - side * 2.3; // as close to you as it may be
         line = side > 0 ? Math.min(line, q.lateral, room) : Math.max(line, q.lateral, room);
         line = clamp(line, -half, half);
       }
     }
-    const rate = (rival ? 2.2 : 9) / 60; // metres per step it will move across the road
+    const rate = (rival && !this.touge ? 2.2 : 9) / 60; // metres per step it will move across the road
     this.line += clamp(line - this.line, -rate, rate);
     // Overlapping: no drifting toward you either (straight to the target away from you).
-    if (overlap) this.line = line;
+    if (overlap && !this.touge) this.line = line;
     // Pure pursuit to a point on that line in front of the car.
     // Aiming far ahead cuts the inside of a tight corner (into the inside rail), so the aim point
     // comes in close in hairpins: the cut is about L^2 * curvature / 2.
@@ -191,38 +201,9 @@ export class BotDriver {
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
     // (Lift only: braking hard while sideways is how a car spins.)
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
-    // The feint: a rear-drive car coming into a proper bend at pace, a quick flick away from the
-    // corner, then into it, so the weight swings and the tail comes round.
-    if (this.touge && this.drift && this.feints !== false && this.lane == null) {
-      const f = this.#feint(q, v);
-      if (f != null) {
-        this.trail = 0;
-        return { throttle: 0.35, brake: 0, handbrake: 0, clutch: false, steer: clamp(f, -1, 1) };
-      }
-    }
     if (this.drift && this.lane == null) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
-    }
-    // Trail braking: on the brakes hard in a straight line, then easing off them as the wheel
-    // goes in (never all at once), carrying a little brake to the apex to keep the nose biting.
-    if (this.touge) {
-      const over = v - target;
-      let brake = over > 1.2 ? 1 : 0;
-      const turning = Math.abs(steer);
-      // (a light, short trail: a quarter of a second of fading brake as the wheel goes in)
-      if (brake > 0) this.trail = 0.25;
-      else if (turning > 0.12 && this.trail > 0) brake = 0.25 * (this.trail / 0.25);
-      this.trail = Math.max(0, this.trail - 1 / 60);
-      if (Math.abs(vehicle.slideAngle) > 0.25) brake = 0; // (not while it's sliding)
-      const tc2 = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
-      return {
-        throttle: brake > 0 || offLine ? 0 : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc2,
-        brake,
-        handbrake: 0,
-        clutch: false,
-        steer,
-      };
     }
     // Traction control of a sort: ease off if the tail is stepping out on its own.
     const tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
@@ -234,34 +215,6 @@ export class BotDriver {
       clutch: false,
       steer,
     };
-  }
-
-  // The feint: returns a steering input while flicking, else null.
-  #feint(q, v) {
-    const dt = 1 / 60;
-    if (this.flick) {
-      this.flick.t += dt;
-      // A short flick away (~0.22 s), then it lets the normal steering throw it in.
-      if (this.flick.t < 0.22) return -this.flick.sign * 0.45;
-      this.flick = null;
-      return null;
-    }
-    if (v < 13) return null;
-    // A bend 12-26 m ahead, tight enough to be worth it, not one already flicked into.
-    let at = -1;
-    let k = 0;
-    for (let j = q.index + 6; j < Math.min(this.road.count - 1, q.index + 13); j++)
-      if (Math.abs(this.road.kappa[j]) > Math.abs(k)) {
-        k = this.road.kappa[j];
-        at = j;
-      }
-    const R = Math.abs(k) > 1e-4 ? 1 / Math.abs(k) : 1e9;
-    if (R > 45 || R < 10 || Math.abs(at - this.flickedAt) < 20) return null;
-    // ...and straight-ish here (it's the entry, not the middle of another bend).
-    if (Math.abs(this.road.kappa[q.index]) > 1 / 80) return null;
-    this.flickedAt = at;
-    this.flick = { t: 0, sign: Math.sign(k) };
-    return -this.flick.sign * 0.45;
   }
 
   // The corner coming up: its sharpest curvature (signed) a few metres to ~30 m ahead.
