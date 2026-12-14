@@ -346,7 +346,7 @@ function renderPanel() {
   $('steps').style.display = mode === 'turn' ? '' : 'none';
   $('drag-hint').style.display = mode === 'move' || mode === 'size' || shaping ? '' : 'none';
   $('drag-hint').textContent = {
-    move: 'Drag the shape to move it. Spin the view to drag it another way (side view: up and along, top view: across).',
+    move: 'Drag an arrow to slide the shape that way only (red across, green up, blue along). Or drag the shape itself to move it freely.',
     size: 'Drag the orange handles to stretch or shrink each side.',
     shape: 'Drag any yellow dot to reshape. SOFT pulls the dots around it too; MIRROR does the other side the same.',
   }[mode] || '';
@@ -672,6 +672,20 @@ handles.renderOrder = 10;
 scene.add(handles);
 const handleMat = new THREE.MeshBasicMaterial({ color: 0xff8a1f, depthTest: false, transparent: true });
 const handleGeo = new THREE.BoxGeometry(1, 1, 1);
+// MOVE arrows: one per direction (red across the car, green up, blue along it), 1 long, along +y.
+const arrowGeo = (() => {
+  const shaft = new THREE.CylinderGeometry(0.035, 0.035, 0.75, 8).translate(0, 0.375, 0);
+  const tip = new THREE.ConeGeometry(0.1, 0.25, 12).translate(0, 0.875, 0);
+  const merged = new THREE.BufferGeometry();
+  const a = shaft.toNonIndexed().getAttribute('position').array;
+  const b = tip.toNonIndexed().getAttribute('position').array;
+  merged.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b], 3));
+  return merged;
+})();
+const arrowMats = [0xff4d4d, 0x4fd18b, 0x4d8dff].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+// (a wider, invisible grab area round each arrow, so it's easy to catch with a finger)
+const arrowGrabGeo = new THREE.CylinderGeometry(0.16, 0.16, 1, 8).translate(0, 0.5, 0);
+const arrowGrabMat = new THREE.MeshBasicMaterial({ visible: false });
 const dotMat = new THREE.PointsMaterial({ color: 0xffd23f, size: 6, sizeAttenuation: false });
 const activeDot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b30, depthTest: false }));
 activeDot.renderOrder = 11;
@@ -694,6 +708,26 @@ function showHandles() {
   const part = design.parts[selected];
   const m = partMatrix(part);
   const camDist = camera.position.distanceTo(controls.target);
+  if (mode === 'move') {
+    // Arrows out of the middle of the shape, both ways along each direction.
+    const c = localBox(part).getCenter(new THREE.Vector3()).applyMatrix4(m);
+    const len = camDist * 0.11;
+    const turn = [new THREE.Euler(0, 0, -Math.PI / 2), new THREE.Euler(0, 0, 0), new THREE.Euler(Math.PI / 2, 0, 0)];
+    for (let a = 0; a < 3; a++)
+      for (const sign of [1, -1]) {
+        const g = new THREE.Group();
+        const arrow = new THREE.Mesh(arrowGeo, arrowMats[a]);
+        arrow.renderOrder = 10;
+        const grab = new THREE.Mesh(arrowGrabGeo, arrowGrabMat);
+        g.add(arrow, grab);
+        g.rotation.copy(turn[a]);
+        if (sign < 0) g.rotateZ(Math.PI);
+        g.position.copy(c);
+        g.scale.setScalar(len);
+        arrow.userData = grab.userData = { axis: a, centre: c };
+        handles.add(g);
+      }
+  }
   if (mode === 'size') {
     const b = localBox(part);
     const c = b.getCenter(new THREE.Vector3());
@@ -808,6 +842,11 @@ function startDrag(e) {
     activeDot.position.copy(world);
     activeDot.scale.setScalar(dist * 0.012);
     activeDot.visible = true;
+  } else if (mode === 'move' && ray.intersectObjects(handles.children, true)[0]) {
+    // An arrow: the shape slides along that one direction only.
+    const h = ray.intersectObjects(handles.children, true)[0].object.userData;
+    const dir = new THREE.Vector3().setComponent(h.axis, 1);
+    drag = { kind: 'move', axis: h.axis, o: h.centre.clone(), dir, t0: alongLine(h.centre, dir) ?? 0, p0: [...part.p], flip: 1 };
   } else if (mode === 'move') {
     const hit = ray.intersectObjects(meshes[selected])[0];
     if (!hit) return false;
@@ -827,15 +866,24 @@ function moveDrag(e) {
   const part = design.parts[selected];
   const mm = (v) => Math.round(v * 1000) / 1000;
   if (drag.kind === 'move') {
-    const p = onSheet(drag.plane);
-    if (!p) return;
-    const d = p.sub(drag.start);
+    let d;
+    if (drag.axis != null) {
+      const t = alongLine(drag.o, drag.dir);
+      if (t == null) return;
+      d = drag.dir.clone().multiplyScalar(t - drag.t0);
+    } else {
+      const p = onSheet(drag.plane);
+      if (!p) return;
+      d = p.sub(drag.start);
+    }
     part.p = [mm(drag.p0[0] + d.x * drag.flip), mm(Math.max(-0.2, drag.p0[1] + d.y)), mm(drag.p0[2] + d.z)];
     // ...and the rest of its group the same way.
     const dp = part.p.map((v, k) => v - drag.p0[k]);
     for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k]));
     if (drag.snap) {
       const off = snapOffset(drag.snap, dp);
+      // (on an arrow, it only snaps along that arrow)
+      if (drag.axis != null) for (let k = 0; k < 3; k++) if (k !== drag.axis) off[k] = 0;
       if (off.some((v) => v)) {
         part.p = part.p.map((v, k) => mm(v + off[k]));
         for (const m of drag.mates) m.part.p = m.part.p.map((v, k) => mm(v + off[k]));
@@ -914,6 +962,7 @@ function moveDrag(e) {
     for (const m of drag.mates || []) mirrorToPartner(design.parts.indexOf(m.part));
   }
   rebuild(true);
+  if (drag.kind === 'move') showHandles(); // the arrows go with it
 }
 
 // Grab before the view controls do, so dragging a shape doesn't also spin the view.
@@ -984,7 +1033,7 @@ window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
 // Handles stay the same size on screen as you zoom.
 controls.addEventListener('change', () => {
-  if (mode === 'size' && !drag) showHandles();
+  if ((mode === 'size' || mode === 'move') && !drag) showHandles();
 });
 
 // ---------- Snap: a moved shape jumps flush against the shapes next to it ----------
