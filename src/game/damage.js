@@ -21,7 +21,7 @@ export class Damage {
     this.dents = saved?.dents || [];
     // Broken bits, by corner (fl, fr, rl, rr): lamps 0 whole, 1 cracked, 2 smashed; bumper
     // corners sagging 0..1; and kit pieces bent (1) or with a piece knocked off (2).
-    this.lamps = saved?.lamps || {};
+    this.lamps = {}; // (lamps don't break)
     this.sag = saved?.sag || {};
     this.parts = saved?.parts || {};
     // Cracked glass: [{ p, s }] where it was hit, in car space.
@@ -60,16 +60,6 @@ export class Damage {
     const end = z >= 0 ? 'f' : 'r';
     const corner = end + side;
     const atEnd = Math.abs(z) > 1.45;
-    // Lamps: the corners of the nose and tail, at lamp height.
-    if (atEnd && Math.abs(x) > 0.3 && y > 0.35 && y < 0.85 && s > 0.25) {
-      const was = this.lamps[corner] || 0;
-      const now = Math.min(2, was + (s > 0.6 ? 2 : 1));
-      if (now !== was) {
-        this.lamps[corner] = now;
-        this.events.push({ kind: 'lamp', corner, level: now });
-        this.onBreak?.('glass', s * 0.6);
-      }
-    }
     // Bumper corners: sag a little with each knock, and hang right down after a big one.
     if (atEnd && y < 0.7 && s > 0.2) {
       this.sag[corner] = Math.min(1, +((this.sag[corner] || 0) + s * 0.45).toFixed(2));

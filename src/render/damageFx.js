@@ -195,7 +195,7 @@ export function brokenOverlays(model, damage) {
     local.copy(p).applyMatrix4(toBody);
     if (Math.abs(local.x) < 0.3) continue; // (a lamp's middle: the corners break)
     const corner = (local.z >= 0 ? 'f' : 'r') + (local.x >= 0 ? 'l' : 'r');
-    const level = damage?.lamps?.[corner] || 0;
+    const level = 0; // (lamps don't break)
     s.userData.broken = level >= 2;
     if (level >= 2) s.visible = false;
     if (!level) continue;
