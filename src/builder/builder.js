@@ -330,7 +330,7 @@ function fmt(v) {
 
 function renderPanel() {
   const part = design.parts[selected];
-  const kinds = { mesh: 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
+  const kinds = { mesh: 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', arch: 'Over fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
   $('b-hole').style.display = part.type === 'stock' ? 'none' : '';
@@ -571,6 +571,7 @@ const NEW = {
   taper: { s: [1.4, 0.5, 2], t: 0.65 },
   pyramid: { s: [0.5, 0.4, 0.5] },
   fender: { s: [0.06, 0.4, 0.8] },
+  arch: { s: [0.08, 0.4, 0.8] },
   cyl: { s: [0.3, 0.3, 0.3] },
   ball: { s: [0.3, 0.3, 0.3] },
 };

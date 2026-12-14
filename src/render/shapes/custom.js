@@ -63,7 +63,7 @@ function stockPolys(model) {
 }
 
 const DEG = Math.PI / 180;
-export const PART_TYPES = ['box', 'wedge', 'taper', 'pyramid', 'fender', 'cyl', 'ball'];
+export const PART_TYPES = ['box', 'wedge', 'taper', 'pyramid', 'fender', 'arch', 'cyl', 'ball'];
 export const MATS = {
   paint: null, // the car's paint, which you change in the tuning shop
   trim: TRIM,
@@ -128,7 +128,7 @@ function sketchGeometry(part) {
 // edges on both faces are cut off at 45 degrees. part.bevel is in metres, so it is turned into
 // the shape's unsized space here (ax: which of part.s is along, up and through the outline).
 // (A fender or sketch with a bevel has different corners, so its corner moves are put aside.)
-export const EXTRUDED = (part) => part.type === 'fender' || part.type === 'sketch';
+export const EXTRUDED = (part) => part.type === 'fender' || part.type === 'arch' || part.type === 'sketch';
 function extrudeBevel(part, ax) {
   if (!(part.bevel > 0) || !part.s) return null;
   const sa = Math.abs(part.s[ax[0]]) || 1;
@@ -150,21 +150,37 @@ function unitGeometry(part) {
     case 'ball':
       g = new THREE.IcosahedronGeometry(0.5, Math.min(3, detail(part)));
       break;
-    case 'fender': {
-      // A square (seen from the side) with a half circle cut up into its bottom edge, wide enough
-      // to reach both sides and rising to just under the top (a thin band left above it): a wheel
-      // arch. Its thickness runs across the car.
+    case 'fender':
+    case 'arch': {
       const sh = new THREE.Shape();
-      sh.moveTo(-0.5, -0.5);
-      sh.lineTo(-0.5, 0.5);
-      sh.lineTo(0.5, 0.5);
-      sh.lineTo(0.5, -0.5);
       const n = 8 + 4 * detail(part);
-      for (let k = 1; k < n; k++) {
-        const a = (Math.PI * k) / n; // from the back corner, up over the top, to the front corner
-        sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.93);
+      if (part.type === 'arch') {
+        // An over fender: just the half-circle band, seen from the side (a flare to bolt over a
+        // wheel arch). The band is a quarter of the size deep; its thickness runs across the car.
+        const k0 = 0.75;
+        sh.moveTo(0.5, -0.5);
+        for (let k = 1; k <= n; k++) {
+          const a = (Math.PI * k) / n; // over the top, front to back
+          sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a));
+        }
+        for (let k = n; k >= 0; k--) {
+          const a = (Math.PI * k) / n; // and back along the inside
+          sh.lineTo(Math.cos(a) * 0.5 * k0, -0.5 + Math.sin(a) * k0);
+        }
+      } else {
+        // A square (seen from the side) with a half circle cut up into its bottom edge, wide enough
+        // to reach both sides and rising to just under the top (a thin band left above it): a wheel
+        // arch. Its thickness runs across the car.
+        sh.moveTo(-0.5, -0.5);
+        sh.lineTo(-0.5, 0.5);
+        sh.lineTo(0.5, 0.5);
+        sh.lineTo(0.5, -0.5);
+        for (let k = 1; k < n; k++) {
+          const a = (Math.PI * k) / n; // from the back corner, up over the top, to the front corner
+          sh.lineTo(Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.93);
+        }
+        sh.lineTo(-0.5, -0.5);
       }
-      sh.lineTo(-0.5, -0.5);
       const cb = extrudeBevel(part, [2, 1, 0]);
       const ex = (
         cb
