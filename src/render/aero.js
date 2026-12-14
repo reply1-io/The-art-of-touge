@@ -6,6 +6,7 @@ import { designPolys } from './shapes/custom.js';
 import { E30_KIT } from './kitE30.js';
 import { S13_KIT } from './kitS13.js';
 import { MY_S13 } from '../builder/myS13.js';
+import { MY_CIVIC } from '../builder/myCivic.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
@@ -249,7 +250,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   const sd = shape.section(deckZ);
   const deck = sd.top;
   if (t.wing === 'ducktail') {
-    if (shape.id === 'civic' && roof) {
+    if ((shape.id === 'civic' || shape.id === MY_CIVIC.id) && roof) {
       // A hatchback: the lip goes on the back edge of the roof, over the hatch glass.
       const hw = roof.hw * 0.95;
       add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, 0.14);

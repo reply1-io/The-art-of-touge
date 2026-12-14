@@ -1,6 +1,7 @@
 import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
+import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
 
@@ -81,7 +82,9 @@ const E30 = {
 const CIVIC = {
   ...E30,
   id: 'civic',
-  shape: 'civic',
+  // The EF body you built in the Car Builder.
+  shape: MY_CIVIC.id,
+  design: MY_CIVIC,
   name: '1989 Honda Civic SiR',
   drive: 'fwd', // front-wheel drive
   // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
