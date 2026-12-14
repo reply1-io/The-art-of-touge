@@ -170,8 +170,9 @@ scene.add(selBox);
 // The shapes sit a hair behind the handles and corner dots drawn on them.
 for (const m of [paintMat, glassMat, headMat, tailMat]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-// REVERSE BUILD shapes (holes): see-through red, so you can see what they cut and still pick them.
-const cutMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+// REVERSE BUILD shapes (holes): invisible, so you see just what they cut; you can still tap one to pick it.
+// (Fully clear: you only see the cut. Still there to tap and pick; picked, its outline shows.)
+const cutMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 let cuts = [];
 const BUCKET_MAT = { paint: paintMat, glass: glassMat, head: headMat, tail: tailMat, trim: trimMat };
 // The drawing on the car (DRAW): one texture over every surface.
@@ -589,7 +590,7 @@ for (const b of document.querySelectorAll('[data-add]')) {
     selected = design.parts.length - 1;
     mode = 'move';
     rebuild();
-    toast(reverseOn ? 'New HOLE shape (red): move it into a shape to cut it out' : 'New shape above the car: move it into place');
+    toast(reverseOn ? 'New hole shape (invisible: its outline shows while picked): move it into a shape to cut it out' : 'New shape above the car: move it into place');
   };
 }
 
@@ -603,7 +604,7 @@ function setReverse(on) {
 }
 $('b-reverse').onclick = () => {
   setReverse(!reverseOn);
-  toast(reverseOn ? 'Reverse build: shapes you add now cut holes (red) through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
+  toast(reverseOn ? 'Reverse build: shapes you add now cut holes through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
 };
 // Turn the picked shape into a hole, or back into a solid.
 $('b-hole').onclick = () => {
