@@ -156,7 +156,7 @@ export class Race {
         this.#spawnBot({ pos: [pt[0], pt[1] + 0.8, pt[2]], yaw: road.heading[k], index: k });
         this.streetSpawn = false;
         this.cruising = true;
-        this.toast(`${this.cruiseName} is on the mountain. Catch up and honk to race`, 2.6);
+        this.told = false;
       }
       return;
     }
@@ -172,7 +172,12 @@ export class Race {
     this.bot.step(dt, input);
     this.botBarrier.apply(this.bot.body);
     // Close behind it (and a good stretch of road left): you can call it out.
+    const could = this.canChallenge;
     this.canChallenge = gap > 2 && gap < 35 && road.finishIndex - this.botQ.index > 120;
+    if (this.canChallenge && !could && !this.told) {
+      this.told = true;
+      this.toast(`Look, ${this.cruiseName} is driving, honk to race them to the bottom.`, 3.5);
+    }
     // Gone: you left it far behind, it got away, or it reached the bottom.
     if (gap < -120 || gap > 600 || this.botQ.index >= road.finishIndex - 10) this.endCruise();
   }
@@ -209,6 +214,7 @@ export class Race {
     this.botTime = null;
     this.botStuck = 0;
     this.closeTime = 0;
+    this.aheadTime = 0; // how long you've been in front (a minute of it, and they give up)
     // The share of the road left to run, for the prize.
     this.streetShare = Math.max(0.15, (this.road.finishIndex - this.q.index) / Math.max(1, this.road.finishIndex - this.road.startIndex));
     this.toast(`BATTLE! Beat ${this.cruiseName} to the bottom`, 2.4);
@@ -331,6 +337,16 @@ export class Race {
       }
       if (this.q.index >= road.finishIndex) this.#finish(vehicle);
     }
+    // A street battle: stay in front for a minute and they give up.
+    if (this.street && this.phase === 'running' && this.bot) {
+      const lead = (this.q.s ?? 0) - (this.botQ.s ?? 0);
+      this.aheadTime = lead > 4 ? (this.aheadTime || 0) + dt : 0;
+      if (this.aheadTime > 60) {
+        this.gaveUp = true;
+        this.#finish(vehicle);
+        this.toast(`${this.cruiseName} gave up, you were too fast and too good at defending, great work.`, 4);
+      }
+    }
     // The rival.
     if (this.bot && this.mode !== 'attack') {
       const b = this.bot.body.translation();
@@ -436,7 +452,7 @@ export class Race {
       won = this.closePct >= 0.6 || this.botTime === null; // (or beat it to the bottom)
       earned = Math.round(((won ? this.prize.win : this.prize.lose) * (this.rivalPrize ?? 1)) / 10) * 10;
     } else {
-      won = this.botTime === null || time < this.botTime;
+      won = this.gaveUp || this.botTime === null || time < this.botTime;
       earned = won ? this.prize.win : this.prize.lose;
       // A battle off the street: for the part of the road you ran, against that rival.
       if (this.street) earned = Math.round((earned * this.streetShare * (this.rivalPrize ?? 1)) / 10) * 10;
@@ -446,7 +462,8 @@ export class Race {
       saveRecords(this.records);
     }
     this.wallet.earn(earned);
-    this.result = { mode: this.mode, time, best: this.record?.best ?? time, pb: pb && !this.street, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null, street: this.street ? this.cruiseName : null };
+    this.result = { mode: this.mode, time, best: this.record?.best ?? time, pb: pb && !this.street, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null, street: this.street ? this.cruiseName : null, gaveUp: !!this.gaveUp };
+    this.gaveUp = false;
     this.onFinish?.(this.result);
     void vehicle;
   }

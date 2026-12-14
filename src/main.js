@@ -732,18 +732,14 @@ function startRace() {
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
-// Rivals on the road: flash your lights at the car ahead for a battle to the bottom.
+// The horn, any time. Honk at a street driver close ahead and it's a race to the bottom.
 function honk() {
-  if (race.canChallenge) $('btn-challenge').click();
-  else audio.horn();
-}
-$('btn-challenge').addEventListener('click', () => {
   audio.horn();
   if (!race.challenge()) return;
   run.phase = 'race';
   run.time = 0;
-  $('btn-challenge').classList.add('hidden');
-});
+}
+$('btn-challenge').addEventListener('click', honk);
 $('btn-res-retry').addEventListener('click', startRace);
 $('btn-res-free').addEventListener('click', () => {
   $('results').classList.add('hidden');
@@ -762,12 +758,16 @@ function showResults(r) {
   }
   $('res-title').textContent = r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
+  // (a street battle can't be run again: that driver's gone)
+  $('btn-res-retry').classList.toggle('hidden', !!r.street);
   $('res-detail').textContent =
     r.mode === 'tandem'
       ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
       : r.mode === 'battle'
       ? r.botTime !== null
         ? `${r.street || 'Rival'}: ${formatTime(r.botTime)}`
+        : r.gaveUp
+        ? `${r.street} gave up, you were too fast and too good at defending, great work.`
         : `${r.street || 'The rival'} was still on the mountain.`
       : (() => {
           const m = medalFor(medals.get(mountain.stage), r.time);
@@ -2517,8 +2517,11 @@ function frame(now) {
   race.render(dt, alpha, timePreset.lights);
   debris?.update(dt);
   {
-    const show = running && !paused && !race.active && race.canChallenge;
-    if (show === $('btn-challenge').classList.contains('hidden')) $('btn-challenge').classList.toggle('hidden', !show);
+    const b = $('btn-challenge');
+    const show = running && !paused && !rp.active && $('results').classList.contains('hidden');
+    if (show === b.classList.contains('hidden')) b.classList.toggle('hidden', !show);
+    const hot = !race.active && !!race.canChallenge;
+    if (hot !== b.classList.contains('hot')) b.classList.toggle('hot', hot);
   }
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);
