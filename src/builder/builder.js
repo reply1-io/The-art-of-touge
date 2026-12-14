@@ -24,15 +24,15 @@ const SETTINGS = 'touge.settings.v4';
 // A new car: the plain starter body, or the game's E30 or RX-7 to build onto.
 function blank(start = 'e30') {
   // The game's own My M3, exactly as it ships, to carry on from.
-  if (start === 'mym3') return { ...structuredClone(MY_M3), id: newId() };
+  if (start === 'mym3') return { ...structuredClone(MY_M3), id: newId(), name: 'E30 M3 kit' };
   // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
-  if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId() };
+  if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
   const paint = stock === 'rx7' ? '#c8241d' : '#efeee6';
-  const label = { e30: 'E30', rx7: 'RX-7', s13: 'S13', civic: 'Civic' }[stock];
-  return { id: newId(), name: start === 'plain' ? 'My car' : `My ${label}`, base: start === 'plain' ? 'e30' : stock, paint, parts };
+  const label = { e30: '325i', rx7: 'RX-7', s13: 'S13', civic: 'Civic SiR' }[stock];
+  return { id: newId(), name: start === 'plain' ? 'My car' : `${label} kit`, base: start === 'plain' ? 'e30' : stock, paint, parts };
 }
 function stockPart(model) {
   return { type: 'stock', model, p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint' };
@@ -1852,7 +1852,7 @@ $('b-cars').onclick = () => {
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="mys13">S13 SILVIA</button><button type="button" data-start="s13">PLAIN S13</button><button type="button" data-start="civic">THE CIVIC</button></div>`);
+      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         remember();
