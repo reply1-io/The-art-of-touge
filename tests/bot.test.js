@@ -77,5 +77,6 @@ test('a street driver racing you drives dragon top to bottom cleanly', async () 
   const r = await botRun('dragon', 'street', rv);
   console.log('street', rv.car.id, JSON.stringify(r));
   assert.ok(r.done, `stopped at s=${r.s}`);
-  assert.ok(r.railHits < 240, `rail contact for ${r.railHits} steps`);
+  assert.ok(r.railHits < 60, `rail contact for ${r.railHits} steps`);
+  assert.ok(r.t < 760, `took ${Math.round(r.t)} s`);
 });

@@ -27,8 +27,7 @@ export class BotDriver {
     this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
     this.lane = null; // set (m, + = left): it keeps to that lane instead of the racing line
-    // Touge technique (a street driver racing you flat out): trail braking into corners, a late
-    // apex in hairpins, and a feint (a flick the other way) to swing a rear-drive car in.
+    // Touge technique (a street driver racing you flat out): trail braking into corners and a feint (a flick the other way) to swing a rear-drive car in.
     this.touge = false;
     this.trail = 0; // how much brake it's carrying into the corner
     this.flick = null; // { t, sign } while flicking
@@ -135,14 +134,9 @@ export class BotDriver {
     }
     // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
-    // Late apex in hairpins: it holds wide longer and turns in later, so it's straight and on the
-    // power sooner on the way out (the racing line, taken a few metres later).
-    let li = q.index + 2;
-    if (this.touge) {
-      const kh = this.#bendAhead(q, 0, 14);
-      if (Math.abs(kh) > 1 / 28) li -= 4;
-    }
-    let line = this.lane != null ? this.lane : clamp(this.rl[clamp(li, 0, road.count - 1)], -half, half);
+    // (The racing line already apexes late in the hairpins: wide on the way in, clipping the
+    // inside past the middle of the bend.)
+    let line = this.lane != null ? this.lane : clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
     // Defend, fairly. With you close behind (not yet overlapping) it covers the inside of the
     // next bend, the way you'd have to come past, so overtaking is hard. Once your car overlaps
     // its car it never moves toward you: it holds its line or makes room (a car's width).
@@ -199,7 +193,7 @@ export class BotDriver {
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
     // The feint: a rear-drive car coming into a proper bend at pace, a quick flick away from the
     // corner, then into it, so the weight swings and the tail comes round.
-    if (this.touge && this.drift && this.lane == null) {
+    if (this.touge && this.drift && this.feints !== false && this.lane == null) {
       const f = this.#feint(q, v);
       if (f != null) {
         this.trail = 0;
@@ -214,11 +208,12 @@ export class BotDriver {
     // goes in (never all at once), carrying a little brake to the apex to keep the nose biting.
     if (this.touge) {
       const over = v - target;
-      let brake = over > 0.4 ? clamp(0.35 + over / 3, 0, 1) : 0;
+      let brake = over > 1.2 ? 1 : 0;
       const turning = Math.abs(steer);
-      if (brake > 0) this.trail = Math.max(this.trail, brake);
-      else if (turning > 0.12 && this.trail > 0) brake = this.trail * clamp(1 - turning * 1.3, 0.15, 0.6);
-      this.trail = Math.max(0, this.trail - (turning > 0.12 ? 1.4 : 4) / 60);
+      // (a light, short trail: a quarter of a second of fading brake as the wheel goes in)
+      if (brake > 0) this.trail = 0.25;
+      else if (turning > 0.12 && this.trail > 0) brake = 0.25 * (this.trail / 0.25);
+      this.trail = Math.max(0, this.trail - 1 / 60);
       if (Math.abs(vehicle.slideAngle) > 0.25) brake = 0; // (not while it's sliding)
       const tc2 = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
       return {

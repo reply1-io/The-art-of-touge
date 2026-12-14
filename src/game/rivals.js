@@ -99,7 +99,9 @@ export function streetRival(tune) {
   const car = CARS[pick(STREET_CARS)];
   const mine = { ...tune };
   for (const k of LOOKS_ONLY) delete mine[k];
-  const setup = { ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, ...mine, frontLip: 'none', sideSkirts: false, diffuser: false, wing: 'none', widebody: false, hood: 'stock', mirrors: 'stock' };
+  // (grip: a local who drives this road every night: car control worth a good bit more grip than
+  // the tyres alone give a newcomer, like the Hard rival)
+  const setup = { ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, ...mine, frontLip: 'none', sideSkirts: false, diffuser: false, wing: 'none', widebody: false, hood: 'stock', mirrors: 'stock', grip: 1.4 };
   const wheel = pick(STREET_WHEELS);
   const colors = Object.keys((WHEELS[wheel] || {}).colors || { silver: 1 });
   const look = { paint: pick(PAINTS)[1], wheel, wheelColor: pick(colors), number: 0, numbers: false, livery: [], stripes: 'none', twoTone: 'none', banner: 'none' };
@@ -109,10 +111,10 @@ export function streetRival(tune) {
     setup,
     look,
     // Cruising: brisk, but well inside what the car can do. Pushing: everything it's got.
-    cruiseGrip: mu * 0.62,
-    gripScale: mu * 0.97,
+    cruiseGrip: mu * 0.7,
+    gripScale: mu * 0.95,
     rival: { name: 'Street', prize: 0.8, look },
-    drift: car.drive !== 'fwd',
+    drift: false, // (racing for real, it grips; see Race.challenge)
   };
 }
 

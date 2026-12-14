@@ -193,6 +193,8 @@ export class Race {
     if (!this.cruising || !this.canChallenge) return false;
     this.driver.lane = null;
     this.driver.touge = true;
+    // Grip racing: flat out on the racing line (sliding a car at this pace puts it in the bushes).
+    this.driver.drift = false;
     this.driver.gripScale = this.streetRival?.gripScale ?? 1;
     this.cruising = false;
     this.canChallenge = false;
