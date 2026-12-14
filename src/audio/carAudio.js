@@ -774,6 +774,30 @@ export class CarAudio {
     }
   }
 
+  // The horn: two flat, buzzy notes a third apart (an old car's twin horns).
+  horn(seconds = 0.45) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+    g.gain.setValueAtTime(0.16, t + seconds);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + seconds + 0.06);
+    lp.connect(g).connect(this.master);
+    for (const f of [415, 520]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + seconds + 0.1);
+    }
+  }
+
   // Blow-off valve: a sharp hiss of air, quickly falling away, with a little chatter at its end.
   #pssh(strength) {
     const ctx = this.ctx;

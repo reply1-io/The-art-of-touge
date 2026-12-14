@@ -26,6 +26,7 @@ export class BotDriver {
     this.hint = 0;
     this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
+    this.lane = null; // set (m, + = left): it keeps to that lane instead of the racing line
     this.#racingLine();
   }
 
@@ -128,7 +129,7 @@ export class BotDriver {
     }
     // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
-    let line = clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
+    let line = this.lane != null ? this.lane : clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
     // Defend, fairly. With you close behind (not yet overlapping) it covers the inside of the
     // next bend, the way you'd have to come past, so overtaking is hard. Once your car overlaps
     // its car it never moves toward you: it holds its line or makes room (a car's width).
@@ -171,7 +172,7 @@ export class BotDriver {
     const la = Math.min(road.count - 1, q.index + Math.max(1, Math.round(L / 2)));
     // Aim at the racing line where it will be at the aim point (shifted by any defending offset).
     const half2 = road.w.HALF - 0.95;
-    const aimLat = clamp(this.line + (this.rl[la] - this.rl[Math.min(road.count - 1, q.index + 2)]), -half2, half2);
+    const aimLat = this.lane != null ? this.lane : clamp(this.line + (this.rl[la] - this.rl[Math.min(road.count - 1, q.index + 2)]), -half2, half2);
     const [tx, , tz] = road.pointAt(la, aimLat);
     const p = vehicle.body.translation();
     const r = vehicle.body.rotation();
@@ -183,7 +184,7 @@ export class BotDriver {
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
     // (Lift only: braking hard while sideways is how a car spins.)
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
-    if (this.drift) {
+    if (this.drift && this.lane == null) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
     }

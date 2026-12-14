@@ -1,7 +1,7 @@
 // The tandem rival, at three levels. Each brings its own car and build (no engine swaps) and
 // drives to match: Easy is a stock car driven briskly, Medium a sorted street car, Hard a
 // car with everything done for the mountain, driven by a pro.
-import { CARS, TUNABLE_DEFAULTS, TIRES } from '../config.js';
+import { CARS, TUNABLE_DEFAULTS, TIRES, WHEELS, PAINTS } from '../config.js';
 
 const stock = (car) => ({ ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, tire: 'stock' });
 
@@ -88,6 +88,34 @@ export const RIVALS = {
 };
 
 // The rival's car spec, build and driving plan for a level.
+// A street driver met on the mountain: one of the everyday cars, with exactly your performance
+// upgrades (engine, gearbox, suspension, tyres, brakes), on random aftermarket wheels, never a
+// body kit. tune: your setup.
+const STREET_CARS = ['e30', 'civic', 's13'];
+const STREET_WHEELS = ['watanabe', 'e88', 'rpf1', 'te37'];
+const LOOKS_ONLY = ['frontLip', 'sideSkirts', 'diffuser', 'wing', 'widebody', 'hood', 'mirrors', 'flareColor', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'livery', 'stripes', 'twoTone', 'banner', 'numbers', 'towHook', 'hoodPins', 'paint', 'wheel', 'wheelColor', 'finalDrive', 'plateText', 'plateStyle'];
+export function streetRival(tune) {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const car = CARS[pick(STREET_CARS)];
+  const mine = { ...tune };
+  for (const k of LOOKS_ONLY) delete mine[k];
+  const setup = { ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, ...mine, frontLip: 'none', sideSkirts: false, diffuser: false, wing: 'none', widebody: false, hood: 'stock', mirrors: 'stock' };
+  const wheel = pick(STREET_WHEELS);
+  const colors = Object.keys((WHEELS[wheel] || {}).colors || { silver: 1 });
+  const look = { paint: pick(PAINTS)[1], wheel, wheelColor: pick(colors), number: 0, numbers: false, livery: [], stripes: 'none', twoTone: 'none', banner: 'none' };
+  const mu = (TIRES[setup.tire]?.mu ?? 1.13) / TIRES.street.mu;
+  return {
+    car,
+    setup,
+    look,
+    // Cruising: brisk, but well inside what the car can do. Pushing: everything it's got.
+    cruiseGrip: mu * 0.62,
+    gripScale: mu * 0.97,
+    rival: { name: 'Street', prize: 0.8, look },
+    drift: car.drive !== 'fwd',
+  };
+}
+
 export function rivalFor(level, carId = null) {
   const r = RIVALS[level] || RIVALS.medium;
   const car = CARS[carId] || CARS[r.cars[Math.floor(Math.random() * r.cars.length)]];

@@ -733,7 +733,12 @@ function startRace() {
 }
 $('btn-race-go').addEventListener('click', startRace);
 // Rivals on the road: flash your lights at the car ahead for a battle to the bottom.
+function honk() {
+  if (race.canChallenge) $('btn-challenge').click();
+  else audio.horn();
+}
 $('btn-challenge').addEventListener('click', () => {
+  audio.horn();
   if (!race.challenge()) return;
   run.phase = 'race';
   run.time = 0;
@@ -1600,7 +1605,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Backspace') resetCar();
   if (e.code === 'KeyT') recoverCar();
   if (e.code === 'KeyC') $('btn-cam').click();
-  if (e.code === 'KeyF') $('btn-challenge').click();
+  // The horn (H): honk at a street driver ahead and it's a race.
+  if (e.code === 'KeyH' && running && !paused) honk();
   if (e.code === 'Backquote') tuning.toggle();
 });
 document.addEventListener('visibilitychange', () => {

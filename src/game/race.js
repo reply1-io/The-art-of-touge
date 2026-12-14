@@ -6,7 +6,7 @@ import { Vehicle } from '../physics/vehicle.js';
 import { SoftBarrier } from '../physics/barrier.js';
 import { CarModel } from '../render/carModel.js';
 import { CAR, TUNABLE_DEFAULTS } from '../config.js';
-import { rivalFor } from './rivals.js';
+import { rivalFor, streetRival } from './rivals.js';
 import { BotDriver } from './bot.js';
 
 const RECORDS_KEY = 'touge.records.v1';
@@ -145,25 +145,29 @@ export class Race {
       this.cruiseWait = (this.cruiseWait ?? 20) - (this.downhill > 0.3 && vehicle.speed > 8 ? dt : 0);
       const room = road.finishIndex - this.q.index;
       if (this.cruiseWait <= 0 && room > 400 && this.q.index > road.startIndex - 10) {
-        this.cruiseWait = 45 + Math.random() * 40;
+        this.cruiseWait = 20 + Math.random() * 25;
         const k = Math.min(road.finishIndex - 260, this.q.index + 90);
         const pt = road.pointAt(k, road.w.LANE);
-        const levels = ['easy', 'medium', 'medium', 'hard'];
-        this.level = levels[Math.floor(Math.random() * levels.length)];
+        // Someone out for a drive: your upgrades, their own car and wheels.
         this.career = null;
+        this.streetRival = streetRival(this.tune?.() || {});
         this.cruiseName = STREET_NAMES[Math.floor(Math.random() * STREET_NAMES.length)];
+        this.streetSpawn = true;
         this.#spawnBot({ pos: [pt[0], pt[1] + 0.8, pt[2]], yaw: road.heading[k], index: k });
+        this.streetSpawn = false;
         this.cruising = true;
-        this.toast(`${this.cruiseName} is on the mountain`, 2.4);
+        this.toast(`${this.cruiseName} is on the mountain. Catch up and honk to race`, 2.6);
       }
       return;
     }
-    // The rival cruises down, briskly, and keeps to its lane.
+    // Driving hard, but not pushing it: quick, and always in its own lane.
     const b = this.bot.body.translation();
     road.query(b.x, b.z, this.botQ.index ?? 0, this.botQ);
     const gap = (this.botQ.s ?? 0) - (this.q.s ?? 0); // + : it is ahead
-    this.driver.topSpeed = 17;
-    this.driver.push = 0.8;
+    this.driver.lane = road.w.LANE;
+    this.driver.gripScale = this.streetRival?.cruiseGrip ?? 0.6;
+    this.driver.topSpeed = 27;
+    this.driver.push = 1;
     const input = this.driver.drive(this.bot, this.botQ, this.q);
     this.bot.step(dt, input);
     this.botBarrier.apply(this.bot.body);
@@ -183,9 +187,12 @@ export class Race {
     }
   }
 
-  // Flash your lights at the rival ahead: a battle from here to the bottom, starting now.
+  // Honk at the car ahead: it's on. It pushes the car to the limit from here to the bottom,
+  // on the racing line, with everything a touge driver knows.
   challenge() {
     if (!this.cruising || !this.canChallenge) return false;
+    this.driver.lane = null;
+    this.driver.gripScale = this.streetRival?.gripScale ?? 1;
     this.cruising = false;
     this.canChallenge = false;
     this.mode = 'battle';
@@ -207,9 +214,9 @@ export class Race {
 
   #spawnBot(pose) {
     // The rival brings its own car and build for the level (easy / medium / hard).
-    const rv = rivalFor(this.level, this.career?.car);
+    const rv = this.cruising || this.streetSpawn ? this.streetRival : rivalFor(this.level, this.career?.car);
     const setup = rv.setup;
-    const key = JSON.stringify([rv.car.id, setup, this.career?.id]);
+    const key = JSON.stringify([rv.car.id, setup, this.career?.id, rv.look]);
     if (this.bot && this.botKey !== key) {
       this.world.removeRigidBody(this.bot.body);
       this.scene.remove(this.botModel.root);
@@ -220,7 +227,7 @@ export class Race {
       this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
       this.botModel = new CarModel(rv.car);
-      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() });
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), ...(rv.look ? {} : { numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() }) });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
