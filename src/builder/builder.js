@@ -390,8 +390,13 @@ function renderPanel() {
     $('pcolor').value = part.color || '#888888';
     $('pcolor').style.display = part.mat === 'color' ? '' : 'none';
     $('b-mirror').classList.toggle('on', !!part.mirror);
-    $('taper').style.display = $('taper-lbl').style.display = part.type === 'taper' ? '' : 'none';
-    $('taper').value = part.t ?? 0.65;
+    // TOP on a taper (how narrow its top is); THICK on an over fender (how deep its band is).
+    const slider = part.type === 'taper' || part.type === 'arch';
+    $('taper').style.display = $('taper-lbl').style.display = slider ? '' : 'none';
+    $('taper-lbl').textContent = part.type === 'arch' ? 'THICK' : 'TOP';
+    if (part.type === 'arch') Object.assign($('taper'), { min: 0.05, max: 0.7, step: 0.01 });
+    else Object.assign($('taper'), { min: 0.2, max: 1, step: 0.05 });
+    $('taper').value = part.t ?? (part.type === 'arch' ? 0.25 : 0.65);
     return;
   }
   const axes = $('axes');
@@ -571,7 +576,7 @@ const NEW = {
   taper: { s: [1.4, 0.5, 2], t: 0.65 },
   pyramid: { s: [0.5, 0.4, 0.5] },
   fender: { s: [0.06, 0.4, 0.8] },
-  arch: { s: [0.08, 0.4, 0.8] },
+  arch: { s: [0.08, 0.4, 0.8], t: 0.25 },
   cyl: { s: [0.3, 0.3, 0.3] },
   ball: { s: [0.3, 0.3, 0.3] },
 };

@@ -156,8 +156,9 @@ function unitGeometry(part) {
       const n = 8 + 4 * detail(part);
       if (part.type === 'arch') {
         // An over fender: just the half-circle band, seen from the side (a flare to bolt over a
-        // wheel arch). The band is a quarter of the size deep; its thickness runs across the car.
-        const k0 = 0.75;
+        // wheel arch). part.t: how deep the band is, as a share of the arch (a quarter unless
+        // changed); its thickness runs across the car.
+        const k0 = 1 - Math.min(0.9, Math.max(0.03, part.t ?? 0.25));
         sh.moveTo(0.5, -0.5);
         for (let k = 1; k <= n; k++) {
           const a = (Math.PI * k) / n; // over the top, front to back
