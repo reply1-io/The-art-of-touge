@@ -730,6 +730,13 @@ function startRace() {
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
+// Rivals on the road: flash your lights at the car ahead for a battle to the bottom.
+$('btn-challenge').addEventListener('click', () => {
+  if (!race.challenge()) return;
+  run.phase = 'race';
+  run.time = 0;
+  $('btn-challenge').classList.add('hidden');
+});
 $('btn-res-retry').addEventListener('click', startRace);
 $('btn-res-free').addEventListener('click', () => {
   $('results').classList.add('hidden');
@@ -753,8 +760,8 @@ function showResults(r) {
       ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
       : r.mode === 'battle'
       ? r.botTime !== null
-        ? `Rival: ${formatTime(r.botTime)}`
-        : 'The rival was still on the mountain.'
+        ? `${r.street || 'Rival'}: ${formatTime(r.botTime)}`
+        : `${r.street || 'The rival'} was still on the mountain.`
       : (() => {
           const m = medalFor(medals.get(mountain.stage), r.time);
           const mt = medals.get(mountain.stage);
@@ -1522,6 +1529,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Backspace') resetCar();
   if (e.code === 'KeyT') recoverCar();
   if (e.code === 'KeyC') $('btn-cam').click();
+  if (e.code === 'KeyF') $('btn-challenge').click();
   if (e.code === 'Backquote') tuning.toggle();
 });
 document.addEventListener('visibilitychange', () => {
@@ -2310,6 +2318,9 @@ function frame(now) {
       vehicle.step(DT, drive);
       barrier.apply(vehicle.body);
       race.step(DT, vehicle, run.hint);
+      // Free driving: a rival may be cruising down the mountain ahead.
+      if (!race.active && onRoad.link < 0) race.stepCruise(DT, vehicle, run.hint);
+      else if (!race.active && race.cruising) race.endCruise();
       world.step();
       race.afterStep();
       capturePose();
@@ -2357,7 +2368,8 @@ function frame(now) {
   carModel.updateFx(dt);
   online.update(dt, vehicle, controls, timePreset.lights);
   // Traffic, both ways (not in a touge battle, where the road is closed).
-  const wantTraffic = race.active ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
+  // (a battle called out on the street is anything goes: the traffic stays)
+  const wantTraffic = race.active && !race.street ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
   if (traffic.count !== wantTraffic || traffic.road !== mountain.road) traffic.reset(mountain.road, wantTraffic, STEP);
   if (active || !running) traffic.update(active ? dt : 0, vehicle.body, onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < 12 ? roadQ.s : null, roadQ.lateral, timePreset.lights);
   sparks.update(dt);
@@ -2426,6 +2438,10 @@ function frame(now) {
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
   race.render(dt, alpha, timePreset.lights);
+  {
+    const show = running && !paused && !race.active && race.canChallenge;
+    if (show === $('btn-challenge').classList.contains('hidden')) $('btn-challenge').classList.toggle('hidden', !show);
+  }
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);
   moon.position.copy(carModel.root.position).addScaledVector(sunDir, 80);

@@ -2674,3 +2674,22 @@ body.pad #steer {
   font-size: 16px;
   color: var(--accent);
 }
+
+/* Rivals on the road: call out the car ahead. */
+#btn-challenge {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  font: 400 22px 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  color: #111;
+  background: #ff8c1a;
+  border: 2px solid #ffd2a0;
+  padding: 8px 16px;
+  box-shadow: 0 0 14px rgba(255, 140, 26, 0.7);
+  animation: challenge-pulse 0.9s ease-in-out infinite alternate;
+}
+#btn-challenge.hidden { display: none; }
+@keyframes challenge-pulse { from { box-shadow: 0 0 6px rgba(255, 140, 26, 0.5); } to { box-shadow: 0 0 22px rgba(255, 140, 26, 0.95); } }
