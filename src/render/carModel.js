@@ -1,6 +1,7 @@
 // Low-poly BMW E30 coupe, built in code from simple shapes with flat colours.
 // Body space matches the physics body: +x left, +y up, +z forward; the origin is the physics body
 // origin, which rides about 0.62 m above the ground.
+import { sagPositions, breakAero, brokenOverlays } from './damageFx.js';
 import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
 import { buildAero, archOf } from './aero.js';
@@ -1114,10 +1115,26 @@ export class CarModel {
 
   // Damage: { strokes (scrapes and scuffs), dents: [{ p, n, s }] } in car space.
   setDamage(damage) {
-    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length) return;
-    this.#decals()?.draw(this.decals.look ?? this.lastLook, damage);
+    const broken = damage && (Object.keys(damage.lamps || {}).length || Object.keys(damage.sag || {}).length || Object.keys(damage.parts || {}).length || damage.glass?.length);
+    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length && !broken && !this.damageNow) return;
+    if (this.decals || damage?.strokes?.length || damage?.dents?.length) this.#decals()?.draw(this.decals?.look ?? this.lastLook, damage);
     this.damageNow = damage;
     this.#refreshBody();
+    // Broken lamps and cracked glass.
+    if (this.damageFx) this.body.remove(this.damageFx);
+    this.damageFx = brokenOverlays(this, damage);
+    this.body.add(this.damageFx);
+    // Kit and aero pieces: bent, or with bits knocked off (which fall to the road).
+    const fresh = new Set((damage?.events || []).filter((e) => e.kind === 'off').map((e) => e.piece));
+    const fallen = breakAero(this.aeroGroup, damage, this.shape, fresh);
+    if (damage) damage.events = [];
+    if (fallen.length) this.onDebris?.(fallen, this.body);
+  }
+
+  // The lamp glows (made on first use), so damage can find the lamps.
+  ensureGlows() {
+    this.glows ??= this.#makeGlows();
+    return this.glows;
   }
 
   // The body panels' shape: dents pushed in, and the rear valance taken off under a diffuser.
@@ -1143,11 +1160,14 @@ export class CarModel {
         pos.array[i * 3 + 2] -= d.n[2] * k;
       }
     }
+    // Bumper corners hanging off their clips.
+    sagPositions(pos.array, this.basePos, damage?.sag, this.shape);
     this.#cutValance(this.paintMesh, pos.array, null);
     pos.needsUpdate = true;
     const tp = this.trimMesh.geometry.attributes.position;
     this.trimBase ??= tp.array.slice();
     tp.array.set(this.trimBase);
+    sagPositions(tp.array, this.trimBase, damage?.sag, this.shape);
     this.#cutValance(this.trimMesh, tp.array);
     tp.needsUpdate = true;
   }
@@ -1208,6 +1228,7 @@ export class CarModel {
       }
       this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
       this.body.add(this.aeroGroup);
+      breakAero(this.aeroGroup, this.damageNow, this.shape, null);
     }
     if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
     if (this.clay) {
@@ -1262,11 +1283,11 @@ export class CarModel {
     // A soft glow round each lamp.
     this.glows ??= this.#makeGlows();
     for (const g of this.glows.head) {
-      g.visible = on;
+      g.visible = on && !g.userData.broken;
       g.material.color.setHex(head);
     }
     for (const g of this.glows.tail) {
-      g.visible = on || braking;
+      g.visible = (on || braking) && !g.userData.broken;
       g.material.opacity = braking ? 0.75 : 0.4;
       g.scale.setScalar(braking ? 0.55 : 0.42);
     }

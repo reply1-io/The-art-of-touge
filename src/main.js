@@ -26,6 +26,7 @@ import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
 import { RIVALS } from './game/rivals.js';
 import { CAREER, careerState, beatRival } from './game/career.js';
 import { Damage } from './game/damage.js';
+import { Debris } from './render/damageFx.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money, STARTERS } from './game/wallet.js';
@@ -1458,6 +1459,7 @@ function exhaustFlames(model, ev, dt, st) {
 let revCar = null;
 let traffic;
 let damage = null;
+let debris = null;
 let cheerTimer = 0;
 const revExhaust = new ExhaustEvents();
 shop.onRev = () => {
@@ -2438,6 +2440,7 @@ function frame(now) {
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
   race.render(dt, alpha, timePreset.lights);
+  debris?.update(dt);
   {
     const show = running && !paused && !race.active && race.canChallenge;
     if (show === $('btn-challenge').classList.contains('hidden')) $('btn-challenge').classList.toggle('hidden', !show);
@@ -2538,6 +2541,9 @@ async function boot() {
   });
   carModel = new CarModel(CAR);
   damage = new Damage(CAR.id);
+  debris = new Debris(scene);
+  // Bits knocked off the car fall to the road.
+  carModel.onDebris = (fallen, body) => debris.drop(fallen, body, vehicle.body.linvel());
   carModel.setDamage(damage);
   shop.damage = damage;
   shop.onRepair = () => carModel.setDamage(damage);
