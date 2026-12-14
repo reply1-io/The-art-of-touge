@@ -42,7 +42,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'hood', 'widebody', 'flareColor', 'limiterSpeed'];
+const SHOP_KEYS = ['seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'hood', 'widebody', 'flareColor', 'mirrors', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'limiterSpeed'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -464,18 +464,21 @@ export class Shop {
     if (this.tab === 'kit') {
       const kit = kitParts(CAR.id);
       const lipKit = CAR.id === 'civic';
+      // A colour row under each kit piece that's fitted (it starts as the body colour).
+      const kitPiece = (v) => v === 'custom' || v === 'track' || v === 'racing';
+      const colour = (on, key) => (on ? [this.#swatches(key, 'Colour', true)] : []);
       const aero = this.#hint(`Downforce at 100 mph: +${aeroOf(t).lb} lb (front +${aeroOf(t).lbFront}, rear +${aeroOf(t).lbRear}). It grows with speed squared: about a third of that at 60 mph.`);
       return [
         // (the Civic's custom front and rear pieces are a lip and a diffuser, not whole bumpers)
-        this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', lipKit ? 'Custom lip' : 'Custom bumper']] : []), ...(kit.includes('track') ? [['track', `Track bumper +${DOWNFORCE.trackFront.lb} lb`]] : [])], t.frontLip || 'none')),
-        this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : []), ...(kit.includes('track') ? [['track', 'Track']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false)),
-        this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', lipKit ? 'Custom diffuser' : 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false)),
-        ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Aero'], ...(kit.includes('track') ? [['racing', 'Racing']] : [])], t.mirrors || 'stock'))] : []),
-        ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', lipKit ? 'Exhaust hood' : 'Custom']], t.hood || 'stock'))] : []),
+        this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', lipKit ? 'Custom lip' : 'Custom bumper']] : []), ...(kit.includes('track') ? [['track', `Track bumper +${DOWNFORCE.trackFront.lb} lb`]] : [])], t.frontLip || 'none'), ...colour(kitPiece(t.frontLip), 'frontColor')),
+        this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', 'Custom']] : []), ...(kit.includes('track') ? [['track', 'Track']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false), ...colour(kitPiece(t.sideSkirts), 'sideColor')),
+        this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', lipKit ? 'Custom diffuser' : 'Custom bumper']] : [])], t.diffuser === 'custom' ? 'custom' : false), ...colour(t.diffuser === 'custom', 'rearColor')),
+        ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Aero'], ...(kit.includes('track') ? [['racing', 'Racing']] : [])], t.mirrors || 'stock'), ...colour(kitPiece(t.mirrors), 'mirrorColor'))] : []),
+        ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', lipKit ? 'Exhaust hood' : 'Custom']], t.hood || 'stock'), ...colour(t.hood === 'custom', 'hoodColor'))] : []),
         ...(CAR.noWidebody
           ? []
-          : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares'], ...(kit.includes('fenders') ? [['custom', 'Over fenders']] : [])], t.widebody === 'custom' ? 'custom' : !!t.widebody), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
-        this.#section('Wing', this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), aero, this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)),
+          : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares'], ...(kit.includes('fenders') ? [['custom', 'Over fenders']] : [])], t.widebody === 'custom' ? 'custom' : !!t.widebody), ...colour(!!t.widebody, 'flareColor'), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
+        this.#section('Wing', this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), ...colour(kitPiece(t.wing), 'wingColor'), aero, this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)),
         this.#section(
           'Details',
           this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),

@@ -536,6 +536,13 @@ export const TUNABLE_DEFAULTS = {
   towHook: 'none', // 'none' | 'front' | 'both'
   towColor: '#38d13a',
   flareColor: '', // widebody fenders: '' = same as the body
+  // Body kit pieces' own colours ('' = same as the body).
+  frontColor: '',
+  sideColor: '',
+  rearColor: '',
+  hoodColor: '',
+  wingColor: '',
+  mirrorColor: '',
   hoodPins: false,
   hood: 'stock', // 'stock' | 'custom' (the S13's custom kit)
   mirrors: 'stock', // 'stock' | 'custom' (the Civic's custom kit)

@@ -902,6 +902,11 @@ export function customShape(design) {
     // coordinates) or asks for twin tips (exhaust.twin: the spacing between their centres).
     pipe: [design.exhaust?.x ?? -0.5, design.exhaust?.y ?? 0.27, tail + 0.1],
     pipeTwin: design.exhaust?.twin || 0,
+    // exhaust.run: the pipe shown running forward under the car to the front wheels.
+    pipeRun: !!design.exhaust?.run,
+    // exhaust.hood: where the pipe comes out of a hood that has one (the EF Civic's exhaust
+    // hood): the tailpipe goes, and the flames come out of there.
+    hoodPipe: design.exhaust?.hood || null,
     door: 0,
   };
 }

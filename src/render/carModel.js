@@ -1025,7 +1025,31 @@ export class CarModel {
       inside.position.set(dx, 0, -len + 0.07);
       this.pipe.add(m, inside);
     }
+    // The pipe running forward under the car to the front wheels: back along the side, then
+    // across to the middle by the rear axle and on up the tunnel.
+    if (this.shape.pipeRun) {
+      const r = this.tipRadius * 0.9;
+      const [px, , pz] = this.shape.pipe;
+      const zRear = this.spec.rearAxleZ + 0.35 - pz; // (pipe-local: forward is +z)
+      const zMid = this.spec.rearAxleZ + 0.9 - pz;
+      const zEnd = this.spec.frontAxleZ - 0.38 - pz;
+      const xMid = -px * 0.85; // to just off the middle of the car
+      const run = (a, b) => {
+        const d = new THREE.Vector3().subVectors(b, a);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10, 1, true), mat);
+        seg.position.copy(a).addScaledVector(d, 0.5);
+        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+        this.pipe.add(seg);
+      };
+      const pts = [[0, 0, 0.06], [0, 0.005, zRear], [xMid, 0.01, zMid], [xMid, 0.01, zEnd]].map((q) => new THREE.Vector3(...q));
+      for (let k = 0; k < pts.length - 1; k++) run(pts[k], pts[k + 1]);
+      // A muffler box on the way.
+      const muff = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.4), mat);
+      muff.position.set(0, 0.01, (0.06 + zRear) / 2);
+      this.pipe.add(muff);
+    }
     this.flameGroup.position.set(this.pipe.position.x, this.pipe.position.y, this.pipe.position.z - len + 0.06);
+    this.flameGroup.rotation.set(0, 0, 0);
     this.exhaustType = type;
   }
 
@@ -1170,7 +1194,7 @@ export class CarModel {
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
     if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor].join('|');
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
@@ -1193,7 +1217,20 @@ export class CarModel {
       });
       this.pipeMat?.color.setHex(0x808080);
     }
-    if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
+    // An exhaust hood (the EF Civic's) takes the place of the tailpipe: the flames come out of
+    // its pipe, pointing up.
+    const hoodPipe = tune.hood === 'custom' && this.shape.hoodPipe;
+    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : 'tail'}`;
+    if (this.pipeKey !== pipeKey) {
+      this.pipeKey = pipeKey;
+      this.#buildPipe(tune.exhaust || 'stock');
+      this.pipe.visible = !hoodPipe;
+      if (hoodPipe) {
+        this.flameGroup.position.set(...hoodPipe);
+        this.flameGroup.rotation.set(Math.PI / 2, 0, 0);
+        this.tipRadius = 0.038;
+      }
+    }
     const ws = wheelSetup(tune);
     const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;
     for (const w of this.wheels) {

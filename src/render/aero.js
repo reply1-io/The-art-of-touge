@@ -128,43 +128,66 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   // for the custom ones (the S13) has them here too. ----
   const kit = KITS[shape.id];
   if (kit) {
-    const parts = [
-      // (a kit with a track bumper too (the Civic) keeps the stock bumper under its custom lip)
-      ...(t.frontLip === 'track' && kit.trackFront ? kit.trackFront : t.frontLip === 'custom' ? [...kit.front, ...(kit.trackFront ? kit.stockFront : [])] : kit.stockFront || []),
-      ...(t.sideSkirts === 'track' && kit.trackSide ? kit.trackSide : [...(t.sideSkirts === 'custom' ? kit.side : []), ...(kit.stockSide || [])]),
-      ...(t.diffuser === 'custom' ? kit.rear : kit.stockRear || []),
-      ...(t.hood === 'custom' && kit.hood ? kit.hood : kit.stockHood || []),
-      ...(t.widebody === 'custom' && kit.fenders ? kit.fenders : kit.stockFenders || []),
-      ...(t.wing === 'custom' && kit.wing ? kit.wing : []),
-      ...(t.wing === 'track' && kit.trackWing ? kit.trackWing : []),
-      // The car's own roof spoiler stays unless another one takes its place (a track wing
-      // stands clear of it).
-      ...((!t.wing || t.wing === 'none' || t.wing === 'track') && kit.stockWing ? kit.stockWing : []),
-      ...(t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : t.mirrors === 'racing' && kit.racingMirrors ? kit.racingMirrors : kit.stockMirrors || []),
+    // Each piece fitted, with its own colour ('' = the body's); the car's own stock pieces
+    // that a kit piece would replace are body colour.
+    const front = t.frontLip === 'track' && kit.trackFront ? kit.trackFront : t.frontLip === 'custom' ? kit.front : null;
+    const side = t.sideSkirts === 'track' && kit.trackSide ? kit.trackSide : t.sideSkirts === 'custom' ? kit.side : null;
+    const mirrors = t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : t.mirrors === 'racing' && kit.racingMirrors ? kit.racingMirrors : null;
+    const wing = t.wing === 'custom' && kit.wing ? kit.wing : t.wing === 'track' && kit.trackWing ? kit.trackWing : null;
+    const groups = [
+      [front, t.frontColor],
+      [side, t.sideColor],
+      [t.diffuser === 'custom' ? kit.rear : null, t.rearColor],
+      [t.hood === 'custom' && kit.hood ? kit.hood : null, t.hoodColor],
+      [t.widebody === 'custom' && kit.fenders ? kit.fenders : null, t.flareColor],
+      [wing, t.wingColor],
+      [mirrors, t.mirrorColor],
+      [
+        [
+          // (a kit with a track bumper too (the Civic) keeps the stock bumper under its custom lip)
+          ...(t.frontLip === 'track' && kit.trackFront ? [] : t.frontLip === 'custom' && !kit.trackFront ? [] : kit.stockFront || []),
+          ...(t.sideSkirts === 'track' && kit.trackSide ? [] : kit.stockSide || []),
+          ...(t.diffuser === 'custom' ? [] : kit.stockRear || []),
+          ...(t.hood === 'custom' && kit.hood ? [] : kit.stockHood || []),
+          ...(t.widebody === 'custom' && kit.fenders ? [] : kit.stockFenders || []),
+          // The car's own roof spoiler stays unless another one takes its place (a track wing
+          // stands clear of it).
+          ...((!t.wing || t.wing === 'none' || t.wing === 'track') && kit.stockWing ? kit.stockWing : []),
+          ...(mirrors ? [] : kit.stockMirrors || []),
+        ],
+        '',
+      ],
     ];
     // Holes in the body (the S13's exhaust openings) go through the kit too.
     const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];
-    if (parts.length) {
+    const mesh = (list, mat, white) => {
+      const pos = [];
+      const col = [];
+      for (const p of list)
+        for (let k = 1; k < p.pts.length - 1; k++) {
+          pos.push(...p.pts[0], ...p.pts[k], ...p.pts[k + 1]);
+          const c = white ? [1, 1, 1] : p.color || [0.08, 0.08, 0.09];
+          for (let n = 0; n < 3; n++) col.push(...c);
+        }
+      if (!pos.length) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); // the paint uses vertex colours
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      g.add(m);
+    };
+    for (const [parts, color] of groups) {
+      if (!parts?.length) continue;
       const polys = designPolys({ parts: [...parts, ...cuts] });
-      const mesh = (list, mat, white) => {
-        const pos = [];
-        const col = [];
-        for (const p of list)
-          for (let k = 1; k < p.pts.length - 1; k++) {
-            pos.push(...p.pts[0], ...p.pts[k], ...p.pts[k + 1]);
-            const c = white ? [1, 1, 1] : p.color || [0.08, 0.08, 0.09];
-            for (let n = 0; n < 3; n++) col.push(...c);
-          }
-        if (!pos.length) return;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); // the paint uses vertex colours
-        geo.computeVertexNormals();
-        const m = new THREE.Mesh(geo, mat);
-        m.castShadow = true;
-        g.add(m);
-      };
-      mesh(polys.paint, paintMat, true);
+      // Its own colour: the body paint, recoloured.
+      let mat = paintMat;
+      if (color) {
+        mat = paintMat.clone();
+        mat.color = new THREE.Color(color);
+      }
+      mesh(polys.paint, mat, true);
       mesh(polys.trim, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), false);
       // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
       if (polys.grille.length) {
