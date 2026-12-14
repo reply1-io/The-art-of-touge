@@ -33,6 +33,7 @@ export const PRICES = {
   internals: { stock: 0, forged: 2500 },
   ecu: { stock: 0, tuned: 1800 },
   turbo: { none: 0, small: 3500, big: 5500 },
+  bov: { flutter: 0, bov: 220 },
   clutch: { stock: 0, sport: 450, race: 900 },
   gearbox: { stock: 0, close: 1600, sequential: 5400 },
   finalDrive: { 3.46: 500, 3.64: 500, 3.73: 0, 3.91: 500, 4.1: 500, 4.27: 500, 4.45: 500 },

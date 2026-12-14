@@ -1489,7 +1489,7 @@ function shopEngine(dt) {
   revCar.engine.revExtra = revExtra(tune);
   const ev = revExhaust.update(revCar, dt, tune.exhaust);
   audio.setExhaust(tune.exhaust || 'stock');
-  audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
+  audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
   audio.setEcuPops(ecuPops(tune));
   audio.update(revCar, dt, ev);
   exhaustFlames(shop.car, ev, dt, shopFlames);
@@ -2360,7 +2360,7 @@ function frame(now) {
   if (active) {
     const ev = exhaustEvents.update(vehicle, dt, tune.exhaust);
     audio.setExhaust(tune.exhaust || 'stock');
-    audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
+    audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
     audio.setBigBrakes(tune.brakes === 'bbk');
     audio.setEcuPops(ecuPops(tune));
     soundPlace(dt);
@@ -2541,6 +2541,8 @@ async function boot() {
   });
   carModel = new CarModel(CAR);
   damage = new Damage(CAR.id);
+  // Things breaking make their noise: a crunch, glass, plastic.
+  damage.onBreak = (kind, strength) => audio.crash(kind, strength);
   debris = new Debris(scene);
   // Bits knocked off the car fall to the road.
   carModel.onDebris = (fallen, body) => debris.drop(fallen, body, vehicle.body.linvel());

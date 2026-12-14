@@ -67,6 +67,7 @@ export class Damage {
       if (now !== was) {
         this.lamps[corner] = now;
         this.events.push({ kind: 'lamp', corner, level: now });
+        this.onBreak?.('glass', s * 0.6);
       }
     }
     // Bumper corners: sag a little with each knock, and hang right down after a big one.
@@ -82,6 +83,7 @@ export class Damage {
       if (now !== was) {
         this.parts[piece] = now;
         if (now === 2) this.events.push({ kind: 'off', piece });
+        this.onBreak?.('plastic', s);
       }
     }
     // Glass: a hard hit up on the cabin (or a roll) cracks it.
@@ -89,6 +91,7 @@ export class Damage {
       const near = this.glass.find((g) => Math.hypot(g.p[0] - x, g.p[1] - y, g.p[2] - z) < 0.4);
       if (near) near.s = Math.min(1, near.s + s * 0.4);
       else this.glass.push({ p: p.map((v) => +v.toFixed(3)), s: +s.toFixed(2), seed: Math.floor(Math.random() * 1e6) });
+      this.onBreak?.('glass', s);
     }
   }
 
@@ -129,6 +132,12 @@ export class Damage {
     const near = this.dents.find((d) => Math.hypot(d.p[0] - p[0], d.p[1] - p[1], d.p[2] - p[2]) < 0.25);
     if (near) near.s = Math.min(1, near.s + s * 0.5);
     else this.dents.push({ p: p.map((x) => +x.toFixed(3)), n, s: +s.toFixed(2) });
+    // (a fresh dent crunches; the same spot again, a moment later, doesn't crunch twice)
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (now - (this.lastCrunch || 0) > 250) {
+      this.lastCrunch = now;
+      this.onBreak?.('metal', s);
+    }
     this.#breaks(p, s);
     if (this.dents.length > MAX_DENTS) this.dents.shift();
     const q = [...p, ...n];

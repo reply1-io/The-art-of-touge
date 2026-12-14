@@ -293,6 +293,10 @@ export const TURBOS = {
   big:   { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [11, 7], whistle: 0.85 },
   // a factory turbo (engines with factoryTurbo): a light spool and a soft 'poof' from the
   // stock recirculating bypass valve on a lift, no flutter
+  // with a blow-off valve fitted the air vents out of it (played by the game), not back through
+  // the turbo: no flutter
+  smallBov: { fw: [2400, 7200], shaftUp: 0.3, shaftDown: 0.85, spool: 2200, range: 1200, lag: 0.3, flutter: [0, 0], whistle: 1, lift: 'quiet' },
+  bigBov: { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [0, 0], whistle: 0.85, lift: 'quiet' },
   factory: { fw: [2200, 5600], shaftUp: 0.35, shaftDown: 0.75, spool: 2400, range: 1600, lag: 0.35, flutter: [0, 0], whistle: 0.06, rush: 0.2, lift: 'poof' },
 };
 
@@ -538,7 +542,7 @@ export class M20Dsp {
       if (T.boost > 0.15 && fitted && Z.lift === 'poof') {
         const rf = Math.min(1, Math.max(0, (r - 2200) / 4300));
         T.poof = Math.min(1, T.boost * (0.35 + 0.65 * rf)); T.poofAtk = 0;
-      } else if (T.boost > 0.15 && fitted) {
+      } else if (T.boost > 0.15 && fitted && Z.lift !== 'quiet') {
         // the higher the revs you lift at, the more air surges back: soft from low rpm,
         // full strength near the top, and still scaled by the boost you had
         const rf = Math.min(1, Math.max(0, (r - 2200) / 4300));

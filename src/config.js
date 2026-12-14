@@ -565,6 +565,7 @@ export const TUNABLE_DEFAULTS = {
   plateText: 'AE 318',
   intake: 'stock',
   turbo: 'none',
+  bov: 'flutter', // on a lift with a turbo: 'flutter' (back through the turbo) | 'bov' (blow-off valve)
   engine: 'stock', // engine swap (ENGINE_SWAPS), or the car's own engine
   clutch: 'stock',
   gearbox: 'stock',
