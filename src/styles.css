@@ -2693,3 +2693,91 @@ body.pad #steer {
 }
 #btn-challenge.hidden { display: none; }
 @keyframes challenge-pulse { from { box-shadow: 0 0 6px rgba(255, 140, 26, 0.5); } to { box-shadow: 0 0 22px rgba(255, 140, 26, 0.95); } }
+
+/* Photo mode: the gallery of shots you've taken. */
+#replay #photo-bar #ph-gallery {
+  height: 40px;
+  padding: 0 16px;
+  color: #ffb066;
+  background: var(--rp-glass);
+  border: 1px solid rgba(255, 160, 74, 0.6);
+}
+#gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 8, 12, 0.96);
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + var(--sr, 0px)) 10px calc(14px + var(--sl, 0px));
+  pointer-events: auto;
+  font-family: 'VT323', ui-monospace, monospace;
+  color: #ffb066;
+}
+#gallery.hidden,
+#gal-view.hidden {
+  display: none;
+}
+#gallery .gal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 24px;
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+}
+#gallery .gal-head span {
+  flex: 1;
+  opacity: 0.7;
+  font-size: 18px;
+}
+#gallery button {
+  font: inherit;
+  font-size: 18px;
+  color: #ffb066;
+  background: rgba(255, 160, 74, 0.08);
+  border: 1px solid rgba(255, 160, 74, 0.6);
+  padding: 6px 14px;
+}
+#gal-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+#gal-grid img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid rgba(255, 160, 74, 0.35);
+  cursor: pointer;
+}
+#gal-grid .gal-empty {
+  grid-column: 1 / -1;
+  opacity: 0.7;
+  font-size: 20px;
+  padding: 30px 0;
+  text-align: center;
+}
+#gal-view {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+}
+#gal-view img {
+  max-width: 100%;
+  max-height: calc(100% - 60px);
+  object-fit: contain;
+}
+#gal-view .gal-actions {
+  display: flex;
+  gap: 10px;
+}

@@ -27,6 +27,7 @@ import { RIVALS } from './game/rivals.js';
 import { CAREER, careerState, beatRival } from './game/career.js';
 import { Damage } from './game/damage.js';
 import { Debris } from './render/damageFx.js';
+import { gallery } from './game/gallery.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money, STARTERS } from './game/wallet.js';
@@ -1029,6 +1030,8 @@ function renderPhotoUi() {
   for (const b of document.querySelectorAll('#ph-look button')) b.classList.toggle('sel', b.dataset.v === rp.look);
   $('ph-blur').value = String(Math.round(rp.blur * 100));
   $('ph-blur-val').textContent = `${Math.round(rp.blur * 100)}%`;
+  $('ph-bokeh').value = String(Math.round((rp.bokeh || 0) * 100));
+  $('ph-bokeh-val').textContent = `${Math.round((rp.bokeh || 0) * 100)}%`;
 }
 
 // The picture's colour for the chosen look (on top of the time of day's own grade).
@@ -1041,10 +1044,24 @@ function applyPhotoLook() {
   }
 }
 
+// The shutter: the picture goes into the gallery.
 function savePhoto() {
-  const name = `touge-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
   renderer.domElement.toBlob(async (blob) => {
     if (!blob) return;
+    try {
+      await gallery.add(blob);
+      toast('SAVED TO GALLERY', 1.4);
+    } catch {
+      // (No storage here: straight to the device instead.)
+      shareBlob(blob);
+    }
+  }, 'image/png');
+}
+
+// Save a picture to the device: the share sheet on a phone, a download otherwise.
+async function shareBlob(blob, when = Date.now()) {
+  {
+    const name = `touge-${new Date(when).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     try {
       if (navigator.canShare?.({ files: [file] })) {
@@ -1061,8 +1078,53 @@ function savePhoto() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  }, 'image/png');
+  }
 }
+
+// ---- The gallery: every shot you've taken, to look through, save or delete ----
+let galShots = [];
+let galOpen = null;
+const galUrls = new Map();
+async function openGallery() {
+  $('gallery').classList.remove('hidden');
+  $('gal-view').classList.add('hidden');
+  try {
+    galShots = await gallery.list();
+  } catch {
+    galShots = [];
+  }
+  const grid = $('gal-grid');
+  grid.innerHTML = '';
+  $('gal-count').textContent = galShots.length ? `${galShots.length} photo${galShots.length > 1 ? 's' : ''}` : '';
+  if (!galShots.length) {
+    grid.innerHTML = '<p class="gal-empty">No photos yet. Line one up and press the shutter.</p>';
+    return;
+  }
+  for (const s of galShots) {
+    if (!galUrls.has(s.id)) galUrls.set(s.id, URL.createObjectURL(s.blob));
+    const img = document.createElement('img');
+    img.src = galUrls.get(s.id);
+    img.alt = new Date(s.id).toLocaleString();
+    img.addEventListener('click', () => {
+      galOpen = s;
+      $('gal-img').src = galUrls.get(s.id);
+      $('gal-view').classList.remove('hidden');
+    });
+    grid.append(img);
+  }
+}
+$('ph-gallery').addEventListener('click', openGallery);
+$('gal-close').addEventListener('click', () => $('gallery').classList.add('hidden'));
+$('gal-back').addEventListener('click', () => $('gal-view').classList.add('hidden'));
+$('gal-save').addEventListener('click', () => galOpen && shareBlob(galOpen.blob, galOpen.id));
+$('gal-del').addEventListener('click', async () => {
+  if (!galOpen) return;
+  await gallery.remove(galOpen.id).catch(() => {});
+  URL.revokeObjectURL(galUrls.get(galOpen.id));
+  galUrls.delete(galOpen.id);
+  galOpen = null;
+  openGallery();
+});
 
 for (const [id, apply] of [
   ['ph-time', (v) => (settings.time = v)],
@@ -1075,6 +1137,10 @@ for (const [id, apply] of [
       applyPhotoLook();
       renderPhotoUi();
     });
+$('ph-bokeh').addEventListener('input', () => {
+  rp.bokeh = Number($('ph-bokeh').value) / 100;
+  renderPhotoUi();
+});
 $('ph-blur').addEventListener('input', () => {
   rp.blur = Number($('ph-blur').value) / 100;
   renderPhotoUi();
@@ -1089,6 +1155,8 @@ $('ph-exit').addEventListener('click', () => closeReplay());
 $('btn-photo').addEventListener('click', openPhoto);
 
 function closeReplay() {
+  vhs.bgBlur = 0;
+  $('gallery').classList.add('hidden');
   if (rp.photo) {
     // Back to the time and weather you were driving in.
     rp.photo = false;
@@ -1251,6 +1319,7 @@ function replayFrame(dt, now) {
     // Motion blur as set, smeared along the way the car was going; the car stays sharp.
     vhs.sharp = carModel.root;
     vhs.blur.amount = rp.blur * 0.09;
+    vhs.bgBlur = rp.bokeh || 0;
     const dir = rcar.pos.clone().addScaledVector(rvel.lengthSq() > 1 ? rvel.clone().normalize() : new THREE.Vector3(0, 0, 1).applyQuaternion(rcar.quat), 200).project(camera);
     if (dir.z < 1) vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (dir.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (dir.y + 1) / 2)));
     else vhs.blur.amount = 0;

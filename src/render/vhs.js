@@ -93,6 +93,31 @@ const blurShader = /* glsl */ `
   }
 `;
 
+// Background blur (photo mode): everything but the car goes soft, like a wide-open lens focused
+// on it. One direction per pass (run across, then down); the car (tMask) stays sharp, and car
+// pixels aren't smeared into the background round it.
+const bgBlurShader = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform sampler2D tMask;
+  uniform vec2 dir;      // one step, in picture coordinates
+  varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tSrc, vUv).rgb;
+    float m = smoothstep(0.05, 0.5, texture2D(tMask, vUv).r);
+    if (m > 0.99) { gl_FragColor = vec4(c, 1.0); return; }
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    for (int i = -8; i <= 8; i++) {
+      float t = float(i) / 8.0;
+      vec2 q = vUv + dir * float(i);
+      float w = exp(-t * t * 2.5) * (1.0 - smoothstep(0.05, 0.5, texture2D(tMask, q).r));
+      sum += texture2D(tSrc, q).rgb * w;
+      wsum += w;
+    }
+    gl_FragColor = vec4(mix(wsum > 0.001 ? sum / wsum : c, c, m), 1.0);
+  }
+`;
+
 // Sunbeams: from every pixel, look back toward the sun; bright sky seen through gaps (between
 // trees, over ridges) lights the air along the way, dark trunks and leaves cut shafts out of it.
 const raysShader = /* glsl */ `
@@ -358,6 +383,7 @@ export class VhsRenderer {
     this.sun = { uv: new THREE.Vector2(0.5, 0.5), on: 0, color: new THREE.Color(1, 0.9, 0.75) };
     // Slow shutter: how much to smear (0 = off), toward / away from this point; this stays sharp.
     this.blur = { amount: 0, foe: new THREE.Vector2(0.5, 0.5) };
+    this.bgBlur = 0; // photo mode's background blur, 0..1
     this.sharp = null;
     this.css = [4, 4];
     // Real light levels where the device can store them (bright things brighter than white).
@@ -395,6 +421,15 @@ export class VhsRenderer {
       vertexShader,
       fragmentShader: blurShader,
       uniforms: { tSrc: { value: null }, tMask: { value: this.maskTarget.texture }, foe: { value: new THREE.Vector2(0.5, 0.5) }, amount: { value: 0 } },
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.bgTargets = [new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }), new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false })];
+    if (!hdr) for (const f of this.bgTargets) f.texture.colorSpace = THREE.SRGBColorSpace;
+    this.bgMat = new THREE.ShaderMaterial({
+      vertexShader: this.blurMat.vertexShader,
+      fragmentShader: bgBlurShader,
+      uniforms: { tSrc: { value: null }, tMask: { value: this.maskTarget.texture }, dir: { value: new THREE.Vector2() } },
       depthTest: false,
       depthWrite: false,
     });
@@ -467,6 +502,7 @@ export class VhsRenderer {
     for (const f of [...this.frames, ...this.persist]) f.setSize(w, h);
     this.bloomTarget.setSize(Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(h / 6)));
     for (const f of this.blurred) f.setSize(w, h);
+    for (const f of this.bgTargets) f.setSize(w, h);
     this.maskTarget.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
     this.raysTarget.setSize(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 4)));
     this.material.uniforms.res.value.set(w, h);
@@ -550,6 +586,22 @@ export class VhsRenderer {
       r.setRenderTarget(bt2);
       r.render(this.scene, this.camera);
       src = bt2;
+    }
+    // Background blur: the world soft behind (and in front of) a sharp car.
+    if (this.bgBlur > 0.005 && this.sharp) {
+      if (!(this.blur.amount > 0.0005)) this.#renderMask(scene, camera);
+      const step = (this.bgBlur * 0.012) / 8;
+      const [a, b] = this.bgTargets;
+      this.quad.material = this.bgMat;
+      this.bgMat.uniforms.tSrc.value = src.texture;
+      this.bgMat.uniforms.dir.value.set(step * (cur.height / cur.width), 0);
+      r.setRenderTarget(a);
+      r.render(this.scene, this.camera);
+      this.bgMat.uniforms.tSrc.value = a.texture;
+      this.bgMat.uniforms.dir.value.set(0, step);
+      r.setRenderTarget(b);
+      r.render(this.scene, this.camera);
+      src = b;
     }
     // The glow.
     this.bloomMat.uniforms.tSrc.value = src.texture;

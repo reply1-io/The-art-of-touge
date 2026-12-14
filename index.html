@@ -285,6 +285,8 @@
           <div class="rt-group photo-only">
             <span class="rt-label">Motion blur <b id="ph-blur-val">40%</b></span>
             <input type="range" id="ph-blur" class="rp-dial" min="0" max="100" step="1" value="40" aria-label="Motion blur" />
+            <span class="rt-label">Background blur <b id="ph-bokeh-val">0%</b></span>
+            <input type="range" id="ph-bokeh" class="rp-dial" min="0" max="100" step="1" value="0" aria-label="Background blur" />
           </div>
           <div class="rt-group photo-only">
             <span class="rt-label">Look</span>
@@ -322,9 +324,22 @@
 
       <div id="photo-bar">
         <button type="button" id="ph-exit">EXIT</button>
+        <button type="button" id="ph-gallery">GALLERY</button>
         <button type="button" id="ph-snap" aria-label="Take the photo"><span></span></button>
       </div>
       <div id="photo-flash"></div>
+      <div id="gallery" class="hidden" role="dialog" aria-label="Your photos">
+        <div class="gal-head"><b>GALLERY</b><span id="gal-count"></span><button type="button" id="gal-close">BACK</button></div>
+        <div id="gal-grid"></div>
+        <div id="gal-view" class="hidden">
+          <img id="gal-img" alt="Your photo" />
+          <div class="gal-actions">
+            <button type="button" id="gal-save">SAVE TO DEVICE</button>
+            <button type="button" id="gal-del">DELETE</button>
+            <button type="button" id="gal-back">BACK</button>
+          </div>
+        </div>
+      </div>
 
       <div id="replay-bar">
         <div class="rb-row">
