@@ -173,8 +173,6 @@ const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading:
 // REVERSE BUILD shapes (holes): see-through red, so you can see what they cut and still pick them.
 const cutMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let cuts = [];
-// Hole shapes: OBSTRUCT (seen in red, tap to pick them) or CLEAR (out of sight and out of the way).
-let holesClear = false;
 const BUCKET_MAT = { paint: paintMat, glass: glassMat, head: headMat, tail: tailMat, trim: trimMat };
 // The drawing on the car (DRAW): one texture over every surface.
 const art = paintTexture(design.paintLayer);
@@ -197,8 +195,6 @@ function partMeshes(part, i) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       const m = new THREE.Mesh(g, cutMat);
       m.renderOrder = 5;
-      // CLEAR: hidden, and taps go straight through it to whatever is inside.
-      if (holesClear) m.layers.set(31);
       m.userData = { part: i, mirrored };
       partsGroup.add(m);
       list.push(m);
@@ -608,25 +604,6 @@ function setReverse(on) {
 $('b-reverse').onclick = () => {
   setReverse(!reverseOn);
   toast(reverseOn ? 'Reverse build: shapes you add now cut holes (red) through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
-};
-function setHoles(clear) {
-  holesClear = clear;
-  $('b-holes').textContent = clear ? 'HOLES: CLEAR' : 'HOLES: OBSTRUCT';
-  $('b-holes').classList.toggle('on', clear);
-  if (clear && selected >= 0 && design.parts[selected]?.cut) selected = -1;
-  rebuild();
-}
-$('b-holes').onclick = () => {
-  const to = !holesClear;
-  modal(`<div class="row"><strong style="flex:1">${to ? 'MAKE THE HOLES CLEAR?' : 'MAKE THE HOLES OBSTRUCT?'}</strong></div>
-    <p class="lbl">${to ? 'The red hole shapes disappear and taps go straight through them, so you can see the cut and build inside it. (They still cut.)' : 'The red hole shapes show again, and you can tap them to pick, move and size them.'}</p>
-    <div class="row"><button type="button" id="m-yes" class="go">${to ? 'YES, CLEAR' : 'YES, OBSTRUCT'}</button><button type="button" id="m-close">CANCEL</button></div>`);
-  $('m-yes').onclick = () => {
-    $('modal').classList.remove('open');
-    setHoles(to);
-    toast(to ? 'Holes clear: hidden, and you can build inside them' : 'Holes obstruct: shown in red, tap to pick them');
-  };
-  $('m-close').onclick = () => $('modal').classList.remove('open');
 };
 // Turn the picked shape into a hole, or back into a solid.
 $('b-hole').onclick = () => {
