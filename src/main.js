@@ -234,6 +234,10 @@ const rig = new CameraRig(camera);
 const audio = new CarAudio();
 const exhaustEvents = new ExhaustEvents();
 const drift = new DriftScore();
+// Every drift pays (in career money).
+drift.onBank = (score, dollars) => {
+  wallet.earn(dollars);
+};
 let sparks;
 let glints;
 let smoke;
@@ -1840,6 +1844,20 @@ function hurt(x, y, z, strength, hard, dt) {
   }
 }
 
+// How far the car's side is from the nearest rail (or, where there's none, the road's edge), in
+// metres, for the drift score's proximity bonus.
+const wallQ = {};
+function wallDistance() {
+  if (onRoad.link >= 0 || !mountain?.road) return Infinity;
+  const p = vehicle.body.translation();
+  const r = mountain.road;
+  r.query(p.x, p.z, run.hint, wallQ);
+  const side = wallQ.lateral > 0 ? 1 : -1;
+  const edge = mountain.layout.rail?.[side]?.[wallQ.index] ? r.w.RAIL - 0.45 : r.w.PAVED;
+  return Math.max(0, edge - Math.abs(wallQ.lateral) - 0.85);
+}
+let dmgHit = false;
+let dmgPrevHit = 0;
 function updateDamage(dt) {
   if (!damage) return;
   const v = vehicle.body.linvel();
@@ -1848,6 +1866,8 @@ function updateDamage(dt) {
   dmgPrevV = { x: v.x, y: v.y, z: v.z };
   const speed = Math.hypot(v.x, v.z);
   dmgClock -= dt;
+  dmgHit = barrier.touching || (dmgPrevHit > 0 && dv > 1.5);
+  dmgPrevHit = 0;
   if (speed > 2) {
     for (const c of barrier.contacts) hurt(c.x, c.y, c.z, c.f / 40000, barrier.impact > 32000 && dv > 2.5 ? Math.min(1, (barrier.impact - 32000) / 60000 + dv / 14) : 0, dt);
     for (const col of [vehicle.collider, vehicle.cabinCollider]) {
@@ -1855,6 +1875,8 @@ function updateDamage(dt) {
         world.contactPair(col, other, (m) => {
           for (let i = 0; i < Math.min(2, m.numSolverContacts()); i++) {
             const pt = m.solverContactPoint(i);
+            dmgPrevHit++;
+            if (dv > 1.5) dmgHit = true; // (for the drift: hitting anything loses it)
             hurt(pt.x, pt.y, pt.z, 0.7, dv > 3 ? Math.min(1, dv / 12) : 0, dt);
           }
         });
@@ -2311,7 +2333,7 @@ function frame(now) {
     updateDamage(dt);
     passBy();
     deer.update(dt, run.hint, Math.max(0, vehicle.forwardSpeed));
-    drift.update(dt, vehicle, barrier.touching && barrier.impact > 9000);
+    drift.update(dt, vehicle, dmgHit, wallDistance());
     const tr = vehicle.trans;
     if (tr.messageTimer > 0 && tr.message) {
       toast(tr.message, tr.messageTimer);

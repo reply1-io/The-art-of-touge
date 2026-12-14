@@ -191,8 +191,10 @@ export class Hud {
       if (d.active) {
         say(d.chain.toLocaleString('en-US'), 10, 27 * u, ORANGE);
         say(`DRIFT x${d.mult}   ${Math.round((d.angle * 180) / Math.PI)}°`, 4.6, 32 * u, '#ffd2a0');
+        // The bonuses being earned right now.
+        if (d.tags?.length) say(d.tags.join('  '), 4.2, 36.5 * u, '#7fe0ff');
       } else if (d.message) {
-        say(d.message, 8, 27 * u, d.message === 'CHAIN LOST' ? RED : ORANGE);
+        say(d.message, 8, 27 * u, d.message === 'DRIFT LOST' ? RED : ORANGE);
       }
       if (d.total > 0) say(`DRIFT ${d.total.toLocaleString('en-US')}`, 4.2, 12.5 * u, ORANGE);
       g.shadowBlur = 0;
