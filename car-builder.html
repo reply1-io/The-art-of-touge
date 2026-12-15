@@ -23,6 +23,9 @@
       #side { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; }
       #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #15181dee; border-top: 1px solid #2c3139; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); display: none; }
       #panel.open { display: block; }
+      #wpanel { position: fixed; left: 0; right: 0; bottom: 0; background: #15181dee; border-top: 1px solid #2c3139; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); display: none; }
+      #wpanel.open { display: block; }
+      body.sketching #wpanel, body.drawing #wpanel { display: none !important; }
       .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
       .axis { display: grid; grid-template-columns: 74px 48px 1fr 48px; gap: 6px; align-items: center; margin: 4px 0; }
       .axis .val { text-align: center; background: #1b1e24; border-radius: 8px; padding: 10px 4px; font-variant-numeric: tabular-nums; }
@@ -110,7 +113,19 @@
       <button type="button" id="b-code">CODE</button>
     </div>
     <div id="boxsel"></div>
-    <div id="hint">Tap a shape to pick it · then drag it, its handles or its corners · drag empty space to look around · pinch to zoom</div>
+    <div id="hint">Tap a shape to pick it (or a wheel to move it) · then drag it, its handles or its corners · drag empty space to look around · pinch to zoom</div>
+    <div id="wpanel">
+      <div class="row chips">
+        <span class="lbl">WHEELS</span>
+        <button type="button" id="w-front">FRONT</button>
+        <button type="button" id="w-rear">REAR</button>
+        <span class="lbl" id="w-base" style="flex: 1; text-align: center"></span>
+        <button type="button" id="w-reset">RESET</button>
+        <button type="button" id="w-done">✕</button>
+      </div>
+      <div class="axis"><span class="lbl">BACK / FWD</span><button type="button" id="w-pos-">−</button><div class="val" id="w-pos"></div><button type="button" id="w-pos+">+</button></div>
+      <div class="axis"><span class="lbl">WIDTH</span><button type="button" id="w-width-">−</button><div class="val" id="w-width"></div><button type="button" id="w-width+">+</button></div>
+    </div>
     <div id="panel">
       <div class="lbl" id="pname" style="margin: 0 2px 4px"></div>
       <div class="row chips" id="modes">

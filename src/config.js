@@ -269,11 +269,21 @@ const E30M3 = {
 
 export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13 };
 
+// Wheels you moved in the Car Builder: the car drives on them where you put them.
+function movedWheels(spec, w) {
+  if (!w) return spec;
+  const fz = w.fz ?? spec.frontAxleZ;
+  const rz = w.rz ?? spec.rearAxleZ;
+  return Object.assign(spec, { frontAxleZ: fz, rearAxleZ: rz, wheelbase: fz - rz, trackFront: w.ft ?? spec.trackFront, trackRear: w.rt ?? spec.trackRear });
+}
+for (const c of Object.values(CARS)) movedWheels(c, c.design?.wheels);
+
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {
   const base = CARS[d.base] || E30;
   if (CARS[d.id]) continue;
   CARS[d.id] = { ...base, id: d.id, shape: d.id, name: d.name || 'My car', blurb: `Your build · drives like the ${base.name}`, custom: true };
+  movedWheels(CARS[d.id], d.wheels);
   if (d.paint) CARS[d.id].paint = parseInt(d.paint.slice(1), 16);
 }
 

@@ -269,21 +269,38 @@ function showSelection(light = false) {
   if (selected >= 0 && !light) renderPanel();
 }
 
-// The wheels of the car it is built on, where the game will put them.
+// Where the wheels go: the car it is built on, unless you've moved them (design.wheels).
+function axles() {
+  const spec = CARS[design.base] || CARS.e30;
+  const w = design.wheels || {};
+  return {
+    r: spec.wheelRadius || 0.305,
+    fz: w.fz ?? spec.frontAxleZ ?? 1.28,
+    rz: w.rz ?? spec.rearAxleZ ?? -1.29,
+    ft: w.ft ?? spec.trackFront ?? 1.41,
+    rt: w.rt ?? spec.trackRear ?? spec.trackFront ?? 1.41,
+  };
+}
+const tyreOn = new THREE.MeshLambertMaterial({ color: 0x18181a, emissive: 0x6a3a00 });
+let wheelEdit = null; // 'front' / 'rear' while moving an axle
+
+// The wheels, where the game will put them.
 function buildWheels() {
   queueMicrotask(() => wheelGroup.traverse((o) => o.isMesh && (o.castShadow = true)));
   wheelGroup.clear();
-  const spec = CARS[design.base] || CARS.e30;
+  const W = axles();
   const tyre = new THREE.MeshLambertMaterial({ color: 0x18181a });
   const rim = new THREE.MeshLambertMaterial({ color: 0x9da2a8 });
-  const r = spec.wheelRadius || 0.305;
-  for (const z of [spec.frontAxleZ ?? 1.28, spec.rearAxleZ ?? -1.29]) {
-    const track = (z > 0 ? spec.trackFront : spec.trackRear || spec.trackFront) || 1.41;
+  const r = W.r;
+  for (const [z, track, axle] of [[W.fz, W.ft, 'front'], [W.rz, W.rt, 'rear']]) {
+    const on = wheelEdit === axle;
     for (const side of [1, -1]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.2, 18).rotateZ(Math.PI / 2), tyre);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.2, 18).rotateZ(Math.PI / 2), on ? tyreOn : tyre);
       w.position.set((side * track) / 2, r, z);
+      w.userData.axle = axle;
       const face = new THREE.Mesh(new THREE.CircleGeometry(r * 0.6, 14).rotateY((side * Math.PI) / 2), rim);
       face.position.set((side * track) / 2 + side * 0.101, r, z);
+      face.userData.axle = axle;
       wheelGroup.add(w, face);
     }
   }
@@ -1329,6 +1346,18 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
   aim(e);
   const hit = ray.intersectObjects(partsGroup.children)[0];
+  // A wheel (with no shape in front of it): move that axle.
+  if (!grouping && mode !== 'shape' && wheelGroup.visible) {
+    const wh = ray.intersectObjects(wheelGroup.children)[0];
+    if (wh && (!hit || wh.distance < hit.distance)) {
+      if (selected >= 0) {
+        selected = -1;
+        showSelection();
+      }
+      return openWheels(wh.object.userData.axle);
+    }
+  }
+  if (wheelEdit) closeWheels();
   // In SHAPE mode a tap that misses the shape keeps it picked (it is easy to miss a dot).
   if (!hit && mode === 'shape' && selected >= 0) return;
   if (grouping && selected >= 0) {
@@ -2148,3 +2177,59 @@ window.__builder = {
     return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
   },
 };
+
+// ---------- Moving the wheels ----------
+// Tap a wheel: move its axle forward or back, and set how wide apart the two wheels sit.
+// The game puts the wheels (and drives the car) where you leave them.
+function openWheels(axle) {
+  wheelEdit = axle;
+  buildWheels();
+  renderWheels();
+  $('wpanel').classList.add('open');
+  document.body.classList.add('editing');
+  $('hint').style.display = 'none';
+}
+function closeWheels() {
+  wheelEdit = null;
+  buildWheels();
+  $('wpanel').classList.remove('open');
+  document.body.classList.remove('editing');
+  $('hint').style.display = '';
+}
+function renderWheels() {
+  const W = axles();
+  const f = wheelEdit === 'front';
+  $('w-front').classList.toggle('on', f);
+  $('w-rear').classList.toggle('on', !f);
+  $('w-pos').textContent = (f ? W.fz : W.rz).toFixed(2);
+  $('w-width').textContent = (f ? W.ft : W.rt).toFixed(2);
+  $('w-base').textContent = `Wheelbase ${(W.fz - W.rz).toFixed(2)} m`;
+}
+function nudgeWheels(key, d) {
+  const W = axles();
+  const w = (design.wheels ||= {});
+  const f = wheelEdit === 'front';
+  const k = key === 'pos' ? (f ? 'fz' : 'rz') : f ? 'ft' : 'rt';
+  let v = Math.round((W[k] + d) * 1000) / 1000;
+  if (k === 'fz') v = Math.max(W.rz + 1.6, Math.min(2.2, v));
+  if (k === 'rz') v = Math.min(W.fz - 1.6, Math.max(-2.2, v));
+  if (k === 'ft' || k === 'rt') v = Math.max(1.0, Math.min(2.0, v));
+  w[k] = v;
+  buildWheels();
+  renderWheels();
+  saveDraft();
+}
+for (const [id, key, d] of [['w-pos-', 'pos', -0.01], ['w-pos+', 'pos', 0.01], ['w-width-', 'width', -0.01], ['w-width+', 'width', 0.01]]) {
+  holdRepeat($(id), () => nudgeWheels(key, d));
+}
+$('w-front').onclick = () => openWheels('front');
+$('w-rear').onclick = () => openWheels('rear');
+$('w-reset').onclick = () => {
+  remember();
+  delete design.wheels;
+  buildWheels();
+  renderWheels();
+  saveDraft();
+  toast('Wheels back where the car has them');
+};
+$('w-done').onclick = closeWheels;
