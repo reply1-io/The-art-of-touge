@@ -2764,22 +2764,5 @@ body.pad #steer {
   gap: 10px;
 }
 
-/* Get out / ride / get in: above the clutch. */
-#btn-act {
-  position: absolute;
-  left: calc(3vw + var(--sl));
-  bottom: calc(32vh + 14vh + 2vh + var(--sb));
-  width: 11vw;
-  height: 12vh;
-  font: 400 clamp(16px, 5vh, 24px) 'VT323', ui-monospace, monospace;
-  letter-spacing: 0.1em;
-  color: #ffb066;
-}
-#btn-act.hidden { display: none; }
-/* On foot: no pedals' worth of car controls you can't use. */
-body.on-foot #clutch,
-body.on-foot #shifter,
-body.on-foot #dr,
-body.on-foot #handbrake { visibility: hidden; }
 #btn-popups.hidden { display: none; }
 #btn-popups.off svg { opacity: 0.45; }

@@ -28,7 +28,6 @@ import { CAREER, careerState, beatRival } from './game/career.js';
 import { Damage } from './game/damage.js';
 import { Debris } from './render/damageFx.js';
 import { gallery } from './game/gallery.js';
-import { Buddy } from './game/buddy.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money, STARTERS } from './game/wallet.js';
@@ -721,11 +720,6 @@ $('btn-race-back').addEventListener('click', () => {
   if (!running) $('title').classList.remove('hidden');
 });
 function startRace() {
-  // (out walking about: back in the car first)
-  if (buddy?.onFoot) {
-    buddy.getIn();
-    document.body.classList.remove('on-foot');
-  }
   document.body.classList.remove('in-menu');
   $('race').classList.add('hidden');
   $('results').classList.add('hidden');
@@ -749,19 +743,6 @@ function streetRace() {
 $('btn-popups').addEventListener('click', () => {
   carModel.setPopupsHidden(!carModel.popupsHidden);
   $('btn-popups').classList.toggle('off', carModel.popupsHidden);
-});
-// Get out, ask your friend to ride, get back in.
-$('btn-act').addEventListener('click', () => {
-  const act = $('btn-act').dataset.act;
-  if (act === 'out') {
-    buddy.getOut(carModel, vehicle);
-    document.body.classList.add('on-foot');
-  } else if (act === 'ride') buddy.invite(carModel);
-  else if (act === 'in') {
-    buddy.getIn();
-    document.body.classList.remove('on-foot');
-    rig.snap();
-  }
 });
 $('btn-res-retry').addEventListener('click', startRace);
 $('btn-res-free').addEventListener('click', () => {
@@ -1557,7 +1538,6 @@ let revCar = null;
 let traffic;
 let damage = null;
 let debris = null;
-let buddy = null;
 let lastControls = null;
 let cheerTimer = 0;
 const revExhaust = new ExhaustEvents();
@@ -2417,7 +2397,7 @@ function frame(now) {
     let steps = 0;
     // On foot: the car sits parked (the controls walk you about instead).
     lastControls = controls;
-    const drive = buddy?.onFoot ? { ...controls, throttle: 0, brake: 0.4, handbrake: 1, steer: 0, clutch: false } : race.filter(controls);
+    const drive = race.filter(controls);
     while (accumulator >= DT && steps < MAX_STEPS) {
       vehicle.step(DT, drive);
       barrier.apply(vehicle.body);
@@ -2542,24 +2522,10 @@ function frame(now) {
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
   race.render(dt, alpha, timePreset.lights);
-  if (buddy && running) {
-    if (active && buddy.onFoot) buddy.updateFoot(dt, lastControls || {}, carModel);
-    buddy.update(paused ? 0 : dt, carModel, vehicle, dmgHit ? 0.5 : 0);
-    // The action button: get out (stopped), ask your friend along, get back in.
-    const act = paused ? null : buddy.action(carModel, vehicle, race.active);
-    const b = $('btn-act');
-    if (b.dataset.act !== String(act)) {
-      b.dataset.act = String(act);
-      b.classList.toggle('hidden', !act);
-      b.textContent = { out: 'OUT', ride: 'RIDE?', in: 'IN' }[act] || '';
-      b.setAttribute('aria-label', { out: 'Get out', ride: 'Ask your friend to ride', in: 'Get in' }[act] || '');
-      b.classList.toggle('on', act === 'ride' || act === 'in');
-    }
-  }
   debris?.update(dt);
   {
     // Close behind a street driver: it's on.
-    if (!race.active && race.canChallenge && !buddy?.onFoot) streetRace();
+    if (!race.active && race.canChallenge) streetRace();
     // The pop-up button, on cars with pop-ups.
     const pb = $('btn-popups');
     const pops = carModel.hasPopups;
@@ -2580,7 +2546,6 @@ function frame(now) {
   headlight.target.position.copy(new THREE.Vector3(0, -1.3, 45).applyQuaternion(carModel.root.quaternion).add(carModel.root.position));
   if (window.__touge?.debugCam) window.__touge.debugCam(camera, carModel.root);
   else if (!running) titleCamera(dt);
-  else if (buddy?.onFoot) buddy.placeCamera(camera, dt);
   else rig.update(dt, carModel.root, vehicle.body.linvel());
   sky.update(camera);
   mountain.update(camera.position, timePreset.detailRange, timePreset.groundRange, dt);
@@ -2688,8 +2653,6 @@ async function boot() {
   traffic = new Traffic(scene, world, RAPIER);
   race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune });
   race.onFinish = showResults;
-  // Getting out, and a friend along for the ride.
-  buddy = new Buddy(scene, world, RAPIER, (text) => toast(text, 2.2));
   run.best = race.record?.best ?? null;
   setupOnline();
   // Blob shadow rides under the car, at ground level in the car's own frame.
@@ -2736,7 +2699,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get buddy() { return buddy; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;
