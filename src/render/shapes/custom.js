@@ -298,7 +298,7 @@ function baseFor(part, key) {
   } else if (part.type === 'stock') {
     const all = stockTris(part.model);
     if (!all) return { verts: [], faces: [], meta: [], mirror: [] };
-    if (part.piece == null) tris.push(...all);
+    if (part.piece == null) for (const t of all) tris.push(t);
     else for (const t of stockPieces(part.model)[part.piece]?.tris || []) tris.push(all[t]);
   } else {
     const pos = unitGeometry(part).getAttribute('position');
@@ -760,7 +760,7 @@ export function designPolys(design) {
               const gl = Math.hypot(...gn) || 1;
               if ((gn[0] / gl) * side0 > 0.35 && Math.abs(gn[1] / gl) < 0.7) for (const q of gp) zs.push(q[2]), ys.push(q[1]);
             }
-            const z0 = Math.min(...zs), z1 = Math.max(...zs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+            const z0 = minOf(zs), z1 = maxOf(zs), y0 = minOf(ys), y1 = maxOf(ys);
             // Toward the front of the car is the inner end (0), as on the front face.
             const uv = pts.map((q) => [dir > 0 ? (z1 - q[2]) / (z1 - z0 || 1) : (q[2] - z0) / (z1 - z0 || 1), (q[1] - y0) / (y1 - y0 || 1)]);
             out.decals.push({ tex: part.cornerTex, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
@@ -829,14 +829,34 @@ export function stockPartPolys(part) {
 }
 
 // A CarModel shape descriptor for a design.
+// Smallest / largest of a list (of numbers, or of points by one coordinate), without
+// Math.min(...list): Safari can't take more than about 65,000 arguments in one call, and a
+// sculpted body has far more points than that.
+function minOf(list, k) {
+  let m = Infinity;
+  for (const v of list) {
+    const x = k == null ? v : v[k];
+    if (x < m) m = x;
+  }
+  return m;
+}
+function maxOf(list, k) {
+  let m = -Infinity;
+  for (const v of list) {
+    const x = k == null ? v : v[k];
+    if (x > m) m = x;
+  }
+  return m;
+}
+
 export function customShape(design) {
   const polys = designPolys(design);
   const all = [...polys.paint, ...polys.trim, ...polys.glass, ...polys.head, ...polys.tail, ...polys.grille, ...polys.kidney, ...polys.tailLens].flatMap((p) => p.pts);
   let nose = 2.1;
   let tail = -2.1;
   if (all.length) {
-    nose = Math.max(...all.map((v) => v[2]));
-    tail = Math.min(...all.map((v) => v[2]));
+    nose = maxOf(all, 2);
+    tail = minOf(all, 2);
   }
   const body = polys.paint.length ? polys.paint.flatMap((p) => p.pts) : all;
   // How wide the body is near a point along it (for the number boards on the doors).
@@ -869,10 +889,9 @@ export function customShape(design) {
     if (!hw) hw = 0.8;
     const side = pts.filter(([x]) => Math.abs(x) > hw - 0.15);
     const mid = pts.filter(([x]) => Math.abs(x) < 0.35);
-    const ys = (list) => list.map((q) => q[1]);
-    const bottom = side.length ? Math.min(...ys(side)) : 0.3;
-    const belt = side.length ? Math.max(...ys(side)) : 0.8;
-    const top = mid.length ? Math.max(...ys(mid)) : Math.max(belt, 0.8);
+    const bottom = side.length ? minOf(side, 1) : 0.3;
+    const belt = side.length ? maxOf(side, 1) : 0.8;
+    const top = mid.length ? maxOf(mid, 1) : Math.max(belt, 0.8);
     const s = { hw, hwBelt: hw, bottom, belt, top, rub: Math.max(bottom + 0.02, 0.47) };
     cut.set(key, s);
     return s;
@@ -890,10 +909,10 @@ export function customShape(design) {
       // Its outline's bounding box: the centre and (half the width) the radius.
       const xs = L.pts.map((q) => q[0]);
       const ys = L.pts.map((q) => q[1]);
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
       return [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0 + (y1 - y0)) / 4];
     }),
-    lampZ: polys.lamps.size ? Math.max(...[...polys.lamps.values()].flatMap((L) => L.pts.map((q) => q[2]))) : undefined,
+    lampZ: polys.lamps.size ? maxOf([...polys.lamps.values()].flatMap((L) => L.pts), 2) : undefined,
     section,
     nose,
     tail,
