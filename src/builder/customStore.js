@@ -21,7 +21,16 @@ let cache = null; // the cars, once loaded
 let draft = null; // the builder's last unsaved car
 let db = null;
 
-function openDb() {
+// (Safari on iPhone sometimes never answers the first open: give up after a moment and try again)
+const within = (ms, promise) => Promise.race([promise, new Promise((_, fail) => setTimeout(() => fail(new Error('timeout')), ms))]);
+async function openDb() {
+  try {
+    return await within(1500, openDbOnce());
+  } catch {
+    return await within(2500, openDbOnce());
+  }
+}
+function openDbOnce() {
   return new Promise((ok, fail) => {
     const req = indexedDB.open('touge-cars', 1);
     req.onupgradeneeded = () => {
@@ -52,16 +61,16 @@ export async function initStore() {
   try {
     db = await openDb();
     const tx = db.transaction(['designs', 'kv'], 'readonly');
-    const all = await new Promise((ok, fail) => {
+    const all = await within(3000, new Promise((ok, fail) => {
       const r = tx.objectStore('designs').getAll();
       r.onsuccess = () => ok(r.result);
       r.onerror = () => fail(r.error);
-    });
-    draft = await new Promise((ok) => {
+    }));
+    draft = await within(3000, new Promise((ok) => {
       const r = tx.objectStore('kv').get('draft');
       r.onsuccess = () => ok(r.result || null);
       r.onerror = () => ok(null);
-    });
+    }));
     // Move anything still in localStorage over (it wins only for cars IndexedDB doesn't have).
     const old = readLocal(STORE_KEY);
     const oldDraft = readLocal(DRAFT_KEY);
@@ -72,7 +81,7 @@ export async function initStore() {
       const w = db.transaction(['designs', 'kv'], 'readwrite');
       for (const d of moved) w.objectStore('designs').put(d);
       if (draft) w.objectStore('kv').put(draft, 'draft');
-      await done(w);
+      await within(5000, done(w));
     }
     if (old || oldDraft) {
       localStorage.removeItem(STORE_KEY);
