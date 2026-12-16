@@ -91,7 +91,7 @@ export const RIVALS = {
 // A street driver met on the mountain: one of the everyday cars, with exactly your performance
 // upgrades (engine, gearbox, suspension, tyres, brakes), on random aftermarket wheels, never a
 // body kit. tune: your setup.
-const STREET_CARS = ['e30', 'civic', 's13'];
+const STREET_CARS = ['e30', 'civic', 's13', 'rx7'];
 const STREET_WHEELS = ['watanabe', 'e88', 'rpf1', 'te37'];
 const LOOKS_ONLY = ['frontLip', 'sideSkirts', 'diffuser', 'wing', 'widebody', 'hood', 'mirrors', 'flareColor', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'livery', 'stripes', 'twoTone', 'banner', 'numbers', 'towHook', 'hoodPins', 'paint', 'wheel', 'wheelColor', 'finalDrive', 'plateText', 'plateStyle'];
 export function streetRival(tune) {

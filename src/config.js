@@ -1,6 +1,7 @@
 import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
+import { MY_RX7 } from './builder/myRx7.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -267,7 +268,69 @@ const E30M3 = {
   sound: 's14',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13 };
+// Mazda RX-7 (FC3S, 1989 GTU): 13B two-rotor, 160 hp at 7,000 rpm and 140 lb-ft at 4,000, a
+// 7,500 rpm redline; front-mid engine behind the axle for near 50:50 balance, a light,
+// quick-revving rotor pack and little engine braking.
+const RX7 = {
+  ...E30,
+  id: 'rx7',
+  // The FC body you built in the Car Builder.
+  shape: MY_RX7.id,
+  design: MY_RX7,
+  name: '1989 Mazda RX-7',
+  blurb: 'A 2,700 lb, pop-up-headlight FC with a 1.3 L 13B two-rotor making 160 hp and 140 lb-ft: smooth, light and happy to rev to 7,500 rpm, with the rotary brap.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  mass: 1300, // with driver and fuel
+  halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
+  centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
+  inertia: { x: 1500, y: 1800, z: 440 },
+  dragArea: 0.53, // Cd 0.31 x 1.7 m2
+  wheelbase: 2.28,
+  trackFront: 1.467,
+  trackRear: 1.465,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.0,
+  wheelRadius: 0.305, // 205/60 R15
+  wheelWidth: 0.205,
+  maxSteer: (36 * Math.PI) / 180,
+  engine: {
+    idleRpm: 790, // settles about 40 rpm lower: a 750 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 7500,
+    limiterRpm: 7600,
+    limiterResumeRpm: 7300,
+    stallRpm: 450,
+    inertia: 0.13, // rotors and a light flywheel: revs climb and fall quickly
+    torqueCurve: [
+      [0, 90],
+      [800, 120],
+      [1500, 140],
+      [2500, 160],
+      [3500, 182],
+      [4000, 190],
+      [5000, 188],
+      [6000, 178],
+      [7000, 163],
+      [7500, 150],
+      [8000, 125],
+    ],
+    frictionTorque: 14,
+    frictionPerRpm: 0.005, // a rotary has little engine braking
+  },
+  gears: [3.475, 2.002, 1.366, 1.0, 0.711],
+  reverse: 3.493,
+  finalDrive: 4.1,
+  clutchTorque: 300,
+  brakeTorqueFront: 1750,
+  brakeTorqueRear: 850,
+  handbrakeTorque: 1850,
+  paint: 0xe22400, // red, as built
+  engineName: '13B',
+  engineKg: 125,
+  sound: 'rotary13b',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {

@@ -260,6 +260,43 @@ ENGINES.b16 = { ...ENGINES.k20, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)',
   zing: { ...ENGINES.k20.zing, from: 3200, to: 6600, base: 0.45 },
   rasp: [1500, 0.04, 15] };
 
+// Mazda 13B two-rotor Wankel (FC RX-7): the brap.
+ENGINES.rotary13b = {
+    label: 'Mazda 13B two-rotor Wankel',
+    // Each rotor has three faces and each face fires once every three turns of the eccentric
+    // shaft, so the rotors fire twice per shaft turn (pitch = rpm / 30, like a four-cylinder),
+    // but the full pattern only repeats every 1,080 deg: 6 "faces" here, rotors alternating.
+    cycleDeg: 1080,
+    firing: ['1A', '2A', '1B', '2B', '1C', '2C'],
+    angles: [0, 180, 360, 540, 720, 900],
+    bank: [0, 1, 0, 1, 0, 1],                 // front rotor, rear rotor
+    cylGain: [1.0, 0.93, 1.05, 0.96, 0.94, 1.04], // faces and apex seals never seal quite alike
+    cylTiming: [0, 1.5, -1, 2, -1.5, 0.5],
+    idleRpm: 750, redline: 7500, crankFlare: 1500, starterRatio: 11, // the game's RX-7 idles at 750
+    dual: false,                               // short manifold into one pipe
+    header: [0.0009, 0.0012], pipe: [3.0, 3.0], pipeRefl: 0.45,
+    // Tuned against a recording of an FD RX-7 idling (used only for measurements): a very
+    // regular brap once every three shaft turns, energy at 60-500 Hz, little sub.
+    width: [14, 4], tail: 160, pulseSharp: 0.15, // the port opens fast (14 deg), the gas flows on
+    raspFloor: 0.3,                            // a little rasp even at idle
+    // zing: the clean, high rotary note, locked to the rotors. Harmonics of the firing
+    // frequency (rpm / 30), quiet at idle and strongest from about 6,500 rpm
+    zing: { harmonics: [[3, 1], [4, 0.8], [5, 0.45], [6, 0.3]], level: 0.55, from: 1500, to: 6500 },
+    pump: 0.14, jitter: 0.03, idleJitter: 0.03, lope: [0.004, 0.002], scatter: 1,
+    baseLope: 0.45,                            // even a stock 13B idles choppy
+    // one strong brap per 1,080 deg (repeats every cycle, both halves the same)
+    chop: [1.35, 1.2, 0.72, 0.8, 0.85, 0.75, 1.35, 1.2, 0.72, 0.8, 0.85, 0.75],
+    sizzle: 0.6, idleNoise: 2.0, tick: 0, intakeLag: 360, popMul: 1.0, hitTail: 70,
+    subMin: 60,                                // 27 Hz firing at idle: the brap lives above it
+    idleHitScale: 1.5,                         // pipes make a bigger difference at idle
+    muff: [1100, 900, 0.1, 3200, 1600], body: [112, 5], drone: [170, 3.5],
+    stumble: 0,                                // a rotary's brap is metronome-regular
+    mid: [290, 6],                             // third pipe resonance heard on the reference
+    rasp: [1300, 0.2, 0.8], rumble: [300, 0.06, 1.0], intake: [600, 0.12, 0.25],
+    itb: { level: 1.6, width: 0.6, roarBand: [250, 1800] }, // shorter gulps: its note is low and pure
+    level: 1.3, post: 0.62,                    // driven harder, then turned down: rounder thumps
+  };
+
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
 // degrees, so each trumpet's gulp ends as the next begins: short, separate gulps with hard edges,
