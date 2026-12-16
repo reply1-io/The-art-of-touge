@@ -12,7 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
 import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh, bakeCut } from '../render/shapes/custom.js';
-import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
+import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
 
@@ -49,7 +49,7 @@ try {
   // car-builder.html?start=s13 (or civic, e30, plain) opens a fresh car of that kind.
   const start = new URLSearchParams(location.search).get('start');
   // ?start=mym3 opens the game's own My M3, exactly as it ships, to carry on from.
-  design = (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
+  design = (start && blank(start)) || loadDraft() || blank();
 } catch {
   design = blank();
 }
@@ -65,11 +65,7 @@ function remember() {
   redoStack.length = 0; // a new change: what was undone can't be redone any more
 }
 function saveDraft() {
-  try {
-    localStorage.setItem(DRAFT, JSON.stringify(design));
-  } catch {
-    // The draft just isn't kept between visits.
-  }
+  keepDraft(design);
 }
 
 // ---------- Scene ----------
@@ -1956,21 +1952,21 @@ $('b-view').onclick = () => {
   camera.position.set(...VIEWS[view]).sub(controls.target).setLength(fitDist()).add(controls.target);
 };
 
-function store() {
+async function store() {
   if (!design.name.trim()) design.name = 'My car';
   if (!design.parts.length) {
     toast('Add some shapes first');
     return false;
   }
-  if (!saveDesign(JSON.parse(JSON.stringify(design)))) {
-    toast('Could not save: storage is full or blocked');
+  if (!(await saveDesign(design))) {
+    toast('Could not save: the browser refused. Tap CODE, then COPY, to keep it');
     return false;
   }
   return true;
 }
-$('b-save').onclick = () => store() && toast(`Saved "${design.name}" to your garage`);
-$('b-drive').onclick = () => {
-  if (!store()) return;
+$('b-save').onclick = async () => (await store()) && toast(`Saved "${design.name}" to your garage`);
+$('b-drive').onclick = async () => {
+  if (!(await store())) return;
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS)) || {};
     s.car = design.id;
@@ -1980,19 +1976,16 @@ $('b-drive').onclick = () => {
   }
   location.href = './index.html';
 };
-$('b-back').onclick = () => {
-  autosave();
+$('b-back').onclick = async () => {
+  await autosave();
   location.href = './index.html';
 };
 // Closing the builder (leaving it, switching away, closing the tab) saves the car to MY CARS.
 function autosave() {
+  flushDraft();
   if (!design?.parts?.length) return;
   if (!design.name.trim()) design.name = 'My car';
-  try {
-    saveDesign(JSON.parse(JSON.stringify(design)));
-  } catch {
-    // (storage full or blocked: the draft is still kept)
-  }
+  return saveDesign(design).catch(() => false);
 }
 window.addEventListener('pagehide', autosave);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && autosave());
@@ -2000,8 +1993,8 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 if (STANDALONE) {
   $('b-back').style.display = 'none';
   $('b-drive').textContent = 'ADD TO GAME';
-  $('b-drive').onclick = () => {
-    if (!store()) return;
+  $('b-drive').onclick = async () => {
+    if (!(await store())) return;
     const code = JSON.stringify(design);
     modal(`<div class="row"><strong style="flex:1">ADD "${''}" TO THE GAME</strong></div>
       <p>Tap COPY, then paste it into the chat with Claude. Claude builds it into Art of Touge for good, in your garage on every device.</p>
@@ -2068,8 +2061,7 @@ $('b-cars').onclick = () => {
         b.classList.add('go');
         return;
       }
-      deleteDesign(d.id);
-      $('b-cars').onclick();
+      deleteDesign(d.id).then(() => $('b-cars').onclick());
     };
 };
 $('b-code').onclick = () => {
