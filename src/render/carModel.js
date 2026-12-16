@@ -5,6 +5,7 @@ import { sagPositions, breakAero, brokenOverlays } from './damageFx.js';
 import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
 import { buildAero, archOf } from './aero.js';
+import { MY_RX7 } from '../builder/myRx7.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -1214,7 +1215,7 @@ export class CarModel {
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
     if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor].join('|');
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor, tune.roofWing, tune.popups, tune.roofColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
@@ -1226,7 +1227,12 @@ export class CarModel {
         this.archCut = tune.widebody === true; // (custom fenders are the kit's own)
         this.#refreshBody();
       }
-      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
+      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof(), this.headMat);
+      // (kit lamps are new meshes: make the lamp glows again)
+      if (this.glows) {
+        for (const g of [...this.glows.head, ...this.glows.tail]) g.parent?.remove(g);
+        this.glows = null;
+      }
       this.body.add(this.aeroGroup);
       breakAero(this.aeroGroup, this.damageNow, this.shape, null);
     }
@@ -1240,12 +1246,18 @@ export class CarModel {
     }
     // An exhaust hood (the EF Civic's) takes the place of the tailpipe: the flames come out of
     // its pipe, pointing up.
+    // The RX-7's custom rear bumper has its own chrome tips: the flames come out of those.
     const hoodPipe = tune.hood === 'custom' && this.shape.hoodPipe;
-    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : 'tail'}`;
+    const kitTips = !hoodPipe && tune.diffuser === 'track' && this.shape.id === MY_RX7.id;
+    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' : 'tail'}`;
     if (this.pipeKey !== pipeKey) {
       this.pipeKey = pipeKey;
       this.#buildPipe(tune.exhaust || 'stock');
-      this.pipe.visible = !hoodPipe;
+      this.pipe.visible = !hoodPipe && !kitTips;
+      if (kitTips) {
+        this.flameGroup.position.set(0.553, 0.238, -1.9);
+        this.tipRadius = 0.06;
+      }
       if (hoodPipe) {
         this.flameGroup.position.set(...hoodPipe);
         this.flameGroup.rotation.set(Math.PI / 2, 0, 0);

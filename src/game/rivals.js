@@ -93,7 +93,7 @@ export const RIVALS = {
 // body kit. tune: your setup.
 const STREET_CARS = ['e30', 'civic', 's13', 'rx7'];
 const STREET_WHEELS = ['watanabe', 'e88', 'rpf1', 'te37'];
-const LOOKS_ONLY = ['frontLip', 'sideSkirts', 'diffuser', 'wing', 'widebody', 'hood', 'mirrors', 'flareColor', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'livery', 'stripes', 'twoTone', 'banner', 'numbers', 'towHook', 'hoodPins', 'paint', 'wheel', 'wheelColor', 'finalDrive', 'plateText', 'plateStyle'];
+const LOOKS_ONLY = ['roofWing', 'popups', 'roofColor', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'widebody', 'hood', 'mirrors', 'flareColor', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'livery', 'stripes', 'twoTone', 'banner', 'numbers', 'towHook', 'hoodPins', 'paint', 'wheel', 'wheelColor', 'finalDrive', 'plateText', 'plateStyle'];
 export function streetRival(tune) {
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const car = CARS[pick(STREET_CARS)];
@@ -101,7 +101,7 @@ export function streetRival(tune) {
   for (const k of LOOKS_ONLY) delete mine[k];
   // (grip: a local who drives this road every night: car control worth a good bit more grip than
   // the tyres alone give a newcomer, like the Hard rival)
-  const setup = { ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, ...mine, frontLip: 'none', sideSkirts: false, diffuser: false, wing: 'none', widebody: false, hood: 'stock', mirrors: 'stock', grip: 1.4 };
+  const setup = { ...TUNABLE_DEFAULTS, ...car.tuneDefaults, finalDrive: car.finalDrive, ...mine, frontLip: 'none', sideSkirts: false, diffuser: false, wing: 'none', widebody: false, hood: 'stock', mirrors: 'stock', roofWing: 'none', popups: 'stock', grip: 1.4 };
   const wheel = pick(STREET_WHEELS);
   const colors = Object.keys((WHEELS[wheel] || {}).colors || { silver: 1 });
   const look = { paint: pick(PAINTS)[1], wheel, wheelColor: pick(colors), number: 0, numbers: false, livery: [], stripes: 'none', twoTone: 'none', banner: 'none' };

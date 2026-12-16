@@ -618,7 +618,10 @@ export const TUNABLE_DEFAULTS = {
   mirrorColor: '',
   hoodPins: false,
   hood: 'stock', // 'stock' | 'custom' (the S13's custom kit)
-  mirrors: 'stock', // 'stock' | 'custom' (the Civic's custom kit)
+  mirrors: 'stock',
+  roofWing: 'none', // 'none' | 'custom' (the RX-7's roof spoiler)
+  popups: 'stock', // 'stock' | 'sleepy' (the RX-7's half-raised pop-up headlights)
+  roofColor: '', // 'stock' | 'custom' (the Civic's custom kit)
   widebody: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
