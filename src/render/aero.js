@@ -144,7 +144,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       [t.diffuser === 'track' && kit.trackRear ? kit.trackRear : t.diffuser === 'custom' ? kit.rear : null, t.rearColor],
       [t.roofWing === 'custom' && kit.roof ? kit.roof : null, t.roofColor],
       // Pop-up headlights (the RX-7): its own, or the sleepy half-raised ones.
-      [t.popups === 'sleepy' && kit.sleepy ? kit.sleepy : kit.stockLights || null, ''],
+      [t.popups === 'sleepy' && kit.sleepy ? kit.sleepy : kit.stockLights || null, '', 'popup'],
       [t.hood === 'custom' && kit.hood ? kit.hood : null, t.hoodColor],
       [t.widebody === 'custom' && kit.fenders ? kit.fenders : null, t.flareColor],
       [wing, t.wingColor],
@@ -168,6 +168,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
     ];
     // Holes in the body (the S13's exhaust openings) go through the kit too.
     const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];
+    let tag = null; // (the pop-ups are tagged, so the pop-up button can take them off)
     const mesh = (list, mat, white) => {
       const pos = [];
       const col = [];
@@ -184,10 +185,12 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = true;
+      if (tag) m.userData[tag] = true;
       g.add(m);
     };
-    for (const [parts, color] of groups) {
+    for (const [parts, color, kind] of groups) {
       if (!parts?.length) continue;
+      tag = kind || null;
       const polys = designPolys({ parts: [...parts, ...cuts] });
       // Its own colour: the body paint, recoloured.
       let mat = paintMat;

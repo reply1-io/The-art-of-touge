@@ -738,14 +738,18 @@ function startRace() {
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
-// The horn, any time. Honk at a street driver close ahead and it's a race to the bottom.
-function honk() {
-  audio.horn();
+// Get close behind a street driver and it's a race to the bottom.
+function streetRace() {
   if (!race.challenge()) return;
+  audio.horn();
   run.phase = 'race';
   run.time = 0;
 }
-$('btn-challenge').addEventListener('click', honk);
+// Pop-up headlights off (and back on), on cars that have them.
+$('btn-popups').addEventListener('click', () => {
+  carModel.setPopupsHidden(!carModel.popupsHidden);
+  $('btn-popups').classList.toggle('off', carModel.popupsHidden);
+});
 // Get out, ask your friend to ride, get back in.
 $('btn-act').addEventListener('click', () => {
   const act = $('btn-act').dataset.act;
@@ -1626,8 +1630,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Backspace') resetCar();
   if (e.code === 'KeyT') recoverCar();
   if (e.code === 'KeyC') $('btn-cam').click();
-  // The horn (H): honk at a street driver ahead and it's a race.
-  if (e.code === 'KeyH' && running && !paused) honk();
+  // The horn (H).
+  if (e.code === 'KeyH' && running && !paused) audio.horn();
   if (e.code === 'Backquote') tuning.toggle();
 });
 document.addEventListener('visibilitychange', () => {
@@ -2554,10 +2558,12 @@ function frame(now) {
   }
   debris?.update(dt);
   {
-    // The horn glows while there's a street driver close ahead to honk at.
-    const b = $('btn-challenge');
-    const hot = !race.active && !!race.canChallenge;
-    if (hot !== b.classList.contains('on')) b.classList.toggle('on', hot);
+    // Close behind a street driver: it's on.
+    if (!race.active && race.canChallenge && !buddy?.onFoot) streetRace();
+    // The pop-up button, on cars with pop-ups.
+    const pb = $('btn-popups');
+    const pops = carModel.hasPopups;
+    if (pops === pb.classList.contains('hidden')) pb.classList.toggle('hidden', !pops);
   }
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);

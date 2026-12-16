@@ -1235,6 +1235,7 @@ export class CarModel {
       }
       this.body.add(this.aeroGroup);
       breakAero(this.aeroGroup, this.damageNow, this.shape, null);
+      this.setPopupsHidden(this.popupsHidden);
     }
     if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
     if (this.clay) {
@@ -1282,6 +1283,17 @@ export class CarModel {
       w.camber.rotation.z = (w.side * deg * Math.PI) / 180;
     }
     this.wheelKey = key;
+  }
+
+  // The pop-up headlights (the RX-7's), taken off with the pop-up button until it's hit again.
+  setPopupsHidden(hidden) {
+    this.popupsHidden = !!hidden;
+    this.hasPopups = false;
+    this.aeroGroup?.traverse((o) => {
+      if (!o.userData.popup) return;
+      this.hasPopups = true;
+      o.visible = !this.popupsHidden;
+    });
   }
 
   setLights(on, braking) {

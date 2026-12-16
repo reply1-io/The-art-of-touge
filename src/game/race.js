@@ -172,12 +172,7 @@ export class Race {
     this.bot.step(dt, input);
     this.botBarrier.apply(this.bot.body);
     // Close behind it (and a good stretch of road left): you can call it out.
-    const could = this.canChallenge;
     this.canChallenge = gap > 2 && gap < 12 && road.finishIndex - this.botQ.index > 120;
-    if (this.canChallenge && !could && !this.told) {
-      this.told = true;
-      this.toast(`Look, ${this.cruiseName} is driving, honk to race them to the bottom.`, 3.5);
-    }
     // Gone: you left it far behind, it got away, or it reached the bottom.
     if (gap < -120 || gap > 600 || this.botQ.index >= road.finishIndex - 10) this.endCruise();
   }
@@ -192,7 +187,7 @@ export class Race {
     }
   }
 
-  // Honk at the car ahead: it's on. It pushes the car to the limit from here to the bottom,
+  // Get close behind the car ahead: it's on. It pushes the car to the limit from here to the bottom,
   // on the racing line, with everything a touge driver knows.
   challenge() {
     if (!this.cruising || !this.canChallenge) return false;

@@ -190,9 +190,10 @@ body {
 
 #clutch {
   position: absolute;
-  left: calc(5vw + var(--sl));
+  /* As wide as the left and right buttons together. */
+  left: calc(3vw + var(--sl));
   bottom: calc(32vh + var(--sb));
-  width: 20vw;
+  width: 32.5vw;
   height: 14vh;
   /* The fill shows how far the clutch is engaged. */
   background: linear-gradient(to right, rgba(255, 140, 26, 0.32) var(--engaged, 100%), rgba(6, 6, 8, 0.55) var(--engaged, 100%));
@@ -2675,15 +2676,6 @@ body.pad #steer {
   color: var(--accent);
 }
 
-/* The horn: beside the clutch, like the other driving buttons. */
-#btn-challenge {
-  position: absolute;
-  left: calc(5vw + 20vw + 2vw + var(--sl));
-  bottom: calc(32vh + var(--sb));
-  width: 11vw;
-  height: 14vh;
-}
-
 /* Photo mode: the gallery of shots you've taken. */
 #replay #photo-bar #ph-gallery {
   height: 40px;
@@ -2772,10 +2764,10 @@ body.pad #steer {
   gap: 10px;
 }
 
-/* Get out / ride / get in: above the horn. */
+/* Get out / ride / get in: above the clutch. */
 #btn-act {
   position: absolute;
-  left: calc(5vw + 20vw + 2vw + var(--sl));
+  left: calc(3vw + var(--sl));
   bottom: calc(32vh + 14vh + 2vh + var(--sb));
   width: 11vw;
   height: 12vh;
@@ -2788,5 +2780,6 @@ body.pad #steer {
 body.on-foot #clutch,
 body.on-foot #shifter,
 body.on-foot #dr,
-body.on-foot #handbrake,
-body.on-foot #btn-challenge { visibility: hidden; }
+body.on-foot #handbrake { visibility: hidden; }
+#btn-popups.hidden { display: none; }
+#btn-popups.off svg { opacity: 0.45; }
