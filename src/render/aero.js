@@ -228,7 +228,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
             const [a, b] = n[0] >= n[1] && n[0] >= n[2] ? [2, 1] : n[1] >= n[2] ? [0, 2] : [0, 1];
             for (const q of tri) {
               pos.push(...q);
-              uv.push(q[a] * 1.0, q[b] * 2.7);
+              uv.push(q[a] * 5, q[b] * 13.5); // (a fine weave: five times smaller than the plain pieces)
             }
           }
         if (pos.length) {
