@@ -20,6 +20,7 @@ const DEFAULTS = {
   camera: 'chase', // 'chase' | 'locked' | 'cockpit' | 'bumper'
   sound: true,
   steering: 'buttons', // 'buttons' | 'slider'
+  steerFeel: 1, // how aggressive the steering is: 0.6 gentle .. 1.7 very sharp
   shifter: 'drag', // 'drag' | 'tap'
   vhs: true,
   picture: 'sharp', // 'sharp' | 'retro'

@@ -202,7 +202,8 @@ export class Vehicle {
     // Less lock at speed, but the full lock comes back while the car is sliding so you can countersteer.
     const sliding = clamp((Math.abs(this.slideAngle) - 0.08) / 0.25, 0, 1);
     const falloff = t.steerSpeedFalloff * (1 - sliding) * clamp(Math.abs(fwdSpeed) / 38, 0, 1);
-    let lock = s.maxSteer * t.steering * (1 - falloff);
+    const feel = this.steerFeel ?? 1; // the Steering feel setting
+    let lock = s.maxSteer * t.steering * feel * (1 - falloff);
     // At speed, full steering asks for the angle where the front tyres grip hardest (the corner the
     // car can actually make, plus the tyre's peak slip angle) instead of scrubbing them sideways.
     if (!sliding || sliding < 1) {
@@ -210,7 +211,7 @@ export class Vehicle {
       const v = Math.abs(fwdSpeed);
       const rMin = (v * v) / (tyreNow.mu * (t.grip ?? 1) * G) + 0.01;
       const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.45;
-      lock = Math.min(lock, best + (s.maxSteer - best) * sliding);
+      lock = Math.min(lock, (best + (s.maxSteer - best) * sliding) * Math.max(1, feel));
     }
     const wheelInput = clamp(input.steer, -1, 1);
     let target = -wheelInput * Math.min(lock, s.maxSteer * 1.2);
@@ -220,7 +221,7 @@ export class Vehicle {
       const travel = clamp(Math.atan2(frontLateral, Math.abs(fwdSpeed)), -s.maxSteer, s.maxSteer);
       target += (1 - Math.abs(wheelInput)) * travel * 0.55;
     }
-    const rate = 5 * dt;
+    const rate = 5 * feel * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
     for (const w of this.wheels) {

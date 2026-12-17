@@ -333,6 +333,8 @@ function renderChoices() {
           ? [[true, 'On'], [false, 'Off']]
           : key === 'steering'
             ? [['buttons', 'Buttons'], ['slider', 'Slider']]
+            : key === 'steerFeel'
+            ? [[0.6, 'Gentle'], [1, 'Normal'], [1.35, 'Sharp'], [1.7, 'Very sharp']]
             : key === 'stage'
             ? [[-1, 'Full route'], ...(TRACKS[settings.map]?.stages || []).map((st, k) => [k, `${k + 1}. ${st.name}`])]
             : key === 'money'
@@ -397,6 +399,9 @@ function applySettings() {
   pausedFrameDrawn = false; // redraw the frozen picture with the new look
   $('vhs').classList.toggle('off', !settings.vhs);
   $('controls').dataset.steering = settings.steering;
+  // How aggressive the steering is: how far and how fast the front wheels turn.
+  if (vehicle) vehicle.steerFeel = settings.steerFeel ?? 1;
+  input.steerFeel = settings.steerFeel ?? 1;
   shifter?.setMode(settings.shifter);
   if (vehicle && vehicle.mode !== settings.mode) {
     vehicle.setMode(settings.mode);
@@ -2620,6 +2625,7 @@ async function boot() {
   mountain = new Mountain(world, scene, settings.map, settings.stage ?? -1);
   vehicle = new Vehicle(world, CAR, tune, settings.mode);
   vehicle.surfaceOf = mountain.layout.surfaceOf;
+  vehicle.steerFeel = settings.steerFeel ?? 1;
   // Guardrails are a cushion, not a wall: see physics/barrier.js.
   const railQ = {};
   barrier = new SoftBarrier((x, z, out) => {
