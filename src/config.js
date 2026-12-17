@@ -2,6 +2,7 @@ import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
+import { MY_F355 } from './builder/myF355.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -330,7 +331,68 @@ const RX7 = {
   sound: 'rotary13b',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7 };
+// Ferrari F355 Berlinetta (1995): F129B 3.5 L V8, five valves a cylinder, 375 hp at 8,250 rpm
+// and 268 lb-ft at 6,000, an 8,500 rpm redline; mid-engined, six-speed gated manual.
+const F355 = {
+  ...E30,
+  id: 'f355',
+  // The F355 body you built in the Car Builder.
+  shape: MY_F355.id,
+  design: MY_F355,
+  name: '1995 Ferrari F355',
+  blurb: 'A mid-engined, 3,200 lb Berlinetta with a 3.5 L F129B V8: five valves a cylinder, 375 hp at 8,250 rpm, a gated six-speed and an 8,500 rpm redline.',
+  tuneDefaults: { diff: 'lsd', rim: 18, profile: 40 },
+  mass: 1470, // with driver and fuel
+  halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
+  centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
+  inertia: { x: 1700, y: 1950, z: 480 },
+  dragArea: 0.62, // Cd 0.33 x 1.88 m2
+  wheelbase: 2.28,
+  trackFront: 1.557,
+  trackRear: 1.565,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.0,
+  wheelRadius: 0.32, // 225/40 and 265/40 ZR18
+  wheelWidth: 0.245,
+  maxSteer: (34 * Math.PI) / 180,
+  engine: {
+    idleRpm: 950,
+    idleMaxThrottle: 0.25,
+    redline: 8500,
+    limiterRpm: 8600,
+    limiterResumeRpm: 8300,
+    stallRpm: 500,
+    inertia: 0.16, // a flat-plane V8 with titanium rods: quick to rev
+    torqueCurve: [
+      [0, 150],
+      [1000, 210],
+      [2000, 250],
+      [3000, 285],
+      [4000, 315],
+      [5000, 340],
+      [6000, 363],
+      [7000, 355],
+      [8250, 322],
+      [8500, 305],
+      [9000, 260],
+    ],
+    frictionTorque: 20,
+    frictionPerRpm: 0.006,
+  },
+  gears: [3.077, 2.118, 1.522, 1.161, 0.928, 0.783],
+  reverse: 2.67,
+  finalDrive: 4.3,
+  clutchTorque: 480,
+  brakeTorqueFront: 2300,
+  brakeTorqueRear: 1500,
+  handbrakeTorque: 1900,
+  paint: 0xffab01, // Giallo Modena, as built
+  engineName: 'F129B',
+  engineKg: 175,
+  sound: 'rotary13b', // (for now: its own sound is coming)
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {

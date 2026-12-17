@@ -2,6 +2,7 @@ import { MY_M3 } from './myM3.js';
 import { MY_S13 } from './myS13.js';
 import { MY_CIVIC } from './myCivic.js';
 import { MY_RX7 } from './myRx7.js';
+import { MY_F355 } from './myF355.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
@@ -31,6 +32,7 @@ function blank(start = 'e30') {
   // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
   if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's own FC RX-7 body, as it ships.
+  if (start === 'f355') return { ...structuredClone(MY_F355), id: newId(), name: 'F355 kit' };
   if (start === 'rx7' || start === 'myrx7') return { ...structuredClone(MY_RX7), id: newId(), name: 'RX-7 kit' };
   // The game's own EF Civic body, as it ships.
   if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), parts: structuredClone([...MY_CIVIC.parts, ...CIVIC_KIT.stockFront, ...CIVIC_KIT.stockSide, ...CIVIC_KIT.stockFenders, ...CIVIC_KIT.stockHood, ...CIVIC_KIT.stockWing, ...CIVIC_KIT.stockMirrors]), id: newId(), name: 'Civic SiR kit' };
@@ -2030,7 +2032,7 @@ $('b-cars').onclick = () => {
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
+      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         remember();
