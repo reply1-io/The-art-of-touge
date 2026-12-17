@@ -1,12 +1,16 @@
 import { loadDesigns } from './builder/customStore.js';
+import { MY_M3 } from './builder/myM3.js';
+import { MY_S13 } from './builder/myS13.js';
+import { MY_RX7 } from './builder/myRx7.js';
+import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
 
 const E30 = {
   id: 'e30',
   shape: 'e30',
-  name: 'BMW E30 325i',
-  blurb: '2.5 straight-six, 170 hp, 6,500 rpm. Heavier nose, smooth and torquey: easy to balance.',
+  name: '1987 BMW 325i',
+  blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
@@ -73,19 +77,21 @@ const E30 = {
   sound: 'm20',
 };
 
-// Honda Civic Si hatchback (EF, 1988-91): D16A6 1.6 SOHC 16-valve, 108 hp at 6,000 rpm, about
-// 950 kg. Light, short and eager, with a revvy four and short gearing. (The real car drives its
+// Honda Civic SiR hatchback (EF9, 1989-91, Japan): B16A 1.6 DOHC VTEC, 160 PS at 7,600 rpm and
+// 150 N m at 7,000, revving to 8,200; about 990 kg. Light, short and eager, with close gearing. (The real car drives its
 // front wheels, like here.)
 const CIVIC = {
   ...E30,
   id: 'civic',
-  shape: 'civic',
-  name: 'Honda Civic Si (EF)',
+  // The EF body you built in the Car Builder.
+  shape: MY_CIVIC.id,
+  design: MY_CIVIC,
+  name: '1989 Honda Civic SiR',
   drive: 'fwd', // front-wheel drive
   // As it comes: an open front diff, and more of the braking up front (the nose carries the weight).
   tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
-  blurb: '1.6 SOHC four, 108 hp, front-wheel drive. Featherweight and darty: pulls itself through corners, tucks in when you lift.',
-  mass: 980,
+  blurb: 'An overlooked, 2,200 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L B16A DOHC VTEC four-cylinder under the hood that makes 158 hp and 111 lb-ft of torque and screams to 8,200 rpm.',
+  mass: 1040, // the SiR (EF9): 990 kg, plus driver and fuel
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
   inertia: { x: 1150, y: 1400, z: 380 },
@@ -102,40 +108,43 @@ const CIVIC = {
   engine: {
     idleRpm: 795, // settles about 45 below: a 750 rpm idle
     idleMaxThrottle: 0.25,
-    redline: 6800,
-    limiterRpm: 7200,
-    limiterResumeRpm: 6950,
-    stallRpm: 430,
+    redline: 8000,
+    limiterRpm: 8200,
+    limiterResumeRpm: 7950,
+    stallRpm: 450,
     inertia: 0.11, // a light little four: quick to rev
-    // rpm -> N m at full throttle (D16A6: 108 hp at 6,000, 136 N m at 5,000)
+    // rpm -> N m at full throttle (B16A: 160 PS at 7,600, 150 N m at 7,000; VTEC's high cam
+    // takes over at about 5,500)
     torqueCurve: [
-      [0, 70],
-      [800, 95],
-      [1500, 108],
-      [2500, 118],
-      [3500, 126],
-      [4500, 133],
-      [5000, 136],
-      [5800, 132],
-      [6300, 124],
-      [6800, 114],
-      [7200, 104],
-      [7600, 88],
+      [0, 65],
+      [800, 90],
+      [1500, 104],
+      [2500, 117],
+      [3500, 125],
+      [4500, 130],
+      [5200, 131],
+      [5500, 138],
+      [6000, 145],
+      [7000, 150],
+      [7600, 148],
+      [8000, 141],
+      [8200, 136],
+      [8600, 116],
     ],
     frictionTorque: 15,
     frictionPerRpm: 0.006,
   },
-  gears: [3.25, 1.894, 1.259, 0.937, 0.771],
+  gears: [3.23, 1.9, 1.36, 1.034, 0.787], // the SiR's closer box
   reverse: 3.153,
-  finalDrive: 4.25,
+  finalDrive: 4.4,
   clutchTorque: 230,
   brakeTorqueFront: 1350,
   brakeTorqueRear: 520,
   handbrakeTorque: 1500,
   paint: 0xb3262b, // Rio Red
-  engineName: 'D16A6',
-  engineKg: 120,
-  sound: 'd16',
+  engineName: 'B16A',
+  engineKg: 125,
+  sound: 'b16',
 };
 
 // Nissan Silvia K's (S13, 1991-93): SR20DET 2.0 turbo, 205 PS at 6,000 rpm and 275 N m at
@@ -143,10 +152,13 @@ const CIVIC = {
 const S13 = {
   ...E30,
   id: 's13',
-  shape: 's13',
-  name: "Nissan Silvia K's (S13)",
-  blurb: '2.0 SR20DET turbo, 205 hp, rear-wheel drive. Long, low and balanced, with a punchy turbo mid-range: the drift classic.',
-  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  // The body you built in the Car Builder.
+  shape: MY_S13.id,
+  design: MY_S13,
+  name: '1991 Nissan S13',
+  bodyLift: 0.06, // factory stance: a few fingers of gap over the tyres
+  blurb: 'A 2,600 lb legend of touge and drift culture, with a 2.0 L SR20DET turbo four making 205 hp and 203 lb-ft of torque and a 7,000 rpm redline.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
   centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
@@ -195,19 +207,146 @@ const S13 = {
   brakeTorqueFront: 1700,
   brakeTorqueRear: 900,
   handbrakeTorque: 1900,
-  paint: 0xe9e9e4, // white
+  paint: 0xb51a00, // red, as built
   engineName: 'SR20DET',
   engineKg: 155,
   sound: 'sr20',
 };
 
-export const CARS = { e30: E30, civic: CIVIC, s13: S13 };
+// BMW M3 (E30, 1986-91): the homologation special. S14B23 2.3 four, 200 hp at 6,750 and 240 N m
+// at 4,750, redline 7,250; box-flared wings, a raised boot lid and bench spoiler, LSD as standard;
+// lighter than the 325i, with the weight spread more evenly.
+const E30M3 = {
+  ...E30,
+  id: 'e30m3',
+  // The body you built in the Car Builder.
+  shape: MY_M3.id,
+  design: MY_M3,
+  name: 'E30 M3',
+  noWidebody: true, // it has its own box flares
+  blurb: 'Box flares, bench spoiler, twin tips. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
+  tuneDefaults: { diff: 'lsd', rim: 16, profile: 45, tireWidthFront: 10, tireWidthRear: 10 }, // 225/45 R16
+  trackFront: 1.412,
+  trackRear: 1.424,
+  wheelRadius: 0.304,
+  mass: 1260,
+  centerOfMass: { x: 0, y: -0.19, z: 0.05 },
+  inertia: { x: 1600, y: 1900, z: 470 },
+  dragArea: 0.62, // Cd 0.33 x 1.88 m2
+  engine: {
+    idleRpm: 945,
+    idleMaxThrottle: 0.25,
+    redline: 7250,
+    limiterRpm: 7350,
+    limiterResumeRpm: 7120,
+    stallRpm: 450,
+    inertia: 0.16, // a light four with a light flywheel
+    torqueCurve: [
+      [0, 95],
+      [800, 140],
+      [1500, 168],
+      [2500, 196],
+      [3500, 218],
+      [4750, 240],
+      [5500, 236],
+      [6000, 228],
+      [6750, 211],
+      [7250, 193],
+      [7700, 170],
+    ],
+    frictionTorque: 20,
+    frictionPerRpm: 0.0075,
+  },
+  gears: [3.83, 2.2, 1.4, 1.0, 0.81], // Getrag 265 dog-leg
+  finalDrive: 4.1,
+  clutchTorque: 330,
+  brakeTorqueFront: 1950,
+  brakeTorqueRear: 880,
+  paint: 0xefeee6, // Alpine White, as built
+  engineName: 'S14B23',
+  engineKg: 150,
+  sound: 's14',
+};
+
+// Mazda RX-7 (FC3S, 1989 GTU): 13B two-rotor, 160 hp at 7,000 rpm and 140 lb-ft at 4,000, a
+// 7,500 rpm redline; front-mid engine behind the axle for near 50:50 balance, a light,
+// quick-revving rotor pack and little engine braking.
+const RX7 = {
+  ...E30,
+  id: 'rx7',
+  // The FC body you built in the Car Builder.
+  shape: MY_RX7.id,
+  design: MY_RX7,
+  name: '1989 Mazda RX-7',
+  blurb: 'A 2,700 lb, pop-up-headlight FC with a 1.3 L 13B two-rotor making 160 hp and 140 lb-ft: smooth, light and happy to rev to 7,500 rpm, with the rotary brap.',
+  tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
+  mass: 1300, // with driver and fuel
+  halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
+  centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
+  inertia: { x: 1500, y: 1800, z: 440 },
+  dragArea: 0.53, // Cd 0.31 x 1.7 m2
+  wheelbase: 2.28,
+  trackFront: 1.467,
+  trackRear: 1.465,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.0,
+  wheelRadius: 0.305, // 205/60 R15
+  wheelWidth: 0.205,
+  maxSteer: (36 * Math.PI) / 180,
+  engine: {
+    idleRpm: 790, // settles about 40 rpm lower: a 750 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 7500,
+    limiterRpm: 7600,
+    limiterResumeRpm: 7300,
+    stallRpm: 450,
+    inertia: 0.13, // rotors and a light flywheel: revs climb and fall quickly
+    torqueCurve: [
+      [0, 90],
+      [800, 120],
+      [1500, 140],
+      [2500, 160],
+      [3500, 182],
+      [4000, 190],
+      [5000, 188],
+      [6000, 178],
+      [7000, 163],
+      [7500, 150],
+      [8000, 125],
+    ],
+    frictionTorque: 14,
+    frictionPerRpm: 0.005, // a rotary has little engine braking
+  },
+  gears: [3.475, 2.002, 1.366, 1.0, 0.711],
+  reverse: 3.493,
+  finalDrive: 4.1,
+  clutchTorque: 300,
+  brakeTorqueFront: 1750,
+  brakeTorqueRear: 850,
+  handbrakeTorque: 1850,
+  paint: 0xe22400, // red, as built
+  engineName: '13B',
+  engineKg: 125,
+  sound: 'rotary13b',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7 };
+
+// Wheels you moved in the Car Builder: the car drives on them where you put them.
+function movedWheels(spec, w) {
+  if (!w) return spec;
+  const fz = w.fz ?? spec.frontAxleZ;
+  const rz = w.rz ?? spec.rearAxleZ;
+  return Object.assign(spec, { frontAxleZ: fz, rearAxleZ: rz, wheelbase: fz - rz, trackFront: w.ft ?? spec.trackFront, trackRear: w.rt ?? spec.trackRear });
+}
+for (const c of Object.values(CARS)) movedWheels(c, c.design?.wheels);
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {
   const base = CARS[d.base] || E30;
   if (CARS[d.id]) continue;
   CARS[d.id] = { ...base, id: d.id, shape: d.id, name: d.name || 'My car', blurb: `Your build · drives like the ${base.name}`, custom: true };
+  movedWheels(CARS[d.id], d.wheels);
   if (d.paint) CARS[d.id].paint = parseInt(d.paint.slice(1), 16);
 }
 
@@ -324,7 +463,7 @@ export const ENGINE_SWAPS = {
   s14: {
     ready: true,
     name: 'S14B23',
-    code: 'S14',
+    code: 'S14B23',
     donor: 'BMW M3 (E30)',
     layout: 'Inline-4, DOHC 16v',
     displacement: '2.3 L',
@@ -514,7 +653,19 @@ export const TUNABLE_DEFAULTS = {
   towHook: 'none', // 'none' | 'front' | 'both'
   towColor: '#38d13a',
   flareColor: '', // widebody fenders: '' = same as the body
+  // Body kit pieces' own colours ('' = same as the body).
+  frontColor: '',
+  sideColor: '',
+  rearColor: '',
+  hoodColor: '',
+  wingColor: '',
+  mirrorColor: '',
   hoodPins: false,
+  hood: 'stock', // 'stock' | 'custom' (the S13's custom kit)
+  mirrors: 'stock',
+  roofWing: 'none', // 'none' | 'custom' (the RX-7's roof spoiler)
+  popups: 'stock', // 'stock' | 'sleepy' (the RX-7's half-raised pop-up headlights)
+  roofColor: '', // 'stock' | 'custom' (the Civic's custom kit)
   widebody: false,
   lsdPreload: 40, // N m
   wheel: 'bbs', // rim style (looks only)
@@ -534,6 +685,7 @@ export const TUNABLE_DEFAULTS = {
   plateText: 'AE 318',
   intake: 'stock',
   turbo: 'none',
+  bov: 'flutter', // on a lift with a turbo: 'flutter' (back through the turbo) | 'bov' (blow-off valve)
   engine: 'stock', // engine swap (ENGINE_SWAPS), or the car's own engine
   clutch: 'stock',
   gearbox: 'stock',
@@ -697,6 +849,25 @@ export const WHEELS = {
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
+
+// Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
+// on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const WHEEL_NAMES = {
+  s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
+};
+export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
+// The wheels a car can fit, with the names they go by on it.
+export function wheelsFor(carId) {
+  const out = {};
+  for (const [id, w] of Object.entries(WHEELS)) {
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
+  }
+  return out;
+}
+// A wheel's name on a car.
+export const wheelName = (carId, id) => (wheelsFor(carId)[id] || WHEELS[id] || WHEELS.bbs).name;
 
 // Rim colours. Each wheel comes in its own set (WHEELS[id].colors: colour -> picture); the first
 // listed is how it comes from the factory.

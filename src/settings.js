@@ -27,7 +27,7 @@ const DEFAULTS = {
   weather: 'clear', // 'clear' | 'rain' (rain works with any time of day)
   traffic: 'off', // 'off' | 'light' | 'heavy': other cars on the road, both ways
   stage: -1, // world map: which road to start on (-1 = the whole route)
-  money: 'unlimited', // 'career' | 'unlimited'
+  money: 'career', // 'career' (earn it) | 'unlimited'
   fov: 60, // (old: one field of view for every camera; now per camera in cams)
   driveMode: 'free', // 'free' (Free Roam) | 'touge' (races)
   driveMusic: 'song1', // music while driving: 'song1' | 'song2' | 'menu' | 'off'
@@ -81,7 +81,7 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1', 'e88'].includes(t.wheel)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
@@ -98,7 +98,45 @@ export function loadTuning() {
   }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
-  return { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
+  const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
+  // Cars with their own flared body (the E30 M3) take no bolt-on widebody.
+  if (BASE_CAR.noWidebody) out.widebody = false;
+  // The custom bumpers moved into the Front and Rear rows.
+  if (out.frontBumper === 'custom') out.frontLip = 'custom';
+  if (out.rearBumper === 'custom') out.diffuser = 'custom';
+  delete out.frontBumper;
+  delete out.rearBumper;
+  // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && (out.wheel === 'bbs' || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
+  // The track wing is for the E30s only.
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
+  // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
+  // bumpers, skirts, hood and wing).
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : [];
+  // The time attack parts are gone from the shop (each car gets its own kit instead).
+  if (out.frontLip === 'splitter') out.frontLip = 'none';
+  if (out.sideSkirts === true) out.sideSkirts = false;
+  if (out.diffuser === true) out.diffuser = false;
+  if (out.wing === 'huge') out.wing = 'none';
+  if (out.frontLip === 'custom' && !kit.includes('front')) out.frontLip = 'none';
+  if (out.sideSkirts === 'custom' && !kit.includes('side')) out.sideSkirts = false;
+  if (out.diffuser === 'custom' && !kit.includes('rear')) out.diffuser = false;
+  if (out.hood === 'custom' && !kit.includes('hood')) out.hood = 'stock';
+  if (out.wing === 'custom' && !kit.includes('wing')) out.wing = 'none';
+  if (out.mirrors === 'custom' && !kit.includes('mirrors')) out.mirrors = 'stock';
+  // The EF Civic's track kit (bumper, skirts, wing, racing mirrors) and over fenders.
+  if (!kit.includes('track')) {
+    if (out.frontLip === 'track') out.frontLip = 'none';
+    if (out.sideSkirts === 'track') out.sideSkirts = false;
+    if (out.wing === 'track') out.wing = 'none';
+    if (out.mirrors === 'racing') out.mirrors = 'stock';
+  }
+  if (out.widebody === 'custom' && !kit.includes('fenders')) out.widebody = false;
+  // The RX-7's custom rear bumper, roof spoiler and sleepy lights.
+  if (out.diffuser === 'track' && BASE_CAR.id !== 'rx7') out.diffuser = false;
+  if (!kit.includes('roof')) out.roofWing = 'none';
+  if (!kit.includes('lights')) out.popups = 'stock';
+  return out;
 }
 
 export function saveTuning(t) {

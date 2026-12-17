@@ -374,6 +374,43 @@ export class CarAudio {
     this.squealGain.gain.value = 0;
     squeal.connect(this.squealFilter).connect(this.squealGain).connect(this.master);
     squeal.start();
+    // The squeal's voice: a real tyre sings, a wavering tone with a rough edge (two detuned
+    // tones, wobbling at a few Hz, through a little grit), over the hiss above.
+    this.tyreTone = ctx.createOscillator();
+    this.tyreTone.type = 'sawtooth';
+    this.tyreTone2 = ctx.createOscillator();
+    this.tyreTone2.type = 'triangle';
+    const toneBand = ctx.createBiquadFilter();
+    toneBand.type = 'bandpass';
+    toneBand.frequency.value = 1300;
+    toneBand.Q.value = 2.2;
+    this.tyreToneBand = toneBand;
+    this.tyreToneGain = ctx.createGain();
+    this.tyreToneGain.gain.value = 0;
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 6.5;
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = 22;
+    wobble.connect(wobbleDepth);
+    wobbleDepth.connect(this.tyreTone.frequency);
+    wobbleDepth.connect(this.tyreTone2.frequency);
+    this.tyreTone.connect(toneBand);
+    this.tyreTone2.connect(toneBand);
+    toneBand.connect(this.tyreToneGain).connect(this.master);
+    this.tyreTone.start();
+    this.tyreTone2.start();
+    wobble.start();
+    // And under it all, a sideways car's scrub: a low roar of rubber dragging across the road.
+    const scrub = ctx.createBufferSource();
+    scrub.buffer = this.noise;
+    scrub.loop = true;
+    const scrubLp = ctx.createBiquadFilter();
+    scrubLp.type = 'lowpass';
+    scrubLp.frequency.value = 380;
+    this.scrubGain = ctx.createGain();
+    this.scrubGain.gain.value = 0;
+    scrub.connect(scrubLp).connect(this.scrubGain).connect(this.master);
+    scrub.start(0, 0.37);
 
     const wind = ctx.createBufferSource();
     wind.buffer = this.noise;
@@ -516,7 +553,8 @@ export class CarAudio {
   }
 
   // Intake: 'stock' | 'pod' | 'itb'; turbo: 'none' | 'small' | 'big'.
-  setParts(intake, turbo) {
+  setParts(intake, turbo, bov = false) {
+    this.bov = !!bov;
     this.intake = intake;
     this.turbo = turbo;
   }
@@ -681,6 +719,107 @@ export class CarAudio {
     if (level > 0 && !(this.scraping > 0) && speed > 4) this.#clang(Math.min(1, speed / 25));
     this.scraping = level;
     this.scrapeGain.gain.setTargetAtTime(Math.min(1, level) * 0.5, this.ctx.currentTime, level > 0 ? 0.01 : 0.08);
+  }
+
+  // Something breaking on the car. kind: 'metal' (a panel crumpling), 'glass' (a window or lamp
+  // breaking: a bright crash and tinkling bits), 'plastic' (a kit piece cracking off).
+  crash(kind, strength = 1) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const s = Math.max(0.2, Math.min(1, strength));
+    const burst = (type, freq, q, peak, decay, offset = 0) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + offset);
+      g.gain.linearRampToValueAtTime(peak, t + offset + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, t + offset + decay);
+      src.connect(f).connect(g).connect(this.master);
+      src.start(t + offset, Math.random() * 1.5);
+      src.stop(t + offset + decay + 0.05);
+    };
+    if (kind === 'metal') {
+      // A deep crunch: the body's thud, then the panel buckling (a few rough crackles).
+      burst('lowpass', 220, 0.7, 1.1 * s, 0.35);
+      burst('bandpass', 900, 1.2, 0.55 * s, 0.18, 0.01);
+      for (let k = 0; k < 4; k++) burst('bandpass', 1400 + Math.random() * 1800, 3, 0.25 * s, 0.05, 0.02 + Math.random() * 0.12);
+      this.#clang(s * 0.7);
+    } else if (kind === 'glass') {
+      // The pane going, then bits of it falling, high and tinkly.
+      burst('highpass', 3500, 0.7, 0.7 * s, 0.22);
+      burst('bandpass', 6500, 2, 0.4 * s, 0.4, 0.02);
+      for (let k = 0; k < 9; k++) {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = 3500 + Math.random() * 5000;
+        const g = ctx.createGain();
+        const at = t + 0.05 + Math.random() * 0.5;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(0.05 * s, at + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0005, at + 0.12);
+        o.connect(g).connect(this.master);
+        o.start(at);
+        o.stop(at + 0.15);
+      }
+    } else {
+      // A sharp crack of plastic and fibreglass, then a clatter as it hits the road.
+      burst('bandpass', 2200, 1.5, 0.6 * s, 0.09);
+      burst('lowpass', 600, 0.8, 0.45 * s, 0.12, 0.02);
+      for (let k = 0; k < 5; k++) burst('bandpass', 900 + Math.random() * 1500, 4, 0.22 * s, 0.06, 0.25 + k * (0.07 + Math.random() * 0.06));
+    }
+  }
+
+  // The horn: two flat, buzzy notes a third apart (an old car's twin horns).
+  horn(seconds = 0.45) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+    g.gain.setValueAtTime(0.16, t + seconds);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + seconds + 0.06);
+    lp.connect(g).connect(this.master);
+    for (const f of [415, 520]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + seconds + 0.1);
+    }
+  }
+
+  // Blow-off valve: a sharp hiss of air, quickly falling away, with a little chatter at its end.
+  #pssh(strength) {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1400;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(5200, t);
+    bp.frequency.exponentialRampToValueAtTime(2300, t + 0.45);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.5 * strength, t + 0.012);
+    g.gain.setTargetAtTime(0.18 * strength, t + 0.05, 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+    src.connect(hp).connect(bp).connect(g).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + 0.6);
   }
 
   // A hit: a dull thump of the body and a metallic ring.
@@ -877,6 +1016,8 @@ export class CarAudio {
       this.whistleGain.gain.setTargetAtTime(0, t, 0.05);
       this.rushGain.gain.setTargetAtTime(0, t, 0.05);
     }
+    // A blow-off valve: on a lift with boost up, the charge vents out in one sharp 'pssh'.
+    if (this.bov && this.turbo && this.turbo !== 'none' && this.prevBoost > 0.25 && vehicle.throttlePedal < 0.2 && this.prevThrottle > 0.5) this.#pssh(Math.min(1, this.prevBoost * 1.2));
     this.prevBoost = boost;
 
     // Events: stall, start, lift-off pops, downshift blips.
@@ -902,7 +1043,7 @@ export class CarAudio {
         idleRpm: e.spec?.idleRpm ?? 760,
         // turbo: the synth's whistle, air rush and lift-off flutter follow the game's boost
         turbo: this.turbo && this.turbo !== 'none' ? 1 : 0,
-        turboSize: this.turbo === 'big' ? 'big' : 'small',
+        turboSize: (this.turbo === 'big' ? 'big' : 'small') + (this.bov ? 'Bov' : ''),
         // the game's boost only when a turbo part is fitted; otherwise the synth runs an engine's
         // own factory turbo (the 1JZ) by itself
         boost: this.turbo && this.turbo !== 'none' ? e.boost || 0 : null,
@@ -952,8 +1093,17 @@ export class CarAudio {
     }
     const speed = vehicle.speed;
     const squeal = speed > 1.5 ? clamp(slip / 2, 0, 1) : 0;
-    this.squealGain.gain.setTargetAtTime(squeal * 0.3, t, 0.05);
+    this.squealGain.gain.setTargetAtTime(squeal * 0.16, t, 0.05);
     this.squealFilter.frequency.setTargetAtTime(950 + squeal * 450 + Math.sin(t * 17) * 50, t, 0.05);
+    // The tone: it starts as a chirp and climbs a little as the slide builds, and it drops in
+    // pitch the harder the car is pushed sideways (a big drift moans rather than shrieks).
+    const angle = Math.min(1, Math.abs(vehicle.slideAngle || 0) / 0.9);
+    const pitch = 820 + squeal * 260 - angle * 180 + Math.min(120, speed * 3);
+    this.tyreTone.frequency.setTargetAtTime(pitch, t, 0.06);
+    this.tyreTone2.frequency.setTargetAtTime(pitch * 1.503, t, 0.06);
+    this.tyreToneBand.frequency.setTargetAtTime(pitch * 1.4, t, 0.06);
+    this.tyreToneGain.gain.setTargetAtTime(squeal ** 1.3 * 0.11, t, 0.04);
+    this.scrubGain.gain.setTargetAtTime(squeal * angle * Math.min(1, speed / 15) * 0.35, t, 0.08);
 
     // Big brakes squeal as the car rolls to a stop on the pedal.
     const squealing = this.bigBrakes && vehicle.brakePedal > 0.3 && speed > 0.4 && speed < 7;

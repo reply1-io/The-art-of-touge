@@ -12,8 +12,11 @@ const LAMP_EVERY = 4; // samples (8 m)
 // Where the road should go through a tunnel: fairly straight stretches of 140..260 m where the
 // natural ground stands well above the road (a hill in the way), clear of junctions, bridges and
 // the start and finish. At most three, spread out.
-export function planTunnels(road, terrain, { inZone, bridges = [], keepClear = [] } = {}) {
+export function planTunnels(road, terrain, { inZone, bridges = [], keepClear = [], force = [] } = {}) {
   const n = road.count;
+  // Tunnels a road asks for by name go in first.
+  const forced = force.map(([f0, f1]) => ({ a: Math.round(f0 * (n - 1)), b: Math.round(f1 * (n - 1)), W: road.w.PAVED + 0.75 }));
+  if (forced.length) return forced;
   const above = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     let h = -1e9;

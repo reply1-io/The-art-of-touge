@@ -1,9 +1,11 @@
 // Low-poly BMW E30 coupe, built in code from simple shapes with flat colours.
 // Body space matches the physics body: +x left, +y up, +z forward; the origin is the physics body
 // origin, which rides about 0.62 m above the ground.
+import { sagPositions, breakAero, brokenOverlays } from './damageFx.js';
 import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
 import { buildAero, archOf } from './aero.js';
+import { MY_RX7 } from '../builder/myRx7.js';
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -22,7 +24,30 @@ import { WHITE, BLACK, TRIM, GLASS, CHROME, UNDER, AMBER, polyGeometry, mirror, 
 const FRONT_AXLE = 1.28;
 const REAR_AXLE = -1.29;
 const WHEEL_R = 0.305;
-const ARCH_R = 0.37;
+const ARCH_R0 = 0.37;
+// The E30 body comes in two versions: the 325i, and the M3 built on it with boxy flared wings,
+// low flared sills, a higher boot lid, a bench spoiler and a deeper nose. V is the one being
+// built or measured (set around each call by the shape that owns it).
+const E30_V = { flare: 0, archR: ARCH_R0, trunk: 0, skirt: 0, m3: false };
+let V = E30_V;
+const inV = (v, f) => (...a) => {
+  const prev = V;
+  V = v;
+  try {
+    return f(...a);
+  } finally {
+    V = prev;
+  }
+};
+// How far out the M3's box flares stand at z: full over and past each wheel, out to the bumpers,
+// with a short, sharp step in to the door.
+function flareAt(z) {
+  if (!V.flare) return 0;
+  const ramp = (x) => Math.max(0, Math.min(1, x / 0.14));
+  return V.flare * Math.max(ramp(z - (FRONT_AXLE - V.archR - 0.2)), ramp(REAR_AXLE + V.archR + 0.2 - z));
+}
+// The boot lid's extra height at z (the M3's raised deck), easing in behind the rear window.
+const trunkAt = (z) => V.trunk * Math.max(0, Math.min(1, (-1.45 - z) / 0.3));
 const NOSE = 1.83; // short front overhang: the bumper ends about 0.63 m ahead of the front axle
 const TAIL = -2.17;
 
@@ -64,22 +89,30 @@ const TOP = [
 
 function section(z) {
   let bottom = lerpTable(BOTTOM, z);
+  // M3 sills: dropped and flared out between the wheels.
+  const sill = V.skirt && z < FRONT_AXLE - V.archR - 0.02 && z > REAR_AXLE + V.archR + 0.02;
+  if (sill) bottom -= V.skirt;
   for (const zc of [FRONT_AXLE, REAR_AXLE]) {
     const dz = z - zc;
-    if (Math.abs(dz) < ARCH_R) bottom = Math.max(bottom, WHEEL_R + Math.sqrt(ARCH_R * ARCH_R - dz * dz));
+    if (Math.abs(dz) < V.archR) bottom = Math.max(bottom, WHEEL_R + Math.sqrt(V.archR * V.archR - dz * dz));
   }
-  const belt = lerpTable(BELT, z);
-  return { hw: lerpTable(HALF_WIDTH, z), bottom, belt, top: lerpTable(TOP, z), rub: Math.max(bottom + 0.02, 0.47) };
+  const tr = trunkAt(z);
+  const belt = lerpTable(BELT, z) + tr;
+  const hwBelt = lerpTable(HALF_WIDTH, z);
+  const flare = flareAt(z);
+  return { hw: hwBelt + flare, hwBelt, flare, sill, bottom, belt, top: lerpTable(TOP, z) + tr, rub: Math.max(bottom + 0.02, 0.47) };
 }
 
 function ring(z) {
   const s = section(z);
+  // With M3 flares the wall stands out below a shelf under the shoulder line.
+  const wallTop = s.flare ? s.belt - 0.085 : s.belt - 0.05;
   return [
-    [s.hw * 0.95, s.bottom, z],
-    [s.hw, Math.min(s.rub, s.belt - 0.06), z],
-    [s.hw, s.belt - 0.05, z],
-    [s.hw * 0.97, s.belt, z],
-    [s.hw * 0.55, s.top - 0.004, z],
+    [s.sill ? s.hw + 0.012 : s.hw * 0.95 + s.flare * 0.05, s.bottom, z],
+    [s.hw, Math.min(s.rub, s.belt - 0.06, wallTop - 0.01), z],
+    [s.hw, wallTop, z],
+    [s.hwBelt * 0.97, s.belt, z],
+    [s.hwBelt * 0.55, s.top - 0.004, z],
     [0, s.top, z],
   ];
 }
@@ -90,7 +123,9 @@ function bodyPolys() {
   const zs = new Set([NOSE, TAIL]);
   for (const t of [HALF_WIDTH, BOTTOM, BELT]) for (const [z] of t) zs.add(z);
   for (let z = NOSE; z > TAIL; z -= 0.12) zs.add(+z.toFixed(3));
-  for (const zc of [FRONT_AXLE, REAR_AXLE]) for (let k = 0; k <= 12; k++) zs.add(+(zc - ARCH_R + (2 * ARCH_R * k) / 12).toFixed(3));
+  for (const zc of [FRONT_AXLE, REAR_AXLE]) for (let k = 0; k <= 12; k++) zs.add(+(zc - V.archR + (2 * V.archR * k) / 12).toFixed(3));
+  // The ends of each flare's step, so the box flares get a crisp edge.
+  if (V.flare) for (const z of [FRONT_AXLE - V.archR - 0.2, FRONT_AXLE - V.archR - 0.06, REAR_AXLE + V.archR + 0.2, REAR_AXLE + V.archR + 0.06]) zs.add(+z.toFixed(3));
   const stations = [...zs].filter((z) => z <= NOSE && z >= TAIL).sort((a, b) => b - a);
   const rings = stations.map((z) => {
     const l = ring(z);
@@ -136,9 +171,9 @@ function bodyPolys() {
     const pts = [];
     for (let k = 0; k <= 12; k++) {
       const a = (Math.PI * k) / 12;
-      pts.push([0, WHEEL_R + Math.sin(a) * ARCH_R, zc + Math.cos(a) * ARCH_R]);
+      pts.push([0, WHEEL_R + Math.sin(a) * V.archR, zc + Math.cos(a) * V.archR]);
     }
-    pts.push([0, 0.15, zc - ARCH_R], [0, 0.15, zc + ARCH_R]);
+    pts.push([0, 0.15, zc - V.archR], [0, 0.15, zc + V.archR]);
     for (const side of [1, -1]) trim.push({ pts: pts.map((p) => [side * 0.6, p[1], p[2]]), color: UNDER, out: [side, 0, 0] });
   }
   return { paint, trim, cabinTop };
@@ -181,7 +216,7 @@ function greenhousePolys() {
   const rings = zs.map((z) => {
     const s = section(z);
     const t = cabinTop(z);
-    return { z, lb: [s.hw * 0.96, s.belt, z], lt: [t.hw, t.y, z] };
+    return { z, lb: [s.hwBelt * 0.96, s.belt, z], lt: [t.hw, t.y, z] };
   });
   const off = (p, dx, dy = 0) => [p[0] + dx, p[1] + dy, p[2]];
   for (let i = 0; i < rings.length - 1; i++) {
@@ -201,7 +236,7 @@ function greenhousePolys() {
   // C-pillar and rear window.
   const r = rings[rings.length - 1];
   const sC = section(-1.42);
-  const cBase = [sC.hw * 0.96, sC.belt, -1.42];
+  const cBase = [sC.hwBelt * 0.96, sC.belt, -1.42];
   const rwBottom = [0.66, section(-1.58).top, -1.58];
   for (const p of both({ pts: [r.lb, r.lt, cBase], out: [1, 0.2, 0] })) paint.push(p);
   for (const p of both({ pts: [r.lt, rwBottom, cBase], out: [0.4, 1, -0.4] })) paint.push(p);
@@ -257,20 +292,53 @@ function detailPolys() {
     b.push({ pts: [[hw, m - half, z1 + d * 0.004], [hw, m + half, z1 + d * 0.004], [-hw, m + half, z1 + d * 0.004], [-hw, m - half, z1 + d * 0.004]], color: TRIM, out: [0, 0, d], molding: true });
     return b;
   };
-  chrome.push(...bumper(NOSE - 0.04, NOSE + 0.08, 0.445, 0.525, 0.835));
-  chrome.push(...bumper(TAIL + 0.06, TAIL - 0.09, 0.37, 0.55, 0.835));
+  const bw = 0.835 + V.flare;
+  chrome.push(...bumper(NOSE - 0.04, NOSE + 0.08, 0.445, 0.525, bw));
+  chrome.push(...bumper(TAIL + 0.06, TAIL - 0.09, 0.37, 0.55, bw));
   // Amber indicators set into the front bumper corners.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.6, 0.462, NOSE + 0.086], [side * 0.78, 0.462, NOSE + 0.086], [side * 0.78, 0.508, NOSE + 0.086], [side * 0.6, 0.508, NOSE + 0.086]], color: AMBER, out: [0, 0, 1] });
   }
   // Body-coloured air dam under the bumper, with dark vents and a black lip along the bottom.
   const zd = NOSE + 0.05;
-  dam.push({ pts: [[0.81, 0.25, zd], [0.81, 0.445, NOSE + 0.03], [-0.81, 0.445, NOSE + 0.03], [-0.81, 0.25, zd]], out: [0, -0.15, 1] });
-  for (const side of [1, -1]) dam.push({ pts: [[side * 0.81, 0.25, zd], [side * 0.81, 0.445, NOSE + 0.03], [side * 0.81, 0.445, NOSE - 0.08], [side * 0.81, 0.25, NOSE - 0.08]], out: [side, 0, 0] });
-  for (const [x0, x1] of [[0.62, 0.36], [0.2, -0.2], [-0.36, -0.62]]) {
-    grille.push({ pts: [[x0, 0.3, zd + 0.004], [x0, 0.36, zd - 0.0], [x1, 0.36, zd - 0.0], [x1, 0.3, zd + 0.004]], color: BLACK, out: [0, -0.15, 1] });
+  const dw = 0.81 + V.flare;
+  // The M3's dam runs deeper, down to an angled body-colour splitter.
+  const yd = V.m3 ? 0.2 : 0.25;
+  dam.push({ pts: [[dw, yd, zd], [dw, 0.445, NOSE + 0.03], [-dw, 0.445, NOSE + 0.03], [-dw, yd, zd]], out: [0, -0.15, 1] });
+  for (const side of [1, -1]) dam.push({ pts: [[side * dw, yd, zd], [side * dw, 0.445, NOSE + 0.03], [side * dw, 0.445, NOSE - 0.08], [side * dw, yd, NOSE - 0.08]], out: [side, 0, 0] });
+  if (V.m3) {
+    // Lower grille: a wide slatted opening across the middle, and a brake-cooling vent either side.
+    grille.push({ pts: [[0.34, 0.255, zd + 0.004], [0.34, 0.39, zd + 0.002], [-0.34, 0.39, zd + 0.002], [-0.34, 0.255, zd + 0.004]], color: BLACK, out: [0, -0.1, 1] });
+    for (const side of [1, -1]) {
+      const [x0, x1] = [side * 0.72, side * 0.46];
+      grille.push({ pts: [[x0, 0.27, zd + 0.004], [x0, 0.37, zd + 0.002], [x1, 0.37, zd + 0.002], [x1, 0.27, zd + 0.004]], color: BLACK, out: [0, -0.1, 1] });
+      // Slim vents in the bumper face, outboard of the indicators.
+      trim.push({ pts: [[side * 0.82, 0.468, NOSE + 0.086], [side * 0.79, 0.468, NOSE + 0.086], [side * 0.79, 0.502, NOSE + 0.086], [side * 0.82, 0.502, NOSE + 0.086]], color: BLACK, out: [0, 0, 1] });
+    }
+    // The splitter: a body-colour blade angled down and forward under the dam.
+    const zs = zd + 0.11;
+    const ys = 0.165;
+    dam.push({ pts: [[dw, yd, zd], [-dw, yd, zd], [-dw + 0.04, ys, zs], [dw - 0.04, ys, zs]], out: [0, 1, 0.6] });
+    dam.push({ pts: [[dw - 0.04, ys, zs], [-dw + 0.04, ys, zs], [-dw + 0.04, ys - 0.02, zs], [dw - 0.04, ys - 0.02, zs]], out: [0, 0, 1] });
+    dam.push({ pts: [[dw, yd - 0.02, zd - 0.02], [dw - 0.04, ys - 0.02, zs], [-dw + 0.04, ys - 0.02, zs], [-dw, yd - 0.02, zd - 0.02]], out: [0, -1, 0] });
+    for (const side of [1, -1]) dam.push({ pts: [[side * dw, yd, zd], [side * (dw - 0.04), ys, zs], [side * (dw - 0.04), ys - 0.02, zs], [side * dw, yd - 0.02, zd - 0.02]], out: [side, 0, 0] });
+    // Bonnet-edge cooling vents on top of the front wings, just behind the lamps.
+    for (const side of [1, -1]) {
+      for (let k = 0; k < 3; k++) {
+        const z0 = 1.5 - k * 0.07;
+        const se = section(z0);
+        const y = se.belt + 0.002;
+        const xi = side * (se.hwBelt * 0.72);
+        const xo = side * (se.hwBelt * 0.88);
+        trim.push({ pts: [[xo, y, z0], [xi, y + 0.01, z0], [xi, y + 0.01, z0 - 0.035], [xo, y, z0 - 0.035]], color: BLACK, out: [0, 1, 0] });
+      }
+    }
+  } else {
+    for (const [x0, x1] of [[0.62, 0.36], [0.2, -0.2], [-0.36, -0.62]]) {
+      grille.push({ pts: [[x0, 0.3, zd + 0.004], [x0, 0.36, zd - 0.0], [x1, 0.36, zd - 0.0], [x1, 0.3, zd + 0.004]], color: BLACK, out: [0, -0.15, 1] });
+    }
+    trim.push({ pts: [[0.8, 0.235, zd + 0.01], [0.8, 0.258, zd + 0.005], [-0.8, 0.258, zd + 0.005], [-0.8, 0.235, zd + 0.01]], color: BLACK, out: [0, -0.3, 1] });
   }
-  trim.push({ pts: [[0.8, 0.235, zd + 0.01], [0.8, 0.258, zd + 0.005], [-0.8, 0.258, zd + 0.005], [-0.8, 0.235, zd + 0.01]], color: BLACK, out: [0, -0.3, 1] });
 
   // Facelift tail lamps: wide banded units, red over amber and white, with dark ribs.
   const zt = TAIL - 0.006;
@@ -300,12 +368,14 @@ function detailPolys() {
     const s1 = section(z1);
     const y0 = s0.belt - 0.085;
     const y1 = s1.belt - 0.085;
+    if (s0.flare || s1.flare) continue; // the M3's flares carry no crease
     for (const p of both({ pts: [[s0.hw + 0.004, y0, z], [s0.hw + 0.004, y0 + 0.012, z], [s1.hw + 0.004, y1 + 0.012, z1], [s1.hw + 0.004, y1, z1]], color: [0.62, 0.62, 0.6], out: [1, 0, 0] })) trim.push(p);
   }
   // Door handles and front wing side repeaters.
   for (const side of [1, -1]) {
     trim.push({ pts: [[side * 0.825, 0.79, -0.25], [side * 0.825, 0.81, -0.25], [side * 0.825, 0.81, -0.38], [side * 0.825, 0.79, -0.38]], color: BLACK, out: [side, 0, 0] });
-    trim.push({ pts: [[side * 0.824, 0.66, 1.75], [side * 0.824, 0.69, 1.75], [side * 0.824, 0.69, 1.67], [side * 0.824, 0.66, 1.67]], color: AMBER, out: [side, 0, 0] });
+    const xr = side * (0.824 + flareAt(1.71));
+    trim.push({ pts: [[xr, 0.66, 1.75], [xr, 0.69, 1.75], [xr, 0.69, 1.67], [xr, 0.66, 1.67]], color: AMBER, out: [side, 0, 0] });
   }
   // Door mirrors at the front corner of the door glass.
   for (const side of [1, -1]) {
@@ -642,7 +712,16 @@ const REFLECT_EVERY = 20;
 const frontTex = {};
 function frontTexture(name, repeat) {
   if (frontTex[name] || typeof document === 'undefined') return frontTex[name] || null;
-  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`);
+  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`, (tex) => {
+    // A big photo (the S13's lamps and grille) is drawn smooth, so it reads sharp, not blocky.
+    if (tex.image.width >= 256) {
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+    }
+  });
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;
@@ -677,9 +756,12 @@ export class CarModel {
     const design = !SHAPES[shapeId] && String(shapeId).startsWith('custom') ? (spec.design || loadDesigns().find((d) => d.id === shapeId)) : null;
     const shape = SHAPES[shapeId] || (design ? customShape(design) : E30_SHAPE);
     this.shape = shape;
+    this.fromDesign = !!design;
     this.root = new THREE.Group();
     const body = new THREE.Group();
-    body.position.y = GROUND;
+    // bodyLift: how much higher a car's body sits over its wheels at stock ride height (the
+    // S13's built body is drawn from the ground up, so it is lifted to its factory stance).
+    body.position.y = GROUND + (spec.bodyLift || 0);
     this.root.add(body);
 
     const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -704,6 +786,9 @@ export class CarModel {
     // reflect what is round the car (the cube map above): sharp in the clear coat, soft below.
     const gloss = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMap: this.cubeRT.texture, envMapIntensity: 1.0 };
     this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, vertexColors: true, flatShading: true, ...gloss });
+    // A car built from shapes: the insides of the shapes draw too, so a hairline crack where two
+    // shapes don't quite meet shows the paint behind it instead of the dark sky.
+    if (design) for (const m of [this.paintMat, flat]) m.side = THREE.DoubleSide;
     this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
     body.add(this.paintMesh);
     this.cabinTop = new THREE.Mesh(polyGeometry(white(shell.cabinTop)), this.paintMat);
@@ -806,12 +891,18 @@ export class CarModel {
     }
     if (detail.kidney?.length) body.add(new THREE.Mesh(flatUV(detail.kidney, 0.145, -0.145, 0.572, 0.738), new THREE.MeshLambertMaterial({ map: frontTexture('kidney', false), flatShading: true })));
     if (detail.head?.length) body.add(new THREE.Mesh(polyGeometry(detail.head), this.headMat));
+    // A body's own factory wing (the E30 M3's bench spoiler): taken off when a wing is fitted.
+    this.factoryWing = null;
+    if (detail.factoryWing?.length) {
+      this.factoryWing = new THREE.Mesh(polyGeometry(white(detail.factoryWing)), this.paintMat);
+      body.add(this.factoryWing);
+    }
     // Body-colour parts that are not part of the shell mesh (pop-up lids).
     this.lidMat = new THREE.MeshPhysicalMaterial({ color: 0xefeee6, flatShading: true, ...gloss });
     // Round headlamps with chrome rings (E30), or pop-up headlamps (RX-7).
     for (const [x, y, r] of shape.lamps || []) {
       const lamp = new THREE.Mesh(new THREE.CircleGeometry(r, 20), this.lensMat);
-      lamp.position.set(x, y, shape.nose + 0.014);
+      lamp.position.set(x, y, shape.lampZ ?? shape.nose + 0.014);
       body.add(lamp);
     }
     // Pop-up headlamps: closed, the pod sits flush in the bonnet; open, it rises a short way, a low
@@ -918,13 +1009,49 @@ export class CarModel {
     const len = type === 'stock' ? 0.16 : 0.22;
     const tube = new THREE.CylinderGeometry(ex.tip, ex.tip, len, 12, 1, true);
     tube.rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: type === 'race' ? 0x8a6a4a : 0x9a9da3, side: THREE.DoubleSide }));
-    m.position.z = -len / 2 + 0.06;
-    const inside = new THREE.Mesh(new THREE.CircleGeometry(ex.tip * 0.92, 12), new THREE.MeshBasicMaterial({ color: 0x0a0a0a }));
-    inside.rotation.y = Math.PI;
-    inside.position.z = -len + 0.07;
-    this.pipe.add(m, inside);
+    const mat = new THREE.MeshLambertMaterial({ color: type === 'race' ? 0x8a6a4a : 0x9a9da3, side: THREE.DoubleSide });
+    const hole = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
+    // One tip, or two side by side (a twin-tip design).
+    const twin = this.shape.pipeTwin || 0;
+    if (twin) {
+      // Twin tips are slimmed, if need be, to sit side by side.
+      const r = Math.min(ex.tip, twin / 2 - 0.004);
+      tube.scale(r / ex.tip, r / ex.tip, 1);
+      this.tipRadius = r;
+    }
+    for (const dx of twin ? [-twin / 2, twin / 2] : [0]) {
+      const m = new THREE.Mesh(tube, mat);
+      m.position.set(dx, 0, -len / 2 + 0.06);
+      const inside = new THREE.Mesh(new THREE.CircleGeometry(this.tipRadius * 0.92, 12), hole);
+      inside.rotation.y = Math.PI;
+      inside.position.set(dx, 0, -len + 0.07);
+      this.pipe.add(m, inside);
+    }
+    // The pipe running forward under the car to the front wheels: back along the side, then
+    // across to the middle by the rear axle and on up the tunnel.
+    if (this.shape.pipeRun) {
+      const r = this.tipRadius * 0.9;
+      const [px, , pz] = this.shape.pipe;
+      const zRear = this.spec.rearAxleZ + 0.35 - pz; // (pipe-local: forward is +z)
+      const zMid = this.spec.rearAxleZ + 0.9 - pz;
+      const zEnd = this.spec.frontAxleZ - 0.38 - pz;
+      const xMid = -px * 0.85; // to just off the middle of the car
+      const run = (a, b) => {
+        const d = new THREE.Vector3().subVectors(b, a);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10, 1, true), mat);
+        seg.position.copy(a).addScaledVector(d, 0.5);
+        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+        this.pipe.add(seg);
+      };
+      const pts = [[0, 0, 0.06], [0, 0.005, zRear], [xMid, 0.01, zMid], [xMid, 0.01, zEnd]].map((q) => new THREE.Vector3(...q));
+      for (let k = 0; k < pts.length - 1; k++) run(pts[k], pts[k + 1]);
+      // A muffler box on the way.
+      const muff = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.4), mat);
+      muff.position.set(0, 0.01, (0.06 + zRear) / 2);
+      this.pipe.add(muff);
+    }
     this.flameGroup.position.set(this.pipe.position.x, this.pipe.position.y, this.pipe.position.z - len + 0.06);
+    this.flameGroup.rotation.set(0, 0, 0);
     this.exhaustType = type;
   }
 
@@ -968,6 +1095,15 @@ export class CarModel {
         if (vz > -0.4) z0 = Math.min(z0, vz);
       }
     }
+    // A car built from shapes: its roof is the top of the paint (glass pieces round the cabin can
+    // reach roof height anywhere along it, so they don't say where the roof starts).
+    if (this.fromDesign) {
+      const r = this.#roof();
+      const p = this.paintMesh.geometry.attributes.position;
+      let front = -9;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > r.y - 0.04 && Math.abs(p.getX(i)) < r.hw + 0.01) front = Math.max(front, p.getZ(i));
+      if (front > r.zRear) return { y, z0: front + 0.05, z1: z1 === -9 ? 0.8 : z1, roofRear: r.zRear };
+    }
     return { y, z0: z0 === 9 ? 0 : z0, z1: z1 === -9 ? 0.8 : z1, roofRear: roofRear === 9 ? -1 : roofRear };
   }
 
@@ -980,10 +1116,26 @@ export class CarModel {
 
   // Damage: { strokes (scrapes and scuffs), dents: [{ p, n, s }] } in car space.
   setDamage(damage) {
-    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length) return;
-    this.#decals()?.draw(this.decals.look ?? this.lastLook, damage);
+    const broken = damage && (Object.keys(damage.lamps || {}).length || Object.keys(damage.sag || {}).length || Object.keys(damage.parts || {}).length || damage.glass?.length);
+    if (!this.decals && !damage?.strokes?.length && !damage?.dents?.length && !broken && !this.damageNow) return;
+    if (this.decals || damage?.strokes?.length || damage?.dents?.length) this.#decals()?.draw(this.decals?.look ?? this.lastLook, damage);
     this.damageNow = damage;
     this.#refreshBody();
+    // Broken lamps and cracked glass.
+    if (this.damageFx) this.body.remove(this.damageFx);
+    this.damageFx = brokenOverlays(this, damage);
+    this.body.add(this.damageFx);
+    // Kit and aero pieces: bent, or with bits knocked off (which fall to the road).
+    const fresh = new Set((damage?.events || []).filter((e) => e.kind === 'off').map((e) => e.piece));
+    const fallen = breakAero(this.aeroGroup, damage, this.shape, fresh);
+    if (damage) damage.events = [];
+    if (fallen.length) this.onDebris?.(fallen, this.body);
+  }
+
+  // The lamp glows (made on first use), so damage can find the lamps.
+  ensureGlows() {
+    this.glows ??= this.#makeGlows();
+    return this.glows;
   }
 
   // The body panels' shape: dents pushed in, and the rear valance taken off under a diffuser.
@@ -1009,11 +1161,14 @@ export class CarModel {
         pos.array[i * 3 + 2] -= d.n[2] * k;
       }
     }
+    // Bumper corners hanging off their clips.
+    sagPositions(pos.array, this.basePos, damage?.sag, this.shape);
     this.#cutValance(this.paintMesh, pos.array, null);
     pos.needsUpdate = true;
     const tp = this.trimMesh.geometry.attributes.position;
     this.trimBase ??= tp.array.slice();
     tp.array.set(this.trimBase);
+    sagPositions(tp.array, this.trimBase, damage?.sag, this.shape);
     this.#cutValance(this.trimMesh, tp.array);
     tp.needsUpdate = true;
   }
@@ -1059,20 +1214,28 @@ export class CarModel {
     this.#applyLooks(tune);
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
-    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.widebody, tune.flareColor].join('|');
+    if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
+    const aeroKey = [tune.frontLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor, tune.roofWing, tune.popups, tune.roofColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      if (this.valanceOff !== !!tune.diffuser || this.archCut !== !!tune.widebody) {
-        this.valanceOff = !!tune.diffuser;
-        this.archCut = !!tune.widebody;
+      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== (tune.widebody === true)) {
+        this.valanceOff = tune.diffuser === true;
+        this.archCut = tune.widebody === true; // (custom fenders are the kit's own)
         this.#refreshBody();
       }
-      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof());
+      this.aeroGroup = buildAero(this.shape, tune, this.paintMat, [this.spec.frontAxleZ, this.spec.rearAxleZ], this.#roof(), this.headMat);
+      // (kit lamps are new meshes: make the lamp glows again)
+      if (this.glows) {
+        for (const g of [...this.glows.head, ...this.glows.tail]) g.parent?.remove(g);
+        this.glows = null;
+      }
       this.body.add(this.aeroGroup);
+      breakAero(this.aeroGroup, this.damageNow, this.shape, null);
+      this.setPopupsHidden(this.popupsHidden);
     }
     if (this.decals || hasLivery(tune)) this.#decals()?.draw(tune, this.decals?.damage);
     if (this.clay) {
@@ -1082,7 +1245,26 @@ export class CarModel {
       });
       this.pipeMat?.color.setHex(0x808080);
     }
-    if (this.exhaustType !== (tune.exhaust || 'stock')) this.#buildPipe(tune.exhaust || 'stock');
+    // An exhaust hood (the EF Civic's) takes the place of the tailpipe: the flames come out of
+    // its pipe, pointing up.
+    // The RX-7's custom rear bumper has its own chrome tips: the flames come out of those.
+    const hoodPipe = tune.hood === 'custom' && this.shape.hoodPipe;
+    const kitTips = !hoodPipe && tune.diffuser === 'track' && this.shape.id === MY_RX7.id;
+    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' : 'tail'}`;
+    if (this.pipeKey !== pipeKey) {
+      this.pipeKey = pipeKey;
+      this.#buildPipe(tune.exhaust || 'stock');
+      this.pipe.visible = !hoodPipe && !kitTips;
+      if (kitTips) {
+        this.flameGroup.position.set(0.553, 0.238, -1.9);
+        this.tipRadius = 0.06;
+      }
+      if (hoodPipe) {
+        this.flameGroup.position.set(...hoodPipe);
+        this.flameGroup.rotation.set(Math.PI / 2, 0, 0);
+        this.tipRadius = 0.038;
+      }
+    }
     const ws = wheelSetup(tune);
     const key = `${tune.wheel}|${wheelColorOf(tune.wheel, tune.wheelColor)}|${ws.rim}|${ws.profile}|${ws.stretched}|${ws.widthFront}|${ws.widthRear}`;
     for (const w of this.wheels) {
@@ -1103,6 +1285,17 @@ export class CarModel {
     this.wheelKey = key;
   }
 
+  // The pop-up headlights (the RX-7's), taken off with the pop-up button until it's hit again.
+  setPopupsHidden(hidden) {
+    this.popupsHidden = !!hidden;
+    this.hasPopups = false;
+    this.aeroGroup?.traverse((o) => {
+      if (!o.userData.popup) return;
+      this.hasPopups = true;
+      o.visible = !this.popupsHidden;
+    });
+  }
+
   setLights(on, braking) {
     this.popTarget = on ? 1 : 0;
     const head = (HEADLIGHTS[this.headColor] || HEADLIGHTS.white)[1];
@@ -1114,11 +1307,11 @@ export class CarModel {
     // A soft glow round each lamp.
     this.glows ??= this.#makeGlows();
     for (const g of this.glows.head) {
-      g.visible = on;
+      g.visible = on && !g.userData.broken;
       g.material.color.setHex(head);
     }
     for (const g of this.glows.tail) {
-      g.visible = on || braking;
+      g.visible = (on || braking) && !g.userData.broken;
       g.material.opacity = braking ? 0.75 : 0.4;
       g.scale.setScalar(braking ? 0.55 : 0.42);
     }

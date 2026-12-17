@@ -2,25 +2,51 @@
 // diffuser, a ducktail or a big GT wing, tow hooks and bonnet pins. Built to each body's own
 // shape (its sections, nose and tail), in car space (x left, y up from the ground, z forward).
 import * as THREE from 'three';
+import { designPolys } from './shapes/custom.js';
+import { E30_KIT } from './kitE30.js';
+import { S13_KIT } from './kitS13.js';
+import { MY_S13 } from '../builder/myS13.js';
+import { MY_CIVIC } from '../builder/myCivic.js';
+import { CIVIC_KIT } from './kitCivic.js';
+import { RX7_KIT } from './kitRx7.js';
+import { MY_RX7 } from '../builder/myRx7.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
 // the real part would cost: ld is lift / drag at its real-world downforce.)
 export const DOWNFORCE = {
+  street: { lb: 30, axle: 'front', ld: 15 },
   splitter: { lb: 140, axle: 'front', ld: 20 },
   diffuser: { lb: 100, axle: 'rear', ld: 30 },
   ducktail: { lb: 70, axle: 'rear', ld: 6 },
+  gt: { lb: 300, axle: 'rear', ld: 9 },
   huge: { lb: 600, axle: 'rear', ld: 10 },
+  custom: { lb: 150, axle: 'rear', ld: 9 }, // the S13's own wing, from its custom kit
+  track: { lb: 280, axle: 'rear', ld: 9 }, // the EF Civic's track wing
+  trackFront: { lb: 90, axle: 'front', ld: 18 }, // the EF Civic's track bumper and splitter
 };
 export const LIPS = [
   ['none', 'Stock'],
-  ['splitter', `Time attack +${DOWNFORCE.splitter.lb} lb`],
+  ['street', `Street lip +${DOWNFORCE.street.lb} lb`],
 ];
 export const WINGS = [
   ['none', 'Stock'],
   ['ducktail', `Ducktail +${DOWNFORCE.ducktail.lb} lb`],
-  ['huge', `Time attack +${DOWNFORCE.huge.lb} lb`],
+  ['gt', `Track wing +${DOWNFORCE.gt.lb} lb`], // E30s only (see wingsFor)
 ];
+// The wings a car can have: the track wing is for the E30s only; the S13 has its own custom wing.
+export const wingsFor = (carId) => [
+  ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
+  ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
+  ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
+  ...(carId === 'rx7' ? [['custom', `Street spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Huge wing +${DOWNFORCE.track.lb} lb`]] : []),
+  ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
+];
+// Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
+const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT };
+export const kitParts = (carId) =>
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : [];
+export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
 export const TOW_HOOKS = [
   ['none', 'None'],
   ['front', 'Front'],
@@ -68,9 +94,20 @@ function carbon() {
   return carbonTex;
 }
 
+let grilleTex = null;
+function grilleTexture() {
+  if (grilleTex || typeof document === 'undefined') return grilleTex;
+  grilleTex = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/grille.png`);
+  grilleTex.colorSpace = THREE.SRGBColorSpace;
+  grilleTex.magFilter = grilleTex.minFilter = THREE.NearestFilter;
+  grilleTex.generateMipmaps = false;
+  grilleTex.wrapS = grilleTex.wrapT = THREE.RepeatWrapping;
+  return grilleTex;
+}
+
 // Build the parts for a setup. paintMat: the body's paint (for body-coloured parts).
 // axles: [front z, rear z].
-export function buildAero(shape, t, paintMat, axles, roof = null) {
+export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null) {
   // (Older saves may have a ducktail or GT wing: those are the time-attack wing now.)
   if (t.wing === 'gt') t = { ...t, wing: 'huge' };
   const g = new THREE.Group();
@@ -90,9 +127,110 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
     return m;
   };
 
+  // ---- The custom kit (modelled in the Car Builder): bumpers, side skirts, and on the S13 a
+  // hood and wing; body colour, with its black bits black. A car whose stock bumpers make way
+  // for the custom ones (the S13) has them here too. ----
+  const kit = KITS[shape.id];
+  if (kit) {
+    // Each piece fitted, with its own colour ('' = the body's); the car's own stock pieces
+    // that a kit piece would replace are body colour.
+    const front = t.frontLip === 'track' && kit.trackFront ? kit.trackFront : t.frontLip === 'custom' ? kit.front : null;
+    const side = t.sideSkirts === 'track' && kit.trackSide ? kit.trackSide : t.sideSkirts === 'custom' ? kit.side : null;
+    const mirrors = t.mirrors === 'custom' && kit.mirrors ? kit.mirrors : t.mirrors === 'racing' && kit.racingMirrors ? kit.racingMirrors : null;
+    const wing = t.wing === 'custom' && kit.wing ? kit.wing : t.wing === 'track' && kit.trackWing ? kit.trackWing : null;
+    const groups = [
+      [front, t.frontColor],
+      [side, t.sideColor],
+      [t.diffuser === 'track' && kit.trackRear ? kit.trackRear : t.diffuser === 'custom' ? kit.rear : null, t.rearColor],
+      [t.roofWing === 'custom' && kit.roof ? kit.roof : null, t.roofColor],
+      // Pop-up headlights (the RX-7): its own, or the sleepy half-raised ones.
+      [t.popups === 'sleepy' && kit.sleepy ? kit.sleepy : kit.stockLights || null, '', 'popup'],
+      [t.hood === 'custom' && kit.hood ? kit.hood : null, t.hoodColor],
+      [t.widebody === 'custom' && kit.fenders ? kit.fenders : null, t.flareColor],
+      [wing, t.wingColor],
+      [mirrors, t.mirrorColor],
+      [
+        [
+          // (a kit with a track bumper too (the Civic) keeps the stock bumper under its custom lip)
+          ...(t.frontLip === 'track' && kit.trackFront ? [] : t.frontLip === 'custom' && !kit.trackFront ? [] : kit.stockFront || []),
+          ...(t.sideSkirts === 'track' && kit.trackSide ? [] : kit.stockSide || []),
+          // (a kit with a whole custom rear too (the RX-7) keeps the stock bumper over its diffuser)
+          ...((t.diffuser === 'track' && kit.trackRear) || (t.diffuser === 'custom' && !kit.trackRear) ? [] : kit.stockRear || []),
+          ...(t.hood === 'custom' && kit.hood ? [] : kit.stockHood || []),
+          ...(t.widebody === 'custom' && kit.fenders ? [] : kit.stockFenders || []),
+          // The car's own roof spoiler stays unless another one takes its place (a track wing
+          // stands clear of it).
+          ...((!t.wing || t.wing === 'none' || t.wing === 'track') && kit.stockWing ? kit.stockWing : []),
+          ...(mirrors ? [] : kit.stockMirrors || []),
+        ],
+        '',
+      ],
+    ];
+    // Holes in the body (the S13's exhaust openings) go through the kit too.
+    const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];
+    let tag = null; // (the pop-ups are tagged, so the pop-up button can take them off)
+    const mesh = (list, mat, white) => {
+      const pos = [];
+      const col = [];
+      for (const p of list)
+        for (let k = 1; k < p.pts.length - 1; k++) {
+          pos.push(...p.pts[0], ...p.pts[k], ...p.pts[k + 1]);
+          const c = white ? [1, 1, 1] : p.color || [0.08, 0.08, 0.09];
+          for (let n = 0; n < 3; n++) col.push(...c);
+        }
+      if (!pos.length) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); // the paint uses vertex colours
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      if (tag) m.userData[tag] = true;
+      g.add(m);
+    };
+    for (const [parts, color, kind] of groups) {
+      if (!parts?.length) continue;
+      tag = kind || null;
+      const polys = designPolys({ parts: [...parts, ...cuts] });
+      // Its own colour: the body paint, recoloured.
+      let mat = paintMat;
+      if (color) {
+        mat = paintMat.clone();
+        mat.color = new THREE.Color(color);
+      }
+      mesh(polys.paint, mat, true);
+      mesh(polys.trim, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), false);
+      // Lamps (headlights in a bumper, pop-ups): the car's own headlight material, so they light up.
+      if (polys.head?.length) mesh(polys.head, headMat || new THREE.MeshLambertMaterial({ color: 0xe8ecf0, flatShading: true }), true);
+      if (polys.tail?.length) mesh(polys.tail, new THREE.MeshLambertMaterial({ color: 0x8a1010, flatShading: true }), true);
+      // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
+      if (polys.grille.length) {
+        const pos = [];
+        const uv = [];
+        for (const p of polys.grille)
+          for (let k = 1; k < p.pts.length - 1; k++)
+            for (const q of [p.pts[0], p.pts[k], p.pts[k + 1]]) {
+              pos.push(...q);
+              uv.push(q[0] / 0.5, (q[1] - 0.565) / 0.175);
+            }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.computeVertexNormals();
+        g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: grilleTexture(), flatShading: true })));
+      }
+    }
+  }
+
   // ---- Front: a lip under the bumper, or a flat splitter out front on rods ----
   const sf = shape.section(nose - 0.06);
   const yb = sf.bottom;
+  if (t.frontLip === 'street') {
+    // A plain 10 mm carbon blade under the bumper: 5 mm past each side, 10 mm past the front.
+    // As deep as fits ahead of the front wheel arches (never into them).
+    const depth = Math.max(0.08, Math.min(0.28, nose + 0.01 - (fa + 0.42)));
+    add(box(sf.hw * 2 + 0.01, 0.01, depth), aeroMat, 0, yb - 0.005, nose + 0.01 - depth / 2);
+  }
   if (t.frontLip === 'splitter') {
     const w = sf.hw * 2 + 0.06;
     add(box(w, 0.022, 0.36), aeroMat, 0, yb - 0.035, nose - 0.02);
@@ -104,7 +242,18 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   }
 
   // ---- Side skirts between the wheel arches ----
-  if (t.sideSkirts) {
+  if (t.sideSkirts === 'street') {
+    // A plain 10 mm carbon blade along each sill, from arch to arch, just proud of the side.
+    const z0 = ra + 0.42;
+    const z1 = fa - 0.42;
+    const n = 6;
+    for (let k = 0; k < n; k++) {
+      const za = z0 + ((z1 - z0) * k) / n;
+      const zb = z0 + ((z1 - z0) * (k + 1)) / n;
+      const s = shape.section((za + zb) / 2);
+      for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
+    }
+  } else if (t.sideSkirts && t.sideSkirts !== 'custom') {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;
@@ -118,7 +267,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   }
 
   // ---- Rear diffuser: a ramp up under the bumper with fins hanging off it ----
-  if (t.diffuser) {
+  if (t.diffuser === true) {
     const sr = shape.section(tail + 0.1);
     const len = 0.8;
     const rise = 0.2;
@@ -150,11 +299,18 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
   const sd = shape.section(deckZ);
   const deck = sd.top;
   if (t.wing === 'ducktail') {
-    if (shape.id === 'civic' && roof) {
+    if ((shape.id === 'civic' || shape.id === MY_CIVIC.id) && roof) {
       // A hatchback: the lip goes on the back edge of the roof, over the hatch glass.
       const hw = roof.hw * 0.95;
       add(box(hw * 2, 0.03, 0.22), aeroMat, 0, roof.y + 0.01, roof.zRear - 0.05, 0.14);
       for (const s of [1, -1]) add(box(0.02, 0.06, 0.2), aeroMat, s * hw, roof.y - 0.01, roof.zRear - 0.05, 0.14);
+    } else if (shape.custom) {
+      // A Car Builder body: on the back edge of its boot deck, wherever that is.
+      let top = 0;
+      for (let z = tail; z < tail + 0.5; z += 0.01) top = Math.max(top, shape.section(z).top);
+      let edge = tail;
+      while (edge < tail + 0.5 && shape.section(edge).top < top - 0.03) edge += 0.01;
+      add(box(shape.section(edge + 0.05).hw * 1.8, 0.05, 0.12), aeroMat, 0, top + 0.02, edge + 0.04, 0.45);
     } else add(box(sd.hw * 1.8, 0.05, 0.12), aeroMat, 0, shape.section(tail + 0.05).top + 0.02, tail + 0.04, 0.45);
   }
   if (t.wing === 'gt' || t.wing === 'huge') {
@@ -213,7 +369,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
 
   // ---- Widebody: bolt-on flares round all four arches, standing proud of the body, reaching
   // down to the sills; the arch behind is cut to match and lined in black ----
-  if (t.widebody) {
+  if (t.widebody === true) {
     for (const az of [fa, ra]) {
       const { cy, R, sill, hw } = archOf(shape, az);
       const r0 = R - 0.005;
@@ -288,12 +444,16 @@ export function buildAero(shape, t, paintMat, axles, roof = null) {
 // extra drag area, and the downforce in lb at 100 mph (front, rear) for the shop and dyno.
 const LB_TO_CLA = 4.448 / (0.5 * 1.225 * 44.704 * 44.704); // lb at 100 mph -> Cl x A (m^2)
 export function aeroOf(t) {
-  if (t.wing === 'gt') t = { ...t, wing: 'huge' };
   const parts = [];
   if (t.frontLip === 'splitter') parts.push(DOWNFORCE.splitter);
-  if (t.diffuser) parts.push(DOWNFORCE.diffuser);
+  if (t.frontLip === 'street') parts.push(DOWNFORCE.street);
+  if (t.wing === 'gt') parts.push(DOWNFORCE.gt);
+  if (t.diffuser === true) parts.push(DOWNFORCE.diffuser);
   if (t.wing === 'ducktail') parts.push(DOWNFORCE.ducktail);
   if (t.wing === 'huge') parts.push(DOWNFORCE.huge);
+  if (t.wing === 'custom') parts.push(DOWNFORCE.custom);
+  if (t.wing === 'track') parts.push(DOWNFORCE.track);
+  if (t.frontLip === 'track') parts.push(DOWNFORCE.trackFront);
   let lbFront = 0;
   let lbRear = 0;
   let drag = t.widebody ? 0.04 : 0;

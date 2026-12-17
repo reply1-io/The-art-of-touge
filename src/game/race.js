@@ -6,10 +6,12 @@ import { Vehicle } from '../physics/vehicle.js';
 import { SoftBarrier } from '../physics/barrier.js';
 import { CarModel } from '../render/carModel.js';
 import { CAR, TUNABLE_DEFAULTS } from '../config.js';
-import { rivalFor } from './rivals.js';
+import { rivalFor, streetRival } from './rivals.js';
 import { BotDriver } from './bot.js';
 
 const RECORDS_KEY = 'touge.records.v1';
+// Who you meet on the mountain.
+const STREET_NAMES = ['Kenji', 'Mika', 'Hiro', 'Sora', 'Daichi', 'Yuna', 'Ren', 'Aoi', 'Taro', 'Nao'];
 const GHOST_DT = 0.1; // seconds between ghost samples
 
 // Prize money per road: time attack base (scaled by pace) and battle win / loss.
@@ -19,7 +21,15 @@ const PRIZES = {
 
 function loadRecords() {
   try {
-    return JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+    const r = JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+    // The Dragon's Tail was rebuilt (Dec 2026): its old times and ghosts are for a road that is
+    // gone, so they go (once).
+    if (!localStorage.getItem('touge.records.dragon2')) {
+      for (const k of Object.keys(r)) if (k === 'dragon' || k.startsWith('dragon:')) delete r[k];
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(r));
+      localStorage.setItem('touge.records.dragon2', '1');
+    }
+    return r;
   } catch {
     return {};
   }
@@ -82,6 +92,7 @@ export class Race {
   // Begin a race. placePlayer(pose) puts the player's car on the grid.
   start(mode, ghostOn, placePlayer) {
     this.abort();
+    this.street = false;
     this.mode = mode;
     this.active = true;
     this.phase = 'countdown';
@@ -117,11 +128,99 @@ export class Race {
     }
   }
 
+  // ---- Rivals on the road ----
+  // Free driving down the mountain, now and then a rival is cruising down ahead of you. Catch up
+  // and flash your lights (CHALLENGE) for a battle from there to the bottom: no rules, anything
+  // goes. Call when no race is on; it runs the cruiser itself.
+  stepCruise(dt, vehicle, playerHint) {
+    const road = this.road;
+    const p = vehicle.body.translation();
+    road.query(p.x, p.z, playerHint, this.q);
+    const ds = (this.q.s ?? 0) - (this.cruiseLastS ?? this.q.s ?? 0);
+    this.cruiseLastS = this.q.s;
+    // Heading down the mountain, at speed (the road runs start -> finish downhill).
+    this.downhill = (this.downhill ?? 0) * 0.98 + (ds > 0.05 ? 0.02 : ds < -0.05 ? -0.02 : 0);
+    this.canChallenge = false;
+    if (!this.cruising) {
+      this.cruiseWait = (this.cruiseWait ?? 20) - (this.downhill > 0.3 && vehicle.speed > 8 ? dt : 0);
+      const room = road.finishIndex - this.q.index;
+      if (this.cruiseWait <= 0 && room > 400 && this.q.index > road.startIndex - 10) {
+        this.cruiseWait = 20 + Math.random() * 25;
+        const k = Math.min(road.finishIndex - 260, this.q.index + 90);
+        const pt = road.pointAt(k, road.w.LANE);
+        // Someone out for a drive: your upgrades, their own car and wheels.
+        this.career = null;
+        this.streetRival = streetRival(this.tune?.() || {});
+        this.cruiseName = STREET_NAMES[Math.floor(Math.random() * STREET_NAMES.length)];
+        this.streetSpawn = true;
+        this.#spawnBot({ pos: [pt[0], pt[1] + 0.8, pt[2]], yaw: road.heading[k], index: k });
+        this.streetSpawn = false;
+        this.cruising = true;
+        this.told = false;
+      }
+      return;
+    }
+    // Driving hard, but not pushing it: quick, and always in its own lane.
+    const b = this.bot.body.translation();
+    road.query(b.x, b.z, this.botQ.index ?? 0, this.botQ);
+    const gap = (this.botQ.s ?? 0) - (this.q.s ?? 0); // + : it is ahead
+    this.driver.lane = road.w.LANE;
+    this.driver.gripScale = this.streetRival?.cruiseGrip ?? 0.6;
+    this.driver.topSpeed = 27;
+    this.driver.push = 1;
+    const input = this.driver.drive(this.bot, this.botQ, this.q);
+    this.bot.step(dt, input);
+    this.botBarrier.apply(this.bot.body);
+    // Close behind it (and a good stretch of road left): you can call it out.
+    this.canChallenge = gap > 2 && gap < 12 && road.finishIndex - this.botQ.index > 120;
+    // Gone: you left it far behind, it got away, or it reached the bottom.
+    if (gap < -120 || gap > 600 || this.botQ.index >= road.finishIndex - 10) this.endCruise();
+  }
+
+  endCruise() {
+    this.cruising = false;
+    this.canChallenge = false;
+    if (this.bot && !this.active) {
+      this.bot.reset([0, -400, 0], 0);
+      this.bot.body.setGravityScale(0, true);
+      this.botModel.root.visible = false;
+    }
+  }
+
+  // Get close behind the car ahead: it's on. It pushes the car to the limit from here to the bottom,
+  // on the racing line, with everything a touge driver knows.
+  challenge() {
+    if (!this.cruising || !this.canChallenge) return false;
+    this.driver.lane = null;
+    this.driver.touge = true;
+    // Grip racing: flat out on the racing line (sliding a car at this pace puts it in the bushes).
+    this.driver.drift = false;
+    this.driver.gripScale = this.streetRival?.gripScale ?? 1;
+    this.cruising = false;
+    this.canChallenge = false;
+    this.mode = 'battle';
+    this.street = true;
+    this.active = true;
+    this.phase = 'running';
+    this.time = 0;
+    this.penalty = 0;
+    this.samples = [];
+    this.sampleTimer = 0;
+    this.botTime = null;
+    this.botStuck = 0;
+    this.closeTime = 0;
+    this.aheadTime = 0; // how long you've been in front (a minute of it, and they give up)
+    // The share of the road left to run, for the prize.
+    this.streetShare = Math.max(0.15, (this.road.finishIndex - this.q.index) / Math.max(1, this.road.finishIndex - this.road.startIndex));
+    this.toast(`BATTLE! Beat ${this.cruiseName} to the bottom`, 2.4);
+    return true;
+  }
+
   #spawnBot(pose) {
     // The rival brings its own car and build for the level (easy / medium / hard).
-    const rv = rivalFor(this.level, this.career?.car);
+    const rv = this.cruising || this.streetSpawn ? this.streetRival : rivalFor(this.level, this.career?.car);
     const setup = rv.setup;
-    const key = JSON.stringify([rv.car.id, setup, this.career?.id]);
+    const key = JSON.stringify([rv.car.id, setup, this.career?.id, rv.look]);
     if (this.bot && this.botKey !== key) {
       this.world.removeRigidBody(this.bot.body);
       this.scene.remove(this.botModel.root);
@@ -132,7 +231,7 @@ export class Race {
       this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
       this.botModel = new CarModel(rv.car);
-      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() });
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), ...(rv.look ? {} : { numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() }) });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
@@ -178,6 +277,8 @@ export class Race {
   abort() {
     this.active = false;
     this.phase = 'off';
+    this.cruising = false;
+    this.canChallenge = false;
     if (this.ghost) {
       this.scene.remove(this.ghost.root);
       this.ghost = null;
@@ -231,6 +332,16 @@ export class Race {
       }
       if (this.q.index >= road.finishIndex) this.#finish(vehicle);
     }
+    // A street battle: stay in front for a minute and they give up.
+    if (this.street && this.phase === 'running' && this.bot) {
+      const lead = (this.q.s ?? 0) - (this.botQ.s ?? 0);
+      this.aheadTime = lead > 4 ? (this.aheadTime || 0) + dt : 0;
+      if (this.aheadTime > 60) {
+        this.gaveUp = true;
+        this.#finish(vehicle);
+        this.toast(`${this.cruiseName} gave up, you were too fast and too good at defending, great work.`, 4);
+      }
+    }
     // The rival.
     if (this.bot && this.mode !== 'attack') {
       const b = this.bot.body.translation();
@@ -266,13 +377,13 @@ export class Race {
 
   // After world.step.
   afterStep() {
-    if (this.active && this.bot && this.mode !== 'attack') this.#captureBot();
+    if (((this.active && this.mode !== 'attack') || this.cruising) && this.bot) this.#captureBot();
   }
 
   // Draw the ghost and the rival (once per frame). alpha: interpolation between physics steps.
   render(dt, alpha, lightsOn) {
-    if (!this.active) return;
-    if (this.bot && this.mode !== 'attack') {
+    if (!this.active && !this.cruising) return;
+    if (this.bot && (this.mode !== 'attack' || this.cruising)) {
       const root = this.botModel.root;
       root.position.lerpVectors(this.prevPos, this.curPos, alpha);
       root.quaternion.slerpQuaternions(this.prevQuat, this.curQuat, alpha);
@@ -336,15 +447,18 @@ export class Race {
       won = this.closePct >= 0.6 || this.botTime === null; // (or beat it to the bottom)
       earned = Math.round(((won ? this.prize.win : this.prize.lose) * (this.rivalPrize ?? 1)) / 10) * 10;
     } else {
-      won = this.botTime === null || time < this.botTime;
+      won = this.gaveUp || this.botTime === null || time < this.botTime;
       earned = won ? this.prize.win : this.prize.lose;
+      // A battle off the street: for the part of the road you ran, against that rival.
+      if (this.street) earned = Math.round((earned * this.streetShare * (this.rivalPrize ?? 1)) / 10) * 10;
     }
-    if (pb) {
+    if (pb && !this.street) {
       this.records[this.roadId] = { best: time, ghost: this.samples, look: this.look?.() || {} };
       saveRecords(this.records);
     }
     this.wallet.earn(earned);
-    this.result = { mode: this.mode, time, best: this.record.best, pb, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null };
+    this.result = { mode: this.mode, time, best: this.record?.best ?? time, pb: pb && !this.street, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null, street: this.street ? this.cruiseName : null, gaveUp: !!this.gaveUp };
+    this.gaveUp = false;
     this.onFinish?.(this.result);
     void vehicle;
   }

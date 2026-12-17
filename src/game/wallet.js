@@ -3,20 +3,29 @@
 // settings) are free; buying the hardware is what costs.
 import { TUNABLE_DEFAULTS } from '../config.js';
 
-const KEY = 'touge.wallet.v1';
-export const START_MONEY = 3000;
+const KEY = 'touge.wallet.v2';
+export const START_MONEY = 0;
+// What each car costs. You pick one to start with for free; the rest you buy. (Cars you build
+// in the Car Builder are yours already.)
+export const CAR_PRICES = { civic: 2500, e30: 3500, s13: 6000, rx7: 8000, e30m3: 28000 };
+// The cars you can pick from to start.
+export const STARTERS = ['e30', 'civic', 's13'];
 
 // key -> option value -> price. Anything not listed is free; the stock option is always owned.
 export const PRICES = {
   engine: { stock: 0 },
   tire: { drift: 360, stock: 0, street: 640, semi: 1100, race: 2400 },
-  frontLip: { none: 0, splitter: 650 },
-  sideSkirts: { false: 0, true: 320 },
-  diffuser: { false: 0, true: 480 },
-  wing: { none: 0, ducktail: 260, huge: 1400 },
+  frontLip: { none: 0, street: 220, custom: 520, splitter: 650, track: 950 },
+  sideSkirts: { false: 0, street: 160, custom: 380, true: 320, track: 480 },
+  diffuser: { false: 0, custom: 480, true: 480, track: 850 },
+  roofWing: { none: 0, custom: 260 },
+  popups: { stock: 0, sleepy: 150 },
+  wing: { none: 0, ducktail: 260, custom: 750, gt: 900, huge: 1400, track: 950 },
+  hood: { stock: 0, custom: 450 },
+  mirrors: { stock: 0, custom: 180, racing: 140 },
   towHook: { none: 0, front: 40, both: 70 },
   hoodPins: { false: 0, true: 60 },
-  widebody: { false: 0, true: 1800 },
+  widebody: { false: 0, true: 1800, custom: 1500 },
   diff: { open: 150, lsd: 0, welded: 250 },
   wheel: { bbs: 0, teardrop: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500, e88: 3200 },
   rim: { 14: 0, 15: 350, 16: 600, 17: 850, 18: 1100, 19: 1400, 20: 1800 },
@@ -26,6 +35,7 @@ export const PRICES = {
   internals: { stock: 0, forged: 2500 },
   ecu: { stock: 0, tuned: 1800 },
   turbo: { none: 0, small: 3500, big: 5500 },
+  bov: { flutter: 0, bov: 220 },
   clutch: { stock: 0, sport: 450, race: 900 },
   gearbox: { stock: 0, close: 1600, sequential: 5400 },
   finalDrive: { 3.46: 500, 3.64: 500, 3.73: 0, 3.91: 500, 4.1: 500, 4.27: 500, 4.45: 500 },
@@ -45,7 +55,9 @@ export const PRICES = {
 export const money = (n) => (n === Infinity ? '$∞' : '$' + Math.round(n).toLocaleString('en-US'));
 
 export class Wallet {
-  constructor(tune) {
+  constructor(tune, carId = 'e30', carDefaults = {}) {
+    this.carId = carId;
+    this.carDefaults = carDefaults; // (a car's own stock parts are free too)
     let saved = null;
     try {
       saved = JSON.parse(localStorage.getItem(KEY));
@@ -55,13 +67,15 @@ export class Wallet {
     if (saved && typeof saved.money === 'number') {
       this.money = saved.money;
       this.owned = new Set(saved.owned || []);
+      this.cars = new Set(saved.cars || []);
     } else {
-      // First run with money: whatever is already fitted to the car counts as owned.
+      // A fresh start: no money, no parts and no car yet (you pick one).
       this.money = START_MONEY;
       this.owned = new Set();
-      for (const key of Object.keys(PRICES)) this.owned.add(key + ':' + tune[key]);
+      this.cars = new Set();
       this.save();
     }
+    void tune;
     this.onChange = () => {};
   }
 
@@ -77,7 +91,7 @@ export class Wallet {
 
   save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ money: this.money, owned: [...this.owned] }));
+      localStorage.setItem(KEY, JSON.stringify({ money: this.money, owned: [...this.owned], cars: [...this.cars] }));
     } catch {
       // Private browsing: progress lasts for this visit only.
     }
@@ -90,8 +104,40 @@ export class Wallet {
 
   owns(key, value) {
     if (!PRICES[key]) return true;
-    if (String(TUNABLE_DEFAULTS[key]) === String(value)) return true;
-    return this.price(key, value) === 0 || this.owned.has(key + ':' + value);
+    if (String({ ...TUNABLE_DEFAULTS, ...this.carDefaults }[key]) === String(value)) return true;
+    return this.price(key, value) === 0 || this.owned.has(this.#part(key, value));
+  }
+
+  // Parts belong to the car they were bought for.
+  #part(key, value) {
+    return `${this.carId}|${key}:${value}`;
+  }
+
+  // ---- Cars ----
+  get picked() {
+    return this.cars.size > 0;
+  }
+  ownsCar(id) {
+    return this.cars.has(id) || !(id in CAR_PRICES);
+  }
+  carPrice(id) {
+    return CAR_PRICES[id] ?? 0;
+  }
+  // The free first car.
+  pickStarter(id) {
+    this.cars.add(id);
+    this.save();
+  }
+  buyCar(id) {
+    if (this.ownsCar(id)) return true;
+    const p = this.carPrice(id);
+    if (!this.unlimited) {
+      if (this.money < p) return false;
+      this.money -= p;
+    }
+    this.cars.add(id);
+    this.save();
+    return true;
   }
 
   // Buy a part. Returns true if it is now owned.
@@ -99,13 +145,13 @@ export class Wallet {
     if (this.owns(key, value)) return true;
     const p = this.price(key, value);
     if (this.unlimited) {
-      this.owned.add(key + ':' + value);
+      this.owned.add(this.#part(key, value));
       this.save();
       return true;
     }
     if (this.money < p) return false;
     this.money -= p;
-    this.owned.add(key + ':' + value);
+    this.owned.add(this.#part(key, value));
     this.save();
     return true;
   }

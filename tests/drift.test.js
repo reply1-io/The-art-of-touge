@@ -47,3 +47,42 @@ test('dyno: stock is about 170 hp; ITBs and turbos add power', () => {
   const big = dynoRun({ ...TUNABLE_DEFAULTS, turbo: 'big' });
   assert.ok(itb.peakHp.hp > stock.peakHp.hp + 12 && big.peakHp.hp > stock.peakHp.hp * 1.6, `${itb.peakHp.hp} ${big.peakHp.hp}`);
 });
+
+// A stand-in car for the scoring rules alone.
+const fake = (o = {}) => ({
+  slideAngle: 0, speed: 15, forwardSpeed: 15, spec: { drive: 'rwd' },
+  wheels: [0, 1, 2, 3].map(() => ({ grounded: true, surface: 'asphalt', slipRatio: 0 })), ...o,
+});
+
+test('drift scoring: wheelspin alone counts as a drift', () => {
+  const s = new DriftScore();
+  const car = fake();
+  car.wheels[2].slipRatio = car.wheels[3].slipRatio = 0.8;
+  for (let i = 0; i < 60; i++) s.update(1 / 60, car, false);
+  assert.ok(s.display.chain > 0 && s.display.tags.includes('WHEELSPIN'));
+});
+
+test('drift scoring: close to the wall scores faster, and a banked drift pays', () => {
+  const far = new DriftScore();
+  const near = new DriftScore();
+  const car = fake({ slideAngle: 0.5 });
+  for (let i = 0; i < 60; i++) {
+    far.update(1 / 60, car, false, 5);
+    near.update(1 / 60, car, false, 0.2);
+  }
+  assert.ok(near.display.chain > far.display.chain * 1.6, `${near.display.chain} vs ${far.display.chain}`);
+  let paid = 0;
+  near.onBank = (score, dollars) => (paid = dollars);
+  const straight = fake();
+  for (let i = 0; i < 120; i++) near.update(1 / 60, straight, false);
+  assert.ok(paid > 0 && near.total > 0, `paid ${paid}`);
+});
+
+test('drift scoring: hitting something loses the drift', () => {
+  const s = new DriftScore();
+  const car = fake({ slideAngle: 0.5 });
+  for (let i = 0; i < 60; i++) s.update(1 / 60, car, false);
+  s.update(1 / 60, car, true);
+  assert.equal(s.total, 0);
+  assert.equal(s.display.message, 'DRIFT LOST');
+});

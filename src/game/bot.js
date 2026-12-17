@@ -26,6 +26,10 @@ export class BotDriver {
     this.hint = 0;
     this.gripScale = 1; // the tyres it's on, against the street tyres it was tuned on
     this.push = 1; // how hard it's pushing (a leader with you on its bumper digs deeper)
+    this.lane = null; // set (m, + = left): it keeps to that lane instead of the racing line
+    // A street driver racing you flat out: hairpins at full pace, a perfect line (defending
+    // only where it costs nothing), and the door shut when you're alongside.
+    this.touge = false;
     this.#racingLine();
   }
 
@@ -95,7 +99,8 @@ export class BotDriver {
     // estimate and the car isn't exactly on it).
     const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.5);
     if (k < 1e-4) return this.topSpeed;
-    const g = (k > 1 / 18 ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
+    // (a street driver racing you takes hairpins as hard as anything else: no easy dive up the inside)
+    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 
@@ -128,7 +133,9 @@ export class BotDriver {
     }
     // Racing line: the precomputed smooth line, a couple of metres ahead.
     const half = road.w.HALF - 0.95;
-    let line = clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
+    // (The racing line already apexes late in the hairpins: wide on the way in, clipping the
+    // inside past the middle of the bend.)
+    let line = this.lane != null ? this.lane : clamp(this.rl[Math.min(road.count - 1, q.index + 2)], -half, half);
     // Defend, fairly. With you close behind (not yet overlapping) it covers the inside of the
     // next bend, the way you'd have to come past, so overtaking is hard. Once your car overlaps
     // its car it never moves toward you: it holds its line or makes room (a car's width).
@@ -140,7 +147,11 @@ export class BotDriver {
         const kIn = this.#bendAhead(q, 4, 30);
         // Cover the inside of the coming bend (or your side, on a straight).
         const cover = Math.abs(kIn) > 1 / 120 ? Math.sign(kIn) * half * 0.8 : rival.lateral;
-        line = clamp(line * 0.3 + cover * 0.7, -half, half);
+        // A street racer covers only the inside of a bend coming up, and only enough to shut the
+        // door: on its line otherwise (a defensive line that costs no time).
+        if (this.touge) {
+          if (Math.abs(this.#bendAhead(q, 2, 14)) > 1 / 120 && Math.sign(kIn) * line < half * 0.5) line = clamp(line * 0.55 + cover * 0.45, -half, half);
+        } else line = clamp(line * 0.3 + cover * 0.7, -half, half);
       }
       // Attack: you're ahead. It sits on your bumper, then goes for the inside of the next bend
       // (or the side you're not on), to get the place back.
@@ -151,17 +162,24 @@ export class BotDriver {
         const side = inside && Math.sign(rival.lateral) !== inside ? inside : away;
         if (gap < 14) line = clamp(line * 0.3 + side * half * 0.8, -half, half);
       }
-      if (overlap) {
+      if (overlap && this.touge) {
+        // Side by side: it holds its line, door shut. It won't steer into you, but it won't
+        // move over to make room either: you have to make it stick.
+        const side = Math.sign(rival.lateral - q.lateral) || 1;
+        const room = rival.lateral - side * 2.0;
+        line = side > 0 ? Math.min(line, room) : Math.max(line, room);
+        line = clamp(line, -half, half);
+      } else if (overlap) {
         const side = Math.sign(rival.lateral - q.lateral) || 1; // + : you're on its left
         const room = rival.lateral - side * 2.3; // as close to you as it may be
         line = side > 0 ? Math.min(line, q.lateral, room) : Math.max(line, q.lateral, room);
         line = clamp(line, -half, half);
       }
     }
-    const rate = (rival ? 2.2 : 9) / 60; // metres per step it will move across the road
+    const rate = (rival && !this.touge ? 2.2 : 9) / 60; // metres per step it will move across the road
     this.line += clamp(line - this.line, -rate, rate);
     // Overlapping: no drifting toward you either (straight to the target away from you).
-    if (overlap) this.line = line;
+    if (overlap && !this.touge) this.line = line;
     // Pure pursuit to a point on that line in front of the car.
     // Aiming far ahead cuts the inside of a tight corner (into the inside rail), so the aim point
     // comes in close in hairpins: the cut is about L^2 * curvature / 2.
@@ -171,7 +189,7 @@ export class BotDriver {
     const la = Math.min(road.count - 1, q.index + Math.max(1, Math.round(L / 2)));
     // Aim at the racing line where it will be at the aim point (shifted by any defending offset).
     const half2 = road.w.HALF - 0.95;
-    const aimLat = clamp(this.line + (this.rl[la] - this.rl[Math.min(road.count - 1, q.index + 2)]), -half2, half2);
+    const aimLat = this.lane != null ? this.lane : clamp(this.line + (this.rl[la] - this.rl[Math.min(road.count - 1, q.index + 2)]), -half2, half2);
     const [tx, , tz] = road.pointAt(la, aimLat);
     const p = vehicle.body.translation();
     const r = vehicle.body.rotation();
@@ -183,7 +201,7 @@ export class BotDriver {
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
     // (Lift only: braking hard while sideways is how a car spins.)
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
-    if (this.drift) {
+    if (this.drift && this.lane == null) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
     }

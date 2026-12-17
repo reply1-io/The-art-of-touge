@@ -49,6 +49,10 @@
       <button type="button" id="btn-cam" aria-label="Change camera">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2h3v2h-3zM2 4h12v1H2zM1 5h1v8H1zM14 5h1v8h-1zM2 13h12v1H2zM7 6h2v1H7zM6 7h1v1H6zM9 7h1v1H9zM5 8h1v2H5zM10 8h1v2h-1zM6 10h1v1H6zM9 10h1v1H9zM7 11h2v1H7z" /></svg>
       </button>
+      <!-- Pop-up headlights off and on again (cars with pop-ups only). -->
+      <button type="button" id="btn-popups" class="hidden" aria-label="Pop-up headlights">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 10h12v1H2zM1 11h1v2H1zM14 11h1v2h-1zM2 13h12v1H2zM4 5h6v1H4zM3 6h1v4H3zM10 6h1v4h-1zM5 7h4v2H5zM12 4h1v1h-1zM13 3h1v1h-1zM12 7h3v1h-3z" /></svg>
+      </button>
       <button type="button" id="btn-music" aria-label="Change music">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h8v1H6zM6 3h1v8H6zM13 3h1v7h-1zM7 4h6v1H7zM3 10h3v1H3zM2 11h1v2H2zM6 11h1v2H6zM3 13h3v1H3zM10 9h3v1h-3zM9 10h1v2H9zM13 10h1v2h-1zM10 12h3v1h-3z" /></svg>
       </button>
@@ -284,6 +288,8 @@
           <div class="rt-group photo-only">
             <span class="rt-label">Motion blur <b id="ph-blur-val">40%</b></span>
             <input type="range" id="ph-blur" class="rp-dial" min="0" max="100" step="1" value="40" aria-label="Motion blur" />
+            <span class="rt-label">Background blur <b id="ph-bokeh-val">0%</b></span>
+            <input type="range" id="ph-bokeh" class="rp-dial" min="0" max="100" step="1" value="0" aria-label="Background blur" />
           </div>
           <div class="rt-group photo-only">
             <span class="rt-label">Look</span>
@@ -321,9 +327,22 @@
 
       <div id="photo-bar">
         <button type="button" id="ph-exit">EXIT</button>
+        <button type="button" id="ph-gallery">GALLERY</button>
         <button type="button" id="ph-snap" aria-label="Take the photo"><span></span></button>
       </div>
       <div id="photo-flash"></div>
+      <div id="gallery" class="hidden" role="dialog" aria-label="Your photos">
+        <div class="gal-head"><b>GALLERY</b><span id="gal-count"></span><button type="button" id="gal-close">BACK</button></div>
+        <div id="gal-grid"></div>
+        <div id="gal-view" class="hidden">
+          <img id="gal-img" alt="Your photo" />
+          <div class="gal-actions">
+            <button type="button" id="gal-save">SAVE TO DEVICE</button>
+            <button type="button" id="gal-del">DELETE</button>
+            <button type="button" id="gal-back">BACK</button>
+          </div>
+        </div>
+      </div>
 
       <div id="replay-bar">
         <div class="rb-row">
@@ -376,6 +395,6 @@
       <div class="panel"><div class="rot">&#8635;</div><p>Turn your phone sideways</p></div>
     </section>
 
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/boot.js"></script>
   </body>
 </html>

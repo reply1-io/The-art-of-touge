@@ -1,4 +1,5 @@
 // The Art of Touge - Phase 2: the E30 on the Akina-inspired pass at night.
+import './game/freshStart.js'; // (first: resets saves once for the money update)
 import './styles.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -25,9 +26,12 @@ import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
 import { RIVALS } from './game/rivals.js';
 import { CAREER, careerState, beatRival } from './game/career.js';
 import { Damage } from './game/damage.js';
+import { Debris } from './render/damageFx.js';
+import { gallery } from './game/gallery.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
-import { Wallet, money } from './game/wallet.js';
+import { Wallet, money, STARTERS } from './game/wallet.js';
+import { CARS } from './config.js';
 import { Sparks } from './render/sparks.js';
 import { Glints } from './render/glints.js';
 import { TyreSmoke } from './render/smoke.js';
@@ -232,6 +236,10 @@ const rig = new CameraRig(camera);
 const audio = new CarAudio();
 const exhaustEvents = new ExhaustEvents();
 const drift = new DriftScore();
+// Every drift pays (in career money).
+drift.onBank = (score, dollars) => {
+  wallet.earn(dollars);
+};
 let sparks;
 let glints;
 let smoke;
@@ -724,6 +732,18 @@ function startRace() {
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
+// Get close behind a street driver and it's a race to the bottom.
+function streetRace() {
+  if (!race.challenge()) return;
+  audio.horn();
+  run.phase = 'race';
+  run.time = 0;
+}
+// Pop-up headlights off (and back on), on cars that have them.
+$('btn-popups').addEventListener('click', () => {
+  carModel.setPopupsHidden(!carModel.popupsHidden);
+  $('btn-popups').classList.toggle('off', carModel.popupsHidden);
+});
 $('btn-res-retry').addEventListener('click', startRace);
 $('btn-res-free').addEventListener('click', () => {
   $('results').classList.add('hidden');
@@ -742,13 +762,17 @@ function showResults(r) {
   }
   $('res-title').textContent = r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
+  // (a street battle can't be run again: that driver's gone)
+  $('btn-res-retry').classList.toggle('hidden', !!r.street);
   $('res-detail').textContent =
     r.mode === 'tandem'
       ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
       : r.mode === 'battle'
       ? r.botTime !== null
-        ? `Rival: ${formatTime(r.botTime)}`
-        : 'The rival was still on the mountain.'
+        ? `${r.street || 'Rival'}: ${formatTime(r.botTime)}`
+        : r.gaveUp
+        ? `${r.street} gave up, you were too fast and too good at defending, great work.`
+        : `${r.street || 'The rival'} was still on the mountain.`
       : (() => {
           const m = medalFor(medals.get(mountain.stage), r.time);
           const mt = medals.get(mountain.stage);
@@ -849,7 +873,7 @@ $('btn-music').addEventListener('click', () => {
   renderChoices();
   toast(`MUSIC: ${DRIVE_MUSIC.find(([id]) => id === next)[1].toUpperCase()}`);
 });
-const wallet = new Wallet(tune);
+const wallet = new Wallet(tune, CAR.id, CAR.tuneDefaults || {});
 const shop = new Shop($('shop'), tune, () => {
   saveTuning(tune);
   carModel?.applySetup(tune);
@@ -860,6 +884,64 @@ wallet.onChange = () => {
   for (const el of document.querySelectorAll('.title-money')) el.textContent = money(wallet.balance);
 };
 wallet.setUnlimited(settings.money === 'unlimited');
+// ---------- Your first car: pick one for free (the rest you buy) ----------
+function pickStarter() {
+  const box = document.createElement('div');
+  box.className = 'starter';
+  box.innerHTML = '<div class="starter-card"><p class="kicker">THE ART OF TOUGE</p><h2>PICK YOUR FIRST CAR</h2><p class="starter-sub">It is yours for free. Win races and drift to earn money for parts and the other cars.</p><div class="starter-list"></div></div>';
+  const list = box.querySelector('.starter-list');
+  for (const id of STARTERS) {
+    const c = CARS[id];
+    if (!c) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<b></b><span></span><small></small>';
+    b.querySelector('b').textContent = c.name;
+    b.querySelector('span').textContent = c.blurb || '';
+    b.querySelector('small').textContent = `${c.engineName || ''} · ${c.drive === 'fwd' ? 'front-wheel drive' : 'rear-wheel drive'}`;
+    b.addEventListener('click', () => {
+      wallet.pickStarter(id);
+      if (id !== CAR.id) {
+        settings.car = id;
+        saveSettings(settings);
+        location.reload();
+        return;
+      }
+      box.remove();
+    });
+    list.append(b);
+  }
+  document.body.append(box);
+}
+// A one-off gift link: opening the game with the right ?gift= code pays out once on that device.
+// (Only the code's fingerprint is kept here.)
+(async () => {
+  const code = new URLSearchParams(location.search).get('gift');
+  if (!code || !crypto?.subtle) return;
+  const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const url = new URL(location.href);
+  url.searchParams.delete('gift');
+  history.replaceState(null, '', url);
+  if (hex !== '875385592d3b822b480bfce24a77c67b899b8ee106204b70a6cbfc2ff2d092f4') return;
+  try {
+    if (localStorage.getItem('touge.gift.' + hex.slice(0, 12))) return;
+    localStorage.setItem('touge.gift.' + hex.slice(0, 12), '1');
+  } catch {
+    return;
+  }
+  wallet.earn(100000000);
+  toast('A GIFT: $100,000,000', 3);
+})();
+if (!wallet.unlimited && !wallet.picked) pickStarter();
+else if (!wallet.unlimited && !wallet.ownsCar(CAR.id)) {
+  // Driving a car you don't own (from before money): back to one you do.
+  const mine = Object.keys(CARS).find((id) => wallet.ownsCar(id) && id in CARS);
+  if (mine && mine !== CAR.id) {
+    settings.car = mine;
+    saveSettings(settings);
+    location.reload();
+  }
+}
 shopRef = shop;
 shop.onCar = (id) => {
   settings.car = id;
@@ -957,6 +1039,8 @@ function renderPhotoUi() {
   for (const b of document.querySelectorAll('#ph-look button')) b.classList.toggle('sel', b.dataset.v === rp.look);
   $('ph-blur').value = String(Math.round(rp.blur * 100));
   $('ph-blur-val').textContent = `${Math.round(rp.blur * 100)}%`;
+  $('ph-bokeh').value = String(Math.round((rp.bokeh || 0) * 100));
+  $('ph-bokeh-val').textContent = `${Math.round((rp.bokeh || 0) * 100)}%`;
 }
 
 // The picture's colour for the chosen look (on top of the time of day's own grade).
@@ -969,10 +1053,24 @@ function applyPhotoLook() {
   }
 }
 
+// The shutter: the picture goes into the gallery.
 function savePhoto() {
-  const name = `touge-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
   renderer.domElement.toBlob(async (blob) => {
     if (!blob) return;
+    try {
+      await gallery.add(blob);
+      toast('SAVED TO GALLERY', 1.4);
+    } catch {
+      // (No storage here: straight to the device instead.)
+      shareBlob(blob);
+    }
+  }, 'image/png');
+}
+
+// Save a picture to the device: the share sheet on a phone, a download otherwise.
+async function shareBlob(blob, when = Date.now()) {
+  {
+    const name = `touge-${new Date(when).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     try {
       if (navigator.canShare?.({ files: [file] })) {
@@ -989,8 +1087,53 @@ function savePhoto() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  }, 'image/png');
+  }
 }
+
+// ---- The gallery: every shot you've taken, to look through, save or delete ----
+let galShots = [];
+let galOpen = null;
+const galUrls = new Map();
+async function openGallery() {
+  $('gallery').classList.remove('hidden');
+  $('gal-view').classList.add('hidden');
+  try {
+    galShots = await gallery.list();
+  } catch {
+    galShots = [];
+  }
+  const grid = $('gal-grid');
+  grid.innerHTML = '';
+  $('gal-count').textContent = galShots.length ? `${galShots.length} photo${galShots.length > 1 ? 's' : ''}` : '';
+  if (!galShots.length) {
+    grid.innerHTML = '<p class="gal-empty">No photos yet. Line one up and press the shutter.</p>';
+    return;
+  }
+  for (const s of galShots) {
+    if (!galUrls.has(s.id)) galUrls.set(s.id, URL.createObjectURL(s.blob));
+    const img = document.createElement('img');
+    img.src = galUrls.get(s.id);
+    img.alt = new Date(s.id).toLocaleString();
+    img.addEventListener('click', () => {
+      galOpen = s;
+      $('gal-img').src = galUrls.get(s.id);
+      $('gal-view').classList.remove('hidden');
+    });
+    grid.append(img);
+  }
+}
+$('ph-gallery').addEventListener('click', openGallery);
+$('gal-close').addEventListener('click', () => $('gallery').classList.add('hidden'));
+$('gal-back').addEventListener('click', () => $('gal-view').classList.add('hidden'));
+$('gal-save').addEventListener('click', () => galOpen && shareBlob(galOpen.blob, galOpen.id));
+$('gal-del').addEventListener('click', async () => {
+  if (!galOpen) return;
+  await gallery.remove(galOpen.id).catch(() => {});
+  URL.revokeObjectURL(galUrls.get(galOpen.id));
+  galUrls.delete(galOpen.id);
+  galOpen = null;
+  openGallery();
+});
 
 for (const [id, apply] of [
   ['ph-time', (v) => (settings.time = v)],
@@ -1003,6 +1146,10 @@ for (const [id, apply] of [
       applyPhotoLook();
       renderPhotoUi();
     });
+$('ph-bokeh').addEventListener('input', () => {
+  rp.bokeh = Number($('ph-bokeh').value) / 100;
+  renderPhotoUi();
+});
 $('ph-blur').addEventListener('input', () => {
   rp.blur = Number($('ph-blur').value) / 100;
   renderPhotoUi();
@@ -1017,6 +1164,8 @@ $('ph-exit').addEventListener('click', () => closeReplay());
 $('btn-photo').addEventListener('click', openPhoto);
 
 function closeReplay() {
+  vhs.bgBlur = 0;
+  $('gallery').classList.add('hidden');
   if (rp.photo) {
     // Back to the time and weather you were driving in.
     rp.photo = false;
@@ -1179,6 +1328,7 @@ function replayFrame(dt, now) {
     // Motion blur as set, smeared along the way the car was going; the car stays sharp.
     vhs.sharp = carModel.root;
     vhs.blur.amount = rp.blur * 0.09;
+    vhs.bgBlur = rp.bokeh || 0;
     const dir = rcar.pos.clone().addScaledVector(rvel.lengthSq() > 1 ? rvel.clone().normalize() : new THREE.Vector3(0, 0, 1).applyQuaternion(rcar.quat), 200).project(camera);
     if (dir.z < 1) vhs.blur.foe.set(Math.max(-0.5, Math.min(1.5, (dir.x + 1) / 2)), Math.max(-0.5, Math.min(1.5, (dir.y + 1) / 2)));
     else vhs.blur.amount = 0;
@@ -1387,6 +1537,8 @@ function exhaustFlames(model, ev, dt, st) {
 let revCar = null;
 let traffic;
 let damage = null;
+let debris = null;
+let lastControls = null;
 let cheerTimer = 0;
 const revExhaust = new ExhaustEvents();
 shop.onRev = () => {
@@ -1416,7 +1568,7 @@ function shopEngine(dt) {
   revCar.engine.revExtra = revExtra(tune);
   const ev = revExhaust.update(revCar, dt, tune.exhaust);
   audio.setExhaust(tune.exhaust || 'stock');
-  audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
+  audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
   audio.setEcuPops(ecuPops(tune));
   audio.update(revCar, dt, ev);
   exhaustFlames(shop.car, ev, dt, shopFlames);
@@ -1458,6 +1610,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Backspace') resetCar();
   if (e.code === 'KeyT') recoverCar();
   if (e.code === 'KeyC') $('btn-cam').click();
+  // The horn (H).
+  if (e.code === 'KeyH' && running && !paused) audio.horn();
   if (e.code === 'Backquote') tuning.toggle();
 });
 document.addEventListener('visibilitychange', () => {
@@ -1780,6 +1934,20 @@ function hurt(x, y, z, strength, hard, dt) {
   }
 }
 
+// How far the car's side is from the nearest rail (or, where there's none, the road's edge), in
+// metres, for the drift score's proximity bonus.
+const wallQ = {};
+function wallDistance() {
+  if (onRoad.link >= 0 || !mountain?.road) return Infinity;
+  const p = vehicle.body.translation();
+  const r = mountain.road;
+  r.query(p.x, p.z, run.hint, wallQ);
+  const side = wallQ.lateral > 0 ? 1 : -1;
+  const edge = mountain.layout.rail?.[side]?.[wallQ.index] ? r.w.RAIL - 0.45 : r.w.PAVED;
+  return Math.max(0, edge - Math.abs(wallQ.lateral) - 0.85);
+}
+let dmgHit = false;
+let dmgPrevHit = 0;
 function updateDamage(dt) {
   if (!damage) return;
   const v = vehicle.body.linvel();
@@ -1788,6 +1956,8 @@ function updateDamage(dt) {
   dmgPrevV = { x: v.x, y: v.y, z: v.z };
   const speed = Math.hypot(v.x, v.z);
   dmgClock -= dt;
+  dmgHit = barrier.touching || (dmgPrevHit > 0 && dv > 1.5);
+  dmgPrevHit = 0;
   if (speed > 2) {
     for (const c of barrier.contacts) hurt(c.x, c.y, c.z, c.f / 40000, barrier.impact > 32000 && dv > 2.5 ? Math.min(1, (barrier.impact - 32000) / 60000 + dv / 14) : 0, dt);
     for (const col of [vehicle.collider, vehicle.cabinCollider]) {
@@ -1795,6 +1965,8 @@ function updateDamage(dt) {
         world.contactPair(col, other, (m) => {
           for (let i = 0; i < Math.min(2, m.numSolverContacts()); i++) {
             const pt = m.solverContactPoint(i);
+            dmgPrevHit++;
+            if (dv > 1.5) dmgHit = true; // (for the drift: hitting anything loses it)
             hurt(pt.x, pt.y, pt.z, 0.7, dv > 3 ? Math.min(1, dv / 12) : 0, dt);
           }
         });
@@ -2223,11 +2395,16 @@ function frame(now) {
     handleEvents(controls.events);
     accumulator += dt;
     let steps = 0;
+    // On foot: the car sits parked (the controls walk you about instead).
+    lastControls = controls;
     const drive = race.filter(controls);
     while (accumulator >= DT && steps < MAX_STEPS) {
       vehicle.step(DT, drive);
       barrier.apply(vehicle.body);
       race.step(DT, vehicle, run.hint);
+      // Free driving: a rival may be cruising down the mountain ahead.
+      if (!race.active && onRoad.link < 0) race.stepCruise(DT, vehicle, run.hint);
+      else if (!race.active && race.cruising) race.endCruise();
       world.step();
       race.afterStep();
       capturePose();
@@ -2251,7 +2428,7 @@ function frame(now) {
     updateDamage(dt);
     passBy();
     deer.update(dt, run.hint, Math.max(0, vehicle.forwardSpeed));
-    drift.update(dt, vehicle, barrier.touching && barrier.impact > 9000);
+    drift.update(dt, vehicle, dmgHit, wallDistance());
     const tr = vehicle.trans;
     if (tr.messageTimer > 0 && tr.message) {
       toast(tr.message, tr.messageTimer);
@@ -2265,7 +2442,7 @@ function frame(now) {
   if (active) {
     const ev = exhaustEvents.update(vehicle, dt, tune.exhaust);
     audio.setExhaust(tune.exhaust || 'stock');
-    audio.setParts(tune.intake || 'stock', tune.turbo || 'none');
+    audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
     audio.setBigBrakes(tune.brakes === 'bbk');
     audio.setEcuPops(ecuPops(tune));
     soundPlace(dt);
@@ -2275,7 +2452,8 @@ function frame(now) {
   carModel.updateFx(dt);
   online.update(dt, vehicle, controls, timePreset.lights);
   // Traffic, both ways (not in a touge battle, where the road is closed).
-  const wantTraffic = race.active ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
+  // (a battle called out on the street is anything goes: the traffic stays)
+  const wantTraffic = race.active && !race.street ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
   if (traffic.count !== wantTraffic || traffic.road !== mountain.road) traffic.reset(mountain.road, wantTraffic, STEP);
   if (active || !running) traffic.update(active ? dt : 0, vehicle.body, onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < 12 ? roadQ.s : null, roadQ.lateral, timePreset.lights);
   sparks.update(dt);
@@ -2344,6 +2522,15 @@ function frame(now) {
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
   race.render(dt, alpha, timePreset.lights);
+  debris?.update(dt);
+  {
+    // Close behind a street driver: it's on.
+    if (!race.active && race.canChallenge) streetRace();
+    // The pop-up button, on cars with pop-ups.
+    const pb = $('btn-popups');
+    const pops = carModel.hasPopups;
+    if (pops === pb.classList.contains('hidden')) pb.classList.toggle('hidden', !pops);
+  }
   // The sun's shadow box follows the car.
   moon.target.position.copy(carModel.root.position);
   moon.position.copy(carModel.root.position).addScaledVector(sunDir, 80);
@@ -2440,6 +2627,11 @@ async function boot() {
   });
   carModel = new CarModel(CAR);
   damage = new Damage(CAR.id);
+  // Things breaking make their noise: a crunch, glass, plastic.
+  damage.onBreak = (kind, strength) => audio.crash(kind, strength);
+  debris = new Debris(scene);
+  // Bits knocked off the car fall to the road.
+  carModel.onDebris = (fallen, body) => debris.drop(fallen, body, vehicle.body.linvel());
   carModel.setDamage(damage);
   shop.damage = damage;
   shop.onRepair = () => carModel.setDamage(damage);

@@ -1,3 +1,9 @@
+import { MY_M3 } from './myM3.js';
+import { MY_S13 } from './myS13.js';
+import { MY_CIVIC } from './myCivic.js';
+import { MY_RX7 } from './myRx7.js';
+import { CIVIC_KIT } from '../render/kitCivic.js';
+import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
 // garage and drive it. Works by touch: tap a shape to pick it, then drag it to move it, drag its
 // handles to size it, or drag its corners to reshape it (the E30 and RX-7 bodies too).
@@ -5,8 +11,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
-import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName } from '../render/shapes/custom.js';
-import { loadDesigns, saveDesign, deleteDesign, newId } from './customStore.js';
+import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh, bakeCut } from '../render/shapes/custom.js';
+import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
 
@@ -20,12 +26,20 @@ const SETTINGS = 'touge.settings.v4';
 // ---------- The design being worked on ----------
 // A new car: the plain starter body, or the game's E30 or RX-7 to build onto.
 function blank(start = 'e30') {
+  // The game's own My M3, exactly as it ships, to carry on from.
+  if (start === 'mym3') return { ...structuredClone(MY_M3), id: newId(), name: 'E30 M3 kit' };
+  // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
+  if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
+  // The game's own FC RX-7 body, as it ships.
+  if (start === 'rx7' || start === 'myrx7') return { ...structuredClone(MY_RX7), id: newId(), name: 'RX-7 kit' };
+  // The game's own EF Civic body, as it ships.
+  if (start === 'civic' || start === 'mycivic') return { ...structuredClone(MY_CIVIC), parts: structuredClone([...MY_CIVIC.parts, ...CIVIC_KIT.stockFront, ...CIVIC_KIT.stockSide, ...CIVIC_KIT.stockFenders, ...CIVIC_KIT.stockHood, ...CIVIC_KIT.stockWing, ...CIVIC_KIT.stockMirrors]), id: newId(), name: 'Civic SiR kit' };
   // The game's bodies come in pieces (about 50), so any bit of them can be picked or deleted.
   const stock = STOCK_NAMES[start] ? start : 'e30';
   const parts = start === 'plain' ? starterParts() : splitStock(stockPart(stock));
   const paint = stock === 'rx7' ? '#c8241d' : '#efeee6';
-  const label = { e30: 'E30', rx7: 'RX-7', s13: 'S13', civic: 'Civic' }[stock];
-  return { id: newId(), name: start === 'plain' ? 'My car' : `My ${label}`, base: start === 'plain' ? 'e30' : stock, paint, parts };
+  const label = { e30: '325i', rx7: 'RX-7', s13: 'S13', civic: 'Civic SiR' }[stock];
+  return { id: newId(), name: start === 'plain' ? 'My car' : `${label} kit`, base: start === 'plain' ? 'e30' : stock, paint, parts };
 }
 function stockPart(model) {
   return { type: 'stock', model, p: [0, 0, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint' };
@@ -34,7 +48,8 @@ let design;
 try {
   // car-builder.html?start=s13 (or civic, e30, plain) opens a fresh car of that kind.
   const start = new URLSearchParams(location.search).get('start');
-  design = (start && blank(start)) || JSON.parse(localStorage.getItem(DRAFT)) || blank();
+  // ?start=mym3 opens the game's own My M3, exactly as it ships, to carry on from.
+  design = (start && blank(start)) || loadDraft() || blank();
 } catch {
   design = blank();
 }
@@ -42,17 +57,15 @@ let selected = -1;
 let mode = 'move';
 const steps = { move: 0.05, size: 0.05, turn: 5 };
 const undoStack = [];
+const redoStack = []; // what UNDO took back, for REDO
 
 function remember() {
   undoStack.push(JSON.stringify(design));
   if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0; // a new change: what was undone can't be redone any more
 }
 function saveDraft() {
-  try {
-    localStorage.setItem(DRAFT, JSON.stringify(design));
-  } catch {
-    // The draft just isn't kept between visits.
-  }
+  keepDraft(design);
 }
 
 // ---------- Scene ----------
@@ -70,10 +83,59 @@ controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.52;
 controls.minDistance = 1.2;
 controls.maxDistance = 14;
-scene.add(new THREE.HemisphereLight(0xdde6ff, 0x3a3328, 1.6));
+const hemi = new THREE.HemisphereLight(0xdde6ff, 0x3a3328, 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(4, 7, 3);
-scene.add(sun);
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 30 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.015;
+scene.add(sun, sun.target);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // crisp edges
+// The floor catches the car's shadow.
+const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.55 }));
+shadowFloor.rotation.x = -Math.PI / 2;
+shadowFloor.position.y = 0.002;
+shadowFloor.receiveShadow = true;
+scene.add(shadowFloor);
+// LIGHT: soft all round; harsh (one strong light from above and to the side, deep shadows); or
+// raking (low light skimming across the body from beside you, so every seam, step and
+// mismatched panel throws a shadow).
+const LIGHTS = ['soft', 'harsh', 'rake'];
+let lightMode = (() => {
+  try {
+    return LIGHTS.includes(localStorage.getItem('builder-light')) ? localStorage.getItem('builder-light') : 'soft';
+  } catch {
+    return 'soft';
+  }
+})();
+function setLight(mode) {
+  lightMode = mode;
+  try {
+    localStorage.setItem('builder-light', mode);
+  } catch {}
+  const soft = mode === 'soft';
+  hemi.intensity = soft ? 1.6 : mode === 'harsh' ? 0.22 : 0.18;
+  sun.intensity = soft ? 2.2 : 4.2;
+  sun.castShadow = !soft;
+  shadowFloor.visible = !soft;
+  if (soft) sun.position.set(4, 7, 3);
+  if (mode === 'harsh') sun.position.set(-3.5, 6, 2.5); // high and to the side: hard shadows down every step
+  sun.target.position.set(0, 0.5, 0);
+  const b = document.getElementById('b-light');
+  if (b) b.textContent = `LIGHT: ${mode.toUpperCase()}`;
+}
+// Raking light follows you round: from your side, low, across the car.
+function aimRake() {
+  if (lightMode !== 'rake') return;
+  const t = controls.target;
+  const off = camera.position.clone().sub(t);
+  const a = Math.atan2(off.x, off.z) + 1.25;
+  sun.position.set(t.x + Math.sin(a) * 6, t.y + 1.3, t.z + Math.cos(a) * 6);
+  sun.target.position.copy(t);
+}
 const grid = new THREE.GridHelper(10, 20, 0x4a5260, 0x2a3038);
 scene.add(grid);
 // An arrow on the ground pointing to the front of the car.
@@ -88,7 +150,8 @@ scene.add(wheelGroup);
 let ghost = null;
 let ghostOn = false;
 
-const paintMat = new THREE.MeshPhongMaterial({ color: design.paint, flatShading: true, shininess: 70, specular: 0x555555 });
+// Both sides draw, so a hairline crack between two shapes shows paint, not the dark background.
+const paintMat = new THREE.MeshPhongMaterial({ color: design.paint, flatShading: true, shininess: 70, specular: 0x555555, side: THREE.DoubleSide });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x29323d, transparent: true, opacity: 0.85, flatShading: true });
 const headMat = new THREE.MeshLambertMaterial({ color: 0xe8ecf0, emissive: 0x666666, flatShading: true });
 const tailMat = new THREE.MeshLambertMaterial({ color: 0xd0141c, emissive: 0x400000, flatShading: true });
@@ -99,7 +162,7 @@ function matFor(part) {
   if (part.mat === 'head') return headMat;
   if (part.mat === 'tail') return tailMat;
   const c = part.mat === 'color' ? part.color || '#888888' : '#' + new THREE.Color(...MATS[part.mat]).getHexString();
-  if (!solidMats.has(c)) solidMats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+  if (!solidMats.has(c)) solidMats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true, side: THREE.DoubleSide }));
   return solidMats.get(c);
 }
 
@@ -109,7 +172,11 @@ const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
 scene.add(selBox);
 // The shapes sit a hair behind the handles and corner dots drawn on them.
 for (const m of [paintMat, glassMat, headMat, tailMat]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// REVERSE BUILD shapes (holes): invisible, so you see just what they cut; you can still tap one to pick it.
+// (Fully clear: you only see the cut. Still there to tap and pick; picked, its outline shows.)
+const cutMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+let cuts = [];
 const BUCKET_MAT = { paint: paintMat, glass: glassMat, head: headMat, tail: tailMat, trim: trimMat };
 // The drawing on the car (DRAW): one texture over every surface.
 const art = paintTexture(design.paintLayer);
@@ -124,7 +191,20 @@ function repaint() {
 function partMeshes(part, i) {
   const list = [];
   for (const mirrored of copies(part)) {
-    const { verts, faces, meta } = partMesh(part, mirrored);
+    if (part.cut) {
+      const { verts, faces } = shownMesh(part, mirrored);
+      const pos = [];
+      for (const f of faces) for (const v of f) pos.push(...verts[v]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(g, cutMat);
+      m.renderOrder = 5;
+      m.userData = { part: i, mirrored };
+      partsGroup.add(m);
+      list.push(m);
+      continue;
+    }
+    const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
     const by = {};
     faces.forEach((f, k) => {
       const look = triLook(part, meta[k]);
@@ -150,9 +230,16 @@ function partMeshes(part, i) {
 
 // light: only the shapes change (a drag), so the panel and its buttons stay as they are.
 function rebuild(light = false) {
+  // SYMMETRY on: every shape off the middle line has a live mirror twin on the other side.
+  if (design.sym) for (const q of design.parts) if (q.type !== 'stock' && !q.nosym && Math.abs(q.p[0]) >= 0.02) q.mirror = true;
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear();
+  cuts = cutters(design);
   meshes = design.parts.map((part, i) => partMeshes(part, i));
+  for (const m of partsGroup.children) {
+    m.castShadow = !m.material?.transparent;
+    m.receiveShadow = true;
+  }
   paintMat.color.set(design.paint);
   if (!light) repaint();
   showSelection(light);
@@ -160,14 +247,20 @@ function rebuild(light = false) {
 }
 
 function showSelection(light = false) {
+  if (selected < 0) grouping = false;
   selBox.visible = selected >= 0 && !!meshes[selected] && mode !== 'shape';
   if (selected >= 0 && meshes[selected]) {
     selBox.box.makeEmpty();
-    for (const m of meshes[selected]) {
-      m.geometry.computeBoundingBox();
-      selBox.box.union(m.geometry.boundingBox);
+    for (const i of [selected, ...groupMates(selected)]) {
+      for (const m of meshes[i] || []) {
+        m.geometry.computeBoundingBox();
+        selBox.box.union(m.geometry.boundingBox);
+      }
     }
   }
+  $('b-group').textContent = grouping ? 'DONE' : design.parts[selected]?.g ? `GROUP (${1 + groupMates(selected).length})` : 'GROUP';
+  $('b-group').classList.toggle('on', grouping);
+  $('b-ungroup').style.display = design.parts.some((q) => q.g) ? '' : 'none';
   $('panel').classList.toggle('open', selected >= 0);
   document.body.classList.toggle('editing', selected >= 0);
   $('hint').style.display = selected >= 0 ? 'none' : '';
@@ -175,20 +268,38 @@ function showSelection(light = false) {
   if (selected >= 0 && !light) renderPanel();
 }
 
-// The wheels of the car it is built on, where the game will put them.
-function buildWheels() {
-  wheelGroup.clear();
+// Where the wheels go: the car it is built on, unless you've moved them (design.wheels).
+function axles() {
   const spec = CARS[design.base] || CARS.e30;
+  const w = design.wheels || {};
+  return {
+    r: spec.wheelRadius || 0.305,
+    fz: w.fz ?? spec.frontAxleZ ?? 1.28,
+    rz: w.rz ?? spec.rearAxleZ ?? -1.29,
+    ft: w.ft ?? spec.trackFront ?? 1.41,
+    rt: w.rt ?? spec.trackRear ?? spec.trackFront ?? 1.41,
+  };
+}
+const tyreOn = new THREE.MeshLambertMaterial({ color: 0x18181a, emissive: 0x6a3a00 });
+let wheelEdit = null; // 'front' / 'rear' while moving an axle
+
+// The wheels, where the game will put them.
+function buildWheels() {
+  queueMicrotask(() => wheelGroup.traverse((o) => o.isMesh && (o.castShadow = true)));
+  wheelGroup.clear();
+  const W = axles();
   const tyre = new THREE.MeshLambertMaterial({ color: 0x18181a });
   const rim = new THREE.MeshLambertMaterial({ color: 0x9da2a8 });
-  const r = spec.wheelRadius || 0.305;
-  for (const z of [spec.frontAxleZ ?? 1.28, spec.rearAxleZ ?? -1.29]) {
-    const track = (z > 0 ? spec.trackFront : spec.trackRear || spec.trackFront) || 1.41;
+  const r = W.r;
+  for (const [z, track, axle] of [[W.fz, W.ft, 'front'], [W.rz, W.rt, 'rear']]) {
+    const on = wheelEdit === axle;
     for (const side of [1, -1]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.2, 18).rotateZ(Math.PI / 2), tyre);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.2, 18).rotateZ(Math.PI / 2), on ? tyreOn : tyre);
       w.position.set((side * track) / 2, r, z);
+      w.userData.axle = axle;
       const face = new THREE.Mesh(new THREE.CircleGeometry(r * 0.6, 14).rotateY((side * Math.PI) / 2), rim);
       face.position.set((side * track) / 2 + side * 0.101, r, z);
+      face.userData.axle = axle;
       wheelGroup.add(w, face);
     }
   }
@@ -235,9 +346,13 @@ function fmt(v) {
 
 function renderPanel() {
   const part = design.parts[selected];
-  const kinds = { box: 'Box', wedge: 'Wedge', taper: 'Taper', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
+  const kinds = { mesh: 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', arch: 'Over fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
+  $('b-hole').style.display = part.type === 'stock' ? 'none' : '';
+  $('b-hole').textContent = part.cut ? 'MAKE SOLID' : 'MAKE HOLE';
+  $('b-cutnow').style.display = part.cut ? '' : 'none';
+  $('b-hole').classList.toggle('on', !!part.cut);
   for (const b of document.querySelectorAll('#modes [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
   const styling = mode === 'style';
   const shaping = mode === 'shape';
@@ -247,7 +362,7 @@ function renderPanel() {
   $('steps').style.display = mode === 'turn' ? '' : 'none';
   $('drag-hint').style.display = mode === 'move' || mode === 'size' || shaping ? '' : 'none';
   $('drag-hint').textContent = {
-    move: 'Drag the shape to move it. Spin the view to drag it another way (side view: up and along, top view: across).',
+    move: 'Drag an arrow to slide the shape that way only (red across, green up, blue along). Or drag the shape itself to move it freely.',
     size: 'Drag the orange handles to stretch or shrink each side.',
     shape: 'Drag any yellow dot to reshape. SOFT pulls the dots around it too; MIRROR does the other side the same.',
   }[mode] || '';
@@ -256,6 +371,11 @@ function renderPanel() {
     for (const b of document.querySelectorAll('[data-soft]')) b.classList.toggle('on', +b.dataset.soft === shapeOpts.soft);
     $('detail-row').style.display = part.type === 'stock' ? 'none' : '';
     for (const b of document.querySelectorAll('[data-detail]')) b.classList.toggle('on', +b.dataset.detail === (part.d ?? 2));
+    $('bevel-row').style.display = part.type === 'stock' || part.type === 'ball' ? 'none' : '';
+    for (const b of document.querySelectorAll('[data-bevel]')) b.classList.toggle('on', +b.dataset.bevel === (part.bevel || 0));
+    // A fender or sketched shape bevels the edges round its outline, so there's no choosing.
+    $('bevel-edges').style.display = EXTRUDED(part) || !(part.bevel > 0) ? 'none' : '';
+    for (const b of document.querySelectorAll('[data-edges]')) b.classList.toggle('on', b.dataset.edges === (part.bevelEdges || 'all'));
     return;
   }
   if (mode !== 'turn' && !styling) return;
@@ -286,8 +406,13 @@ function renderPanel() {
     $('pcolor').value = part.color || '#888888';
     $('pcolor').style.display = part.mat === 'color' ? '' : 'none';
     $('b-mirror').classList.toggle('on', !!part.mirror);
-    $('taper').style.display = $('taper-lbl').style.display = part.type === 'taper' ? '' : 'none';
-    $('taper').value = part.t ?? 0.65;
+    // TOP on a taper (how narrow its top is); THICK on an over fender (how deep its band is).
+    const slider = part.type === 'taper' || part.type === 'arch';
+    $('taper').style.display = $('taper-lbl').style.display = slider ? '' : 'none';
+    $('taper-lbl').textContent = part.type === 'arch' ? 'THICK' : 'TOP';
+    if (part.type === 'arch') Object.assign($('taper'), { min: 0.05, max: 0.7, step: 0.01 });
+    else Object.assign($('taper'), { min: 0.2, max: 1, step: 0.05 });
+    $('taper').value = part.t ?? (part.type === 'arch' ? 0.25 : 0.65);
     return;
   }
   const axes = $('axes');
@@ -325,7 +450,19 @@ function nudge(k, dir) {
   if (mode === 'size') v = Math.max(isStock() ? 0.5 : 0.01, isStock() ? Math.min(1.5, v) : v);
   if (mode === 'move' && k === 1) v = Math.max(-0.2, v);
   if (mode === 'turn') v = ((((v + 180) % 360) + 360) % 360) - 180;
+  const old = arr[k];
   arr[k] = Math.round(v * 1000) / 1000;
+  // The rest of its group follows a move or a size (a turn is just this shape).
+  for (const j of groupMates(selected)) {
+    const q = design.parts[j];
+    if (mode === 'move') q.p[k] = Math.round((q.p[k] + arr[k] - old) * 1000) / 1000;
+    if (mode === 'size' && old) {
+      const f = arr[k] / old;
+      q.s[k] = Math.round(q.s[k] * f * 1000) / 1000;
+      q.p[k] = Math.round((part.p[k] + (q.p[k] - part.p[k]) * f) * 1000) / 1000;
+    }
+  }
+  mirrorToPartner(selected);
   rebuild(true);
   if (valEls[k]) valEls[k].textContent = fmt(arr[k]);
 }
@@ -368,6 +505,53 @@ $('b-split').onclick = () => {
   rebuild();
   toast(`Split into ${pieces.length} pieces: tap any one to move, reshape or delete it`);
 };
+// ---------- Groups: shapes that size and move together ----------
+// Parts with the same g are a group: moving or sizing any one of them does the same to the rest.
+let grouping = false; // tapping shapes adds them to (or takes them out of) the picked one's group
+function groupMates(i) {
+  const g = design.parts[i]?.g;
+  if (!g) return [];
+  const out = [];
+  design.parts.forEach((q, j) => {
+    if (j !== i && q.g === g) out.push(j);
+  });
+  return out;
+}
+$('b-group').onclick = () => {
+  const part = design.parts[selected];
+  if (!part) return;
+  if (!grouping) {
+    grouping = true;
+    remember();
+    part.g ??= `g${Date.now().toString(36)}`;
+    toast('Tap the shapes to group with this one (tap again to take one out), then DONE');
+  } else {
+    grouping = false;
+    // A group of one is no group.
+    if (!groupMates(selected).length) delete part.g;
+    const n = 1 + groupMates(selected).length;
+    toast(n > 1 ? `${n} shapes grouped: size or move one and they all follow` : 'Not grouped');
+  }
+  rebuild();
+};
+$('b-ungroup').onclick = () => {
+  const n = design.parts.filter((q) => q.g).length;
+  if (!n) return;
+  remember();
+  for (const q of design.parts) delete q.g;
+  grouping = false;
+  rebuild();
+  toast(`Ungrouped all ${n} shapes (UNDO puts the groups back)`);
+};
+function groupTap(i) {
+  const g = design.parts[selected].g;
+  const q = design.parts[i];
+  remember();
+  if (q.g === g) delete q.g;
+  else q.g = g;
+  rebuild();
+}
+
 $('b-del').onclick = () => {
   remember();
   design.parts.splice(selected, 1);
@@ -377,11 +561,11 @@ $('b-del').onclick = () => {
 $('b-dup').onclick = () => {
   remember();
   const copy = JSON.parse(JSON.stringify(design.parts[selected]));
-  copy.p[1] += 0.1;
+  delete copy.g;
   design.parts.push(copy);
   selected = design.parts.length - 1;
   rebuild();
-  toast('Copied: the copy is just above the original');
+  toast('Copied: the copy is in the same spot (picked, ready to move)');
 };
 $('b-mirror').onclick = () => {
   remember();
@@ -406,6 +590,9 @@ const NEW = {
   box: { s: [0.6, 0.3, 0.8] },
   wedge: { s: [1.4, 0.4, 0.8] },
   taper: { s: [1.4, 0.5, 2], t: 0.65 },
+  pyramid: { s: [0.5, 0.4, 0.5] },
+  fender: { s: [0.06, 0.4, 0.8] },
+  arch: { s: [0.08, 0.4, 0.8], t: 0.25 },
   cyl: { s: [0.3, 0.3, 0.3] },
   ball: { s: [0.3, 0.3, 0.3] },
 };
@@ -426,13 +613,74 @@ for (const b of document.querySelectorAll('[data-add]')) {
       toast(`${STOCK_NAMES[type]} added in ${pieces.length} pieces: tap any piece to move, reshape or delete it`);
       return;
     }
-    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}) });
+    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}), ...(reverseOn ? { cut: true } : {}) });
     selected = design.parts.length - 1;
     mode = 'move';
     rebuild();
-    toast('New shape above the car: move it into place');
+    toast(reverseOn ? 'New hole shape (invisible: its outline shows while picked): move it into a shape to cut it out' : 'New shape above the car: move it into place');
   };
 }
+
+// ---------- REVERSE BUILD: new shapes cut holes instead of adding ----------
+let reverseOn = false;
+function setReverse(on) {
+  reverseOn = on;
+  $('b-reverse').classList.toggle('on', on);
+  $('b-reverse').textContent = on ? 'REVERSE: ON' : 'REVERSE BUILD';
+  document.body.classList.toggle('reverse', on);
+}
+$('b-reverse').onclick = () => {
+  setReverse(!reverseOn);
+  toast(reverseOn ? 'Reverse build: shapes you add now cut holes through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
+};
+// CUT: the picked hole shape cuts everything in its path for good, and goes.
+$('b-cutnow').onclick = () => {
+  const hi = selected;
+  const hole = design.parts[hi];
+  if (!hole?.cut) return;
+  const holes = [hole];
+  // A hole on the middle line (or mirrored) cuts both sides alike, so mirrored shapes stay mirrored.
+  const even = hole.mirror || Math.abs(hole.p[0]) < 0.02;
+  const out = [];
+  let n = 0;
+  design.parts.forEach((q, i) => {
+    if (i === hi) return;
+    if (q.cut) return void out.push(q);
+    if (q.mirror && !even) {
+      const a = bakeCut(q, false, holes);
+      const b = bakeCut(q, true, holes);
+      if (!a && !b) return void out.push(q);
+      // Cut on one side only: the two sides become shapes of their own.
+      for (const [m, mirrored] of [[a, false], [b, true]]) out.push({ ...(m || bakeCut(q, mirrored, holes, true)), nosym: true });
+      n++;
+      return;
+    }
+    const b = bakeCut(q, false, holes);
+    if (!b) return void out.push(q);
+    if (q.mirror) b.mirror = true;
+    out.push(b);
+    n++;
+  });
+  if (!n) {
+    toast('The hole shape is not touching anything to cut');
+    return;
+  }
+  remember();
+  design.parts = out;
+  selected = -1;
+  rebuild();
+  toast(`Cut through ${n} shape${n > 1 ? 's' : ''}: the hole is part of them now (UNDO puts it back)`);
+};
+// Turn the picked shape into a hole, or back into a solid.
+$('b-hole').onclick = () => {
+  const part = design.parts[selected];
+  if (!part || part.type === 'stock') return toast('Body pieces can be cut, but not turned into holes');
+  remember();
+  if (part.cut) delete part.cut;
+  else part.cut = true;
+  rebuild();
+  toast(part.cut ? 'Now a hole: it cuts through whatever it overlaps' : 'Solid again');
+};
 
 // ---------- Handles: orange size handles, yellow corner dots ----------
 const handles = new THREE.Group();
@@ -440,6 +688,20 @@ handles.renderOrder = 10;
 scene.add(handles);
 const handleMat = new THREE.MeshBasicMaterial({ color: 0xff8a1f, depthTest: false, transparent: true });
 const handleGeo = new THREE.BoxGeometry(1, 1, 1);
+// MOVE arrows: one per direction (red across the car, green up, blue along it), 1 long, along +y.
+const arrowGeo = (() => {
+  const shaft = new THREE.CylinderGeometry(0.035, 0.035, 0.75, 8).translate(0, 0.375, 0);
+  const tip = new THREE.ConeGeometry(0.1, 0.25, 12).translate(0, 0.875, 0);
+  const merged = new THREE.BufferGeometry();
+  const a = shaft.toNonIndexed().getAttribute('position').array;
+  const b = tip.toNonIndexed().getAttribute('position').array;
+  merged.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b], 3));
+  return merged;
+})();
+const arrowMats = [0xff4d4d, 0x4fd18b, 0x4d8dff].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+// (a wider, invisible grab area round each arrow, so it's easy to catch with a finger)
+const arrowGrabGeo = new THREE.CylinderGeometry(0.16, 0.16, 1, 8).translate(0, 0.5, 0);
+const arrowGrabMat = new THREE.MeshBasicMaterial({ visible: false });
 const dotMat = new THREE.PointsMaterial({ color: 0xffd23f, size: 6, sizeAttenuation: false });
 const activeDot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b30, depthTest: false }));
 activeDot.renderOrder = 11;
@@ -462,6 +724,26 @@ function showHandles() {
   const part = design.parts[selected];
   const m = partMatrix(part);
   const camDist = camera.position.distanceTo(controls.target);
+  if (mode === 'move') {
+    // Arrows out of the middle of the shape, both ways along each direction.
+    const c = localBox(part).getCenter(new THREE.Vector3()).applyMatrix4(m);
+    const len = camDist * 0.11;
+    const turn = [new THREE.Euler(0, 0, -Math.PI / 2), new THREE.Euler(0, 0, 0), new THREE.Euler(Math.PI / 2, 0, 0)];
+    for (let a = 0; a < 3; a++)
+      for (const sign of [1, -1]) {
+        const g = new THREE.Group();
+        const arrow = new THREE.Mesh(arrowGeo, arrowMats[a]);
+        arrow.renderOrder = 10;
+        const grab = new THREE.Mesh(arrowGrabGeo, arrowGrabMat);
+        g.add(arrow, grab);
+        g.rotation.copy(turn[a]);
+        if (sign < 0) g.rotateZ(Math.PI);
+        g.position.copy(c);
+        g.scale.setScalar(len);
+        arrow.userData = grab.userData = { axis: a, centre: c };
+        handles.add(g);
+      }
+  }
   if (mode === 'size') {
     const b = localBox(part);
     const c = b.getCenter(new THREE.Vector3());
@@ -576,12 +858,21 @@ function startDrag(e) {
     activeDot.position.copy(world);
     activeDot.scale.setScalar(dist * 0.012);
     activeDot.visible = true;
+  } else if (mode === 'move' && ray.intersectObjects(handles.children, true)[0]) {
+    // An arrow: the shape slides along that one direction only.
+    const h = ray.intersectObjects(handles.children, true)[0].object.userData;
+    const dir = new THREE.Vector3().setComponent(h.axis, 1);
+    drag = { kind: 'move', axis: h.axis, o: h.centre.clone(), dir, t0: alongLine(h.centre, dir) ?? 0, p0: [...part.p], flip: 1 };
   } else if (mode === 'move') {
     const hit = ray.intersectObjects(meshes[selected])[0];
     if (!hit) return false;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, hit.point);
     drag = { kind: 'move', plane, start: hit.point.clone(), p0: [...part.p], flip: hit.object.userData.mirrored ? -1 : 1 };
   } else return false;
+  // The rest of its group, as they were when the drag began.
+  drag.mates = groupMates(selected).map((j) => ({ part: design.parts[j], p0: [...design.parts[j].p], s0: [...design.parts[j].s] }));
+  if (drag.kind === 'move' && snapOn) startSnap(drag);
+  if (drag.kind === 'corner' && snapOn) drag.cornerSnap = cornerTargets(new Set(drag.targets.map((t) => design.parts.indexOf(t.part))));
   remember();
   return true;
 }
@@ -591,10 +882,30 @@ function moveDrag(e) {
   const part = design.parts[selected];
   const mm = (v) => Math.round(v * 1000) / 1000;
   if (drag.kind === 'move') {
-    const p = onSheet(drag.plane);
-    if (!p) return;
-    const d = p.sub(drag.start);
+    let d;
+    if (drag.axis != null) {
+      const t = alongLine(drag.o, drag.dir);
+      if (t == null) return;
+      d = drag.dir.clone().multiplyScalar(t - drag.t0);
+    } else {
+      const p = onSheet(drag.plane);
+      if (!p) return;
+      d = p.sub(drag.start);
+    }
     part.p = [mm(drag.p0[0] + d.x * drag.flip), mm(Math.max(-0.2, drag.p0[1] + d.y)), mm(drag.p0[2] + d.z)];
+    // ...and the rest of its group the same way.
+    const dp = part.p.map((v, k) => v - drag.p0[k]);
+    for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k]));
+    if (drag.snap) {
+      const off = snapOffset(drag.snap, dp);
+      // (on an arrow, it only snaps along that arrow)
+      if (drag.axis != null) for (let k = 0; k < 3; k++) if (k !== drag.axis) off[k] = 0;
+      if (off.some((v) => v)) {
+        part.p = part.p.map((v, k) => mm(v + off[k]));
+        for (const m of drag.mates) m.part.p = m.part.p.map((v, k) => mm(v + off[k]));
+      }
+      selBox.material.color.set(off.some((v) => v) ? 0x4fd18b : 0xffd23f);
+    }
   } else if (drag.kind === 'size') {
     const t = alongLine(drag.o, drag.dir);
     if (t == null) return;
@@ -610,10 +921,28 @@ function moveDrag(e) {
     const before = drag.opp.clone().applyMatrix4(partMatrix({ ...part, s: drag.s0 }));
     const after = drag.opp.clone().applyMatrix4(partMatrix(part));
     part.p = [mm(drag.p0[0] + before.x - after.x), mm(drag.p0[1] + before.y - after.y), mm(drag.p0[2] + before.z - after.z)];
+    // The rest of its group grows by the same factor the same way, spreading out from the same
+    // fixed side, so the group keeps its shape.
+    const f = part.s[a] / drag.s0[a];
+    const dir = drag.dir.clone().normalize();
+    for (const m of drag.mates) {
+      const s = [...m.s0];
+      s[a] = m.part.type === 'stock' ? Math.min(1.6, Math.max(0.5, s[a] * f)) : Math.max(0.001, s[a] * f);
+      m.part.s = s.map((v) => Math.round(v * 1000) / 1000);
+      const off = new THREE.Vector3(...m.p0).sub(before).dot(dir) * (f - 1);
+      m.part.p = [mm(m.p0[0] + dir.x * off), mm(m.p0[1] + dir.y * off), mm(m.p0[2] + dir.z * off)];
+    }
   } else if (drag.kind === 'corner') {
     const p = onSheet(drag.plane);
     if (!p) return;
     const dw = p.sub(drag.start);
+    // SNAP: the corner jumps onto a corner of another shape when it gets close.
+    if (drag.cornerSnap) {
+      const want = new THREE.Vector3(...drag.c0).add(dw);
+      const hit = nearestCorner(drag.cornerSnap, want, camera.position.distanceTo(controls.target) * 0.015);
+      if (hit) dw.subVectors(hit, new THREE.Vector3(...drag.c0));
+      activeDot.material.color.set(hit ? 0x4fd18b : 0xff3b30);
+    }
     const R = shapeOpts.soft;
     const c0 = drag.c0;
     // The corner you hold and its mirror image, wherever they are (in this piece or the next).
@@ -644,7 +973,12 @@ function moveDrag(e) {
     }
     activeDot.position.fromArray(partMesh(part).verts[drag.i]);
   }
+  if (drag.kind === 'move' || drag.kind === 'size') {
+    mirrorToPartner(selected);
+    for (const m of drag.mates || []) mirrorToPartner(design.parts.indexOf(m.part));
+  }
   rebuild(true);
+  if (drag.kind === 'move') showHandles(); // the arrows go with it
 }
 
 // Grab before the view controls do, so dragging a shape doesn't also spin the view.
@@ -667,6 +1001,14 @@ document.addEventListener(
       }
       return;
     }
+    if (boxOn && e.target === renderer.domElement && e.isPrimary) {
+      boxStart = [e.clientX, e.clientY];
+      drawBox(e);
+      e.stopPropagation();
+      e.preventDefault();
+      controls.enabled = false;
+      return;
+    }
     if (drag || !startDrag(e)) return;
     e.stopPropagation();
     e.preventDefault();
@@ -677,9 +1019,14 @@ document.addEventListener(
 window.addEventListener('pointermove', (e) => {
   if (sketchPen && e.isPrimary) sketchMove(e);
   else if (stroke && e.isPrimary) moveStroke(e);
+  else if (boxStart && e.isPrimary) drawBox(e);
   else if (drag && e.isPrimary) moveDrag(e);
 });
-const endDrag = () => {
+const endDrag = (e) => {
+  if (boxStart) {
+    finishBox(e);
+    return;
+  }
   if (sketchPen) {
     sketchUp();
     return;
@@ -692,16 +1039,304 @@ const endDrag = () => {
   }
   if (!drag) return;
   drag = null;
+  selBox.material.color.set(0xffd23f);
   controls.enabled = true;
   activeDot.visible = false;
+  activeDot.material.color.set(0xff3b30);
   showHandles();
 };
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
 // Handles stay the same size on screen as you zoom.
 controls.addEventListener('change', () => {
-  if (mode === 'size' && !drag) showHandles();
+  if ((mode === 'size' || mode === 'move') && !drag) showHandles();
 });
+
+// ---------- Snap: a moved shape jumps flush against the shapes next to it ----------
+// Works on the boxes around each shape: when a side of the moving shape (or group) comes close
+// to a side of another shape, it slides the rest of the way so they touch (or line up).
+let snapOn = (() => {
+  try {
+    return localStorage.getItem('builder-snap') !== '0';
+  } catch {
+    return true;
+  }
+})();
+function boxOf(part, mirrored = false) {
+  const b = new THREE.Box3();
+  for (const v of shownMesh(part, mirrored).verts) b.expandByPoint(new THREE.Vector3(...v));
+  return b;
+}
+function startSnap(d) {
+  const moving = new Set([selected, ...groupMates(selected)]);
+  const self = new THREE.Box3();
+  for (const i of moving) self.union(boxOf(design.parts[i]));
+  const others = [];
+  design.parts.forEach((q, i) => {
+    if (!moving.has(i)) for (const m of copies(q)) others.push(boxOf(q, m));
+  });
+  // A mirrored shape can butt up against its own copy across the middle.
+  const part = design.parts[selected];
+  if (part.mirror && moving.size === 1) others.push(boxOf(part, true));
+  d.snap = { self, others, mirrorSelf: part.mirror && moving.size === 1 };
+  // Corners too: a corner of the moving shape(s) can land exactly on a corner of another.
+  d.snap.mine = [];
+  for (const i of moving) for (const v of partMesh(design.parts[i]).verts) d.snap.mine.push(new THREE.Vector3(...v));
+  if (d.snap.mine.length > 400) d.snap.mine = d.snap.mine.filter((_, k) => k % Math.ceil(d.snap.mine.length / 400) === 0);
+  d.snap.corners = cornerTargets(moving);
+}
+// Every corner of the shapes not in 'skip' (and their mirror copies), bucketed for quick lookups.
+function cornerTargets(skip) {
+  const cell = 0.05;
+  const grid = new Map();
+  design.parts.forEach((q, i) => {
+    if (skip.has(i)) return;
+    for (const m of copies(q))
+      for (const v of partMesh(q, m).verts) {
+        const k = v.map((x) => Math.floor(x / cell)).join(',');
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(new THREE.Vector3(...v));
+      }
+  });
+  return { cell, grid };
+}
+function nearestCorner({ cell, grid }, p, tol) {
+  let best = null;
+  let bd = tol;
+  const r = Math.ceil(tol / cell);
+  const c = [p.x, p.y, p.z].map((x) => Math.floor(x / cell));
+  for (let a = -r; a <= r; a++)
+    for (let b = -r; b <= r; b++)
+      for (let e = -r; e <= r; e++)
+        for (const v of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) || []) {
+          const d = v.distanceTo(p);
+          if (d < bd) {
+            bd = d;
+            best = v;
+          }
+        }
+  return best;
+}
+function snapOffset(sn, dp) {
+  const tol = camera.position.distanceTo(controls.target) * 0.012;
+  // Corner onto corner first: that makes the two shapes meet exactly, with no seam.
+  {
+    const shift = new THREE.Vector3(...dp);
+    let best = null;
+    let bd = tol;
+    const q = new THREE.Vector3();
+    for (const v of sn.mine) {
+      q.copy(v).add(shift);
+      const hit = nearestCorner(sn.corners, q, bd);
+      if (hit) {
+        bd = hit.distanceTo(q);
+        best = hit.clone().sub(q);
+      }
+    }
+    if (best) return best.toArray();
+  }
+  const a = sn.self.clone().translate(new THREE.Vector3(...dp));
+  const off = [0, 0, 0];
+  const others = sn.mirrorSelf ? [...sn.others.slice(0, -1), new THREE.Box3(new THREE.Vector3(-a.max.x, a.min.y, a.min.z), new THREE.Vector3(-a.min.x, a.max.y, a.max.z))] : sn.others;
+  for (let k = 0; k < 3; k++) {
+    let best = tol;
+    for (const b of others) {
+      // Only shapes that are beside this one (overlapping on the other two directions).
+      let beside = true;
+      for (let j = 0; j < 3; j++)
+        if (j !== k && (a.max.getComponent(j) < b.min.getComponent(j) - tol || a.min.getComponent(j) > b.max.getComponent(j) + tol)) beside = false;
+      if (!beside) continue;
+      const amin = a.min.getComponent(k), amax = a.max.getComponent(k), bmin = b.min.getComponent(k), bmax = b.max.getComponent(k);
+      // Mirror copy across the middle: the gap closes from both sides, so only half the move is needed.
+      const half = sn.mirrorSelf && b === others[others.length - 1] && k === 0 ? 0.5 : 1;
+      for (const c of [bmax - amin, bmin - amax, bmin - amin, bmax - amax]) {
+        if (Math.abs(c * half) < Math.abs(best)) {
+          best = c * half;
+          off[k] = c * half;
+        }
+      }
+    }
+  }
+  return off;
+}
+// SEAL: corners that nearly touch a corner of another shape are pulled onto it, so the shapes
+// meet exactly and the little seams between them close. (Undoable.)
+// Careful rules, so it only closes seams and never reshapes the car:
+//  - each corner pairs with just one other corner (its nearest), closest pairs first, no chains;
+//  - a corner never moves more than a third of its shortest edge (thin strips don't get squashed);
+//  - body pieces and mirror copies stay put (the shapes come to them);
+//  - corners that already meet are left alone.
+function sealGaps(tol = 0.015) {
+  const pts = []; // { i, j, v, fixed, limit }
+  design.parts.forEach((q, i) => {
+    if (EXTRUDED(q) && q.bevel > 0) return;
+    for (const m of copies(q)) {
+      const { verts, faces } = partMesh(q, m);
+      const shortest = verts.map(() => Infinity);
+      for (const f of faces)
+        for (let e = 0; e < 3; e++) {
+          const a = f[e], c = f[(e + 1) % 3];
+          const d = Math.hypot(verts[a][0] - verts[c][0], verts[a][1] - verts[c][1], verts[a][2] - verts[c][2]);
+          if (d > 1e-6) {
+            shortest[a] = Math.min(shortest[a], d);
+            shortest[c] = Math.min(shortest[c], d);
+          }
+        }
+      verts.forEach((v, j) => pts.push({ i, j, v: new THREE.Vector3(...v), fixed: m || q.type === 'stock', limit: shortest[j] / 4 }));
+    }
+  });
+  const cell = tol;
+  const grid = new Map();
+  const key = (v) => [v.x, v.y, v.z].map((x) => Math.floor(x / cell));
+  pts.forEach((p, n) => {
+    const k = key(p.v).join(',');
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(n);
+  });
+  const pairs = [];
+  pts.forEach((p, n) => {
+    if (p.fixed) return;
+    const c = key(p.v);
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (let e = -1; e <= 1; e++)
+          for (const o of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) || []) {
+            const q = pts[o];
+            if (q.i === p.i || (!q.fixed && o < n)) continue;
+            // Only shapes of the same stuff (a trim strip laid on paint is meant to sit on top).
+            const A = design.parts[p.i], B = design.parts[q.i];
+            const look = (x) => (x.type === 'stock' ? 'paint' : x.mat === 'color' ? `color${x.color}` : x.mat);
+            if (look(A) !== look(B)) continue;
+            const d = q.v.distanceTo(p.v);
+            if (d < 0.0005 || d >= tol) continue;
+            pairs.push({ n, o, d });
+          }
+  });
+  pairs.sort((x, y) => x.d - y.d);
+  const used = new Set();
+  // Corners already exactly on another shape's corner are spoken for too.
+  const moves = new Map(); // part -> { corner: world delta }
+  let count = 0;
+  const move = (p, to) => {
+    if (!moves.has(p.i)) moves.set(p.i, {});
+    moves.get(p.i)[p.j] = to.clone().sub(p.v);
+    count++;
+  };
+  for (const { n, o, d } of pairs) {
+    if (used.has(n) || used.has(o)) continue;
+    const p = pts[n], q = pts[o];
+    if (q.fixed) {
+      if (d > p.limit) continue;
+      move(p, q.v);
+    } else {
+      // Both can move: meet halfway.
+      if (d / 2 > p.limit || d / 2 > q.limit) continue;
+      const mid = p.v.clone().add(q.v).multiplyScalar(0.5);
+      move(p, mid);
+      move(q, mid);
+    }
+    used.add(n);
+    used.add(o);
+  }
+  if (!count) return 0;
+  remember();
+  for (const [i, m] of moves) {
+    const q = design.parts[i];
+    const toLocal = new THREE.Matrix3().setFromMatrix4(partMatrix(q)).invert();
+    const edits = { ...(q.edits || {}) };
+    for (const [j, d] of Object.entries(m)) {
+      const l = d.clone().applyMatrix3(toLocal);
+      const e = edits[j] || [0, 0, 0];
+      edits[j] = [e[0] + l.x, e[1] + l.y, e[2] + l.z].map((x) => Math.round(x * 10000) / 10000);
+    }
+    q.edits = edits;
+  }
+  rebuild();
+  return count;
+}
+$('b-seal').onclick = () => {
+  const n = sealGaps();
+  toast(n ? `Sealed: ${n} corners pulled together so the shapes meet (UNDO to put them back)` : 'No gaps to seal: the shapes already meet');
+};
+
+function setSnap(on) {
+  snapOn = on;
+  try {
+    localStorage.setItem('builder-snap', on ? '1' : '0');
+  } catch {}
+  $('b-snap').classList.toggle('on', on);
+  $('b-snap').textContent = on ? 'SNAP: ON' : 'SNAP: OFF';
+}
+setSnap(snapOn);
+$('b-snap').onclick = () => {
+  setSnap(!snapOn);
+  toast(snapOn ? 'Snap on: shapes jump flush against each other when they get close' : 'Snap off: shapes move freely');
+};
+
+// ---------- Box select (like Stud.io): drag a box and everything inside is picked as one group ----------
+let boxOn = false;
+let boxStart = null;
+let boxEnd = null;
+function drawBox(e) {
+  boxEnd = [e.clientX, e.clientY];
+  const el = $('boxsel');
+  el.style.display = 'block';
+  el.style.left = `${Math.min(boxStart[0], boxEnd[0])}px`;
+  el.style.top = `${Math.min(boxStart[1], boxEnd[1])}px`;
+  el.style.width = `${Math.abs(boxEnd[0] - boxStart[0])}px`;
+  el.style.height = `${Math.abs(boxEnd[1] - boxStart[1])}px`;
+}
+// A shape counts as inside when its middle is inside the box.
+function partCentreScreen(i) {
+  const box = new THREE.Box3();
+  for (const m of meshes[i] || []) {
+    m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox);
+  }
+  const c = box.isEmpty() ? new THREE.Vector3(...design.parts[i].p) : box.getCenter(new THREE.Vector3());
+  const p = c.project(camera);
+  if (p.z > 1) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+}
+function finishBox() {
+  $('boxsel').style.display = 'none';
+  controls.enabled = true;
+  const a = boxStart;
+  const b = boxEnd || a;
+  boxStart = boxEnd = null;
+  const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
+  const [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+  if (x1 - x0 < 8 && y1 - y0 < 8) return; // just a tap
+  const inside = [];
+  design.parts.forEach((q, i) => {
+    const s = partCentreScreen(i);
+    if (s && s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1) inside.push(i);
+  });
+  if (!inside.length) {
+    toast('Nothing in the box');
+    return;
+  }
+  remember();
+  if (inside.length > 1) {
+    // Adding to the group you are building, or a new group of everything in the box.
+    const g = grouping && selected >= 0 ? design.parts[selected].g : `g${Date.now().toString(36)}`;
+    for (const i of inside) design.parts[i].g = g;
+  }
+  if (!(grouping && selected >= 0)) selected = inside[0];
+  setBox(false);
+  rebuild();
+  toast(inside.length > 1 ? `${inside.length} shapes picked as a group: move or size them together` : 'Picked 1 shape');
+}
+function setBox(on) {
+  boxOn = on;
+  $('b-box').classList.toggle('on', on);
+  $('b-box').textContent = on ? 'BOX: DRAG NOW' : 'BOX SELECT';
+}
+$('b-box').onclick = () => {
+  setBox(!boxOn);
+  if (boxOn) toast('Drag a box around the shapes you want (tap BOX SELECT again to cancel)');
+};
 
 // ---------- Picking a shape by tapping it ----------
 let down = null;
@@ -710,8 +1345,24 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
   aim(e);
   const hit = ray.intersectObjects(partsGroup.children)[0];
+  // A wheel (with no shape in front of it): move that axle.
+  if (!grouping && mode !== 'shape' && wheelGroup.visible) {
+    const wh = ray.intersectObjects(wheelGroup.children)[0];
+    if (wh && (!hit || wh.distance < hit.distance)) {
+      if (selected >= 0) {
+        selected = -1;
+        showSelection();
+      }
+      return openWheels(wh.object.userData.axle);
+    }
+  }
+  if (wheelEdit) closeWheels();
   // In SHAPE mode a tap that misses the shape keeps it picked (it is easy to miss a dot).
   if (!hit && mode === 'shape' && selected >= 0) return;
+  if (grouping && selected >= 0) {
+    if (hit && hit.object.userData.part !== selected) groupTap(hit.object.userData.part);
+    return;
+  }
   selected = hit ? hit.object.userData.part : -1;
   showSelection();
 });
@@ -737,6 +1388,26 @@ for (const b of document.querySelectorAll('[data-detail]'))
       delete part.edits;
       toast('More/fewer corners: its reshaping was reset (UNDO brings it back)');
     }
+    rebuild();
+  };
+for (const b of document.querySelectorAll('[data-bevel]'))
+  b.onclick = () => {
+    const part = design.parts[selected];
+    const v = +b.dataset.bevel;
+    if ((part.bevel || 0) === v) return;
+    remember();
+    if (v) part.bevel = v;
+    else delete part.bevel;
+    // A fender or sketch gets new corners when bevelled, so its corner moves are put aside.
+    if (EXTRUDED(part) && part.edits) toast('Bevelled: its dragged corners are off while the bevel is on');
+    rebuild();
+  };
+for (const b of document.querySelectorAll('[data-edges]'))
+  b.onclick = () => {
+    const part = design.parts[selected];
+    remember();
+    if (b.dataset.edges === 'all') delete part.bevelEdges;
+    else part.bevelEdges = b.dataset.edges;
     rebuild();
   };
 $('b-reset-shape').onclick = () => {
@@ -1083,7 +1754,7 @@ $('sk-save').onclick = () => {
     const cb = (Math.min(...ys) + Math.max(...ys)) / 2;
     const rel = (loop) => loop.map(([a, bb]) => [Math.round((a - ca) * 1000) / 1000, Math.round((bb - cb) * 1000) / 1000]);
     const holes = b.holes.map(toM).filter((h) => h.length >= 3).map(rel);
-    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}) });
+    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}), ...(reverseOn ? { cut: true } : {}) });
   }
   padCtx.clearRect(0, 0, pad.width, pad.height);
   setSketching(false);
@@ -1098,6 +1769,8 @@ function syncTop() {
   $('name').value = design.name;
   $('base').value = design.base;
   $('paint').value = design.paint;
+  $('b-sym-live').classList.toggle('on', !!design.sym);
+  if (design.sym) shapeOpts.sym = true;
 }
 $('name').oninput = (e) => {
   design.name = e.target.value;
@@ -1115,11 +1788,145 @@ $('paint').oninput = (e) => {
 };
 $('b-undo').onclick = () => {
   if (!undoStack.length) return toast('Nothing to undo');
+  redoStack.push(JSON.stringify(design));
   design = JSON.parse(undoStack.pop());
   if (selected >= design.parts.length) selected = -1;
   syncTop();
   buildWheels();
   rebuild();
+};
+$('b-redo').onclick = () => {
+  if (!redoStack.length) return toast('Nothing to redo');
+  undoStack.push(JSON.stringify(design));
+  design = JSON.parse(redoStack.pop());
+  if (selected >= design.parts.length) selected = -1;
+  syncTop();
+  buildWheels();
+  rebuild();
+};
+
+// ---------- Mirror one whole side of the car on to the other ----------
+// from: +1 copies the +x side on to the -x side, -1 the other way.
+// Shapes on the side being copied get a mirror copy; shapes on the other side are replaced by
+// it; shapes across the middle (the stock body's pieces too) have their reshaping mirrored.
+function mirrorSide(from) {
+  remember();
+  const keep = [];
+  for (const part of design.parts) {
+    const x = part.p[0];
+    const across = part.type === 'stock' || Math.abs(x) < 0.02;
+    if (across) {
+      if (part.edits) part.edits = mirrorEdits(part, from);
+      keep.push(part);
+    } else if (part.mirror || Math.sign(x) === from) {
+      part.mirror = true;
+      keep.push(part);
+    }
+    // (a shape only on the other side is dropped: the copy takes its place)
+  }
+  design.parts = keep;
+  selected = -1;
+  rebuild();
+}
+// A shape's reshaping, with each corner on the copied side also applied to its mirror image.
+function mirrorEdits(part, from) {
+  const base = baseMesh(part);
+  const edits = {};
+  base.verts.forEach((v, j) => {
+    const e = part.edits[j];
+    const side = Math.sign(Math.round(v[0] * 1000));
+    if (side === 0) {
+      // on the middle line: keep its up/down and along, centred
+      if (e) edits[j] = [0, e[1], e[2]];
+    } else if (side === from && e) edits[j] = e;
+  });
+  base.verts.forEach((v, j) => {
+    if (Math.sign(Math.round(v[0] * 1000)) !== from) return;
+    const m = base.mirror[j];
+    if (m < 0) return;
+    const e = part.edits[j];
+    if (e) edits[m] = [-e[0], e[1], e[2]];
+  });
+  return Object.keys(edits).length ? edits : undefined;
+}
+// ---------- SYMMETRY: everything done on one side is done on the other ----------
+// Your own shapes get a mirror twin (one shape drawn both sides). A stock body piece that is only
+// on one side (a door, a wing) has a partner piece on the other side: moving, sizing or turning
+// it does the same, mirrored, to its partner. Reshaping corners always mirrors while it is on.
+function partnerOf(i) {
+  const part = design.parts[i];
+  if (part?.type !== 'stock' || part.piece == null) return -1;
+  const pcs = stockPieces(part.model);
+  const c = pcs[part.piece]?.c;
+  if (!c || Math.abs(c[0]) < 0.05) return -1; // a piece across the middle is its own mirror
+  let best = -1;
+  let bd = 0.12;
+  design.parts.forEach((q, j) => {
+    if (j === i || q.type !== 'stock' || q.model !== part.model || q.piece == null) return;
+    const d = pcs[q.piece]?.c;
+    if (!d) return;
+    const dist = Math.hypot(d[0] + c[0], d[1] - c[1], d[2] - c[2]) + (pcs[q.piece].bucket === pcs[part.piece].bucket ? 0 : 1);
+    if (dist < bd) {
+      bd = dist;
+      best = j;
+    }
+  });
+  return best;
+}
+// Copy a stock piece's move, size and turn on to its partner, mirrored.
+function mirrorToPartner(i) {
+  if (!design.sym) return;
+  const j = partnerOf(i);
+  if (j < 0) return;
+  const a = design.parts[i];
+  const b = design.parts[j];
+  b.p = [-a.p[0], a.p[1], a.p[2]];
+  b.s = [...a.s];
+  b.r = [a.r[0], -a.r[1], -a.r[2]];
+}
+function setSymmetry(on) {
+  remember();
+  design.sym = on || undefined;
+  if (on) {
+    shapeOpts.sym = true;
+    // Shapes already made in left/right pairs become one shape with a mirror twin.
+    const drop = new Set();
+    design.parts.forEach((q, i) => {
+      if (q.type === 'stock' || q.mirror || drop.has(i) || Math.abs(q.p[0]) < 0.02) return;
+      design.parts.forEach((o, j) => {
+        if (j === i || drop.has(j) || o.type !== q.type || o.mirror) return;
+        if (Math.hypot(o.p[0] + q.p[0], o.p[1] - q.p[1], o.p[2] - q.p[2]) < 0.03 && Math.hypot(o.s[0] - q.s[0], o.s[1] - q.s[1], o.s[2] - q.s[2]) < 0.03) drop.add(j);
+      });
+    });
+    if (drop.size) {
+      const sel = design.parts[selected];
+      design.parts = design.parts.filter((_, i) => !drop.has(i));
+      selected = sel ? design.parts.indexOf(sel) : -1;
+    }
+  }
+  $('b-sym-live').classList.toggle('on', !!design.sym);
+  rebuild();
+  toast(on ? 'SYMMETRY on: what you do on one side happens on the other' : 'SYMMETRY off');
+}
+$('b-sym-live').onclick = () => setSymmetry(!design.sym);
+
+$('b-mirror-all').onclick = () => {
+  // Named by what you can see: the side of the car facing the camera, and the far side.
+  const near = Math.sign(camera.position.x - controls.target.x) || 1;
+  modal(`<div class="row"><strong style="flex:1">MIRROR ONE SIDE ON TO THE OTHER</strong></div>
+    <p class="lbl">Everything on the side you pick is copied over the other side (UNDO puts it back). Spin the view to choose which side faces you.</p>
+    <div class="row"><button type="button" id="m-near" class="go">THIS SIDE ▶ FAR SIDE</button><button type="button" id="m-far" class="go">FAR SIDE ▶ THIS SIDE</button><button type="button" id="m-close">CANCEL</button></div>`);
+  $('m-near').onclick = () => {
+    $('modal').classList.remove('open');
+    mirrorSide(near);
+    toast('The side facing you is mirrored on to the far side');
+  };
+  $('m-far').onclick = () => {
+    $('modal').classList.remove('open');
+    mirrorSide(-near);
+    toast('The far side is mirrored on to the side facing you');
+  };
+  $('m-close').onclick = () => $('modal').classList.remove('open');
 };
 $('b-ghost').onclick = () => {
   ghostOn = !ghostOn;
@@ -1145,21 +1952,21 @@ $('b-view').onclick = () => {
   camera.position.set(...VIEWS[view]).sub(controls.target).setLength(fitDist()).add(controls.target);
 };
 
-function store() {
+async function store() {
   if (!design.name.trim()) design.name = 'My car';
   if (!design.parts.length) {
     toast('Add some shapes first');
     return false;
   }
-  if (!saveDesign(JSON.parse(JSON.stringify(design)))) {
-    toast('Could not save: storage is full or blocked');
+  if (!(await saveDesign(design))) {
+    toast('Could not save: the browser refused. Tap CODE, then COPY, to keep it');
     return false;
   }
   return true;
 }
-$('b-save').onclick = () => store() && toast(`Saved "${design.name}" to your garage`);
-$('b-drive').onclick = () => {
-  if (!store()) return;
+$('b-save').onclick = async () => (await store()) && toast(`Saved "${design.name}" to your garage`);
+$('b-drive').onclick = async () => {
+  if (!(await store())) return;
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS)) || {};
     s.car = design.id;
@@ -1169,13 +1976,25 @@ $('b-drive').onclick = () => {
   }
   location.href = './index.html';
 };
-$('b-back').onclick = () => (location.href = './index.html');
+$('b-back').onclick = async () => {
+  await autosave();
+  location.href = './index.html';
+};
+// Closing the builder (leaving it, switching away, closing the tab) saves the car to MY CARS.
+function autosave() {
+  flushDraft();
+  if (!design?.parts?.length) return;
+  if (!design.name.trim()) design.name = 'My car';
+  return saveDesign(design).catch(() => false);
+}
+window.addEventListener('pagehide', autosave);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && autosave());
 
 if (STANDALONE) {
   $('b-back').style.display = 'none';
   $('b-drive').textContent = 'ADD TO GAME';
-  $('b-drive').onclick = () => {
-    if (!store()) return;
+  $('b-drive').onclick = async () => {
+    if (!(await store())) return;
     const code = JSON.stringify(design);
     modal(`<div class="row"><strong style="flex:1">ADD "${''}" TO THE GAME</strong></div>
       <p>Tap COPY, then paste it into the chat with Claude. Claude builds it into Art of Touge for good, in your garage on every device.</p>
@@ -1211,7 +2030,7 @@ $('b-cars').onclick = () => {
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="plain">PLAIN BODY</button><button type="button" data-start="e30">THE E30</button></div>`);
+      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         remember();
@@ -1242,8 +2061,7 @@ $('b-cars').onclick = () => {
         b.classList.add('go');
         return;
       }
-      deleteDesign(d.id);
-      $('b-cars').onclick();
+      deleteDesign(d.id).then(() => $('b-cars').onclick());
     };
 };
 $('b-code').onclick = () => {
@@ -1304,8 +2122,14 @@ resize();
 syncTop();
 buildWheels();
 rebuild();
+setLight(lightMode);
+$('b-light').onclick = () => {
+  setLight(LIGHTS[(LIGHTS.indexOf(lightMode) + 1) % LIGHTS.length]);
+  toast(lightMode === 'soft' ? 'Soft light all round' : lightMode === 'harsh' ? 'Harsh light: one strong light, deep shadows' : 'Raking light: low across the car from your side, so seams and steps throw shadows');
+};
 renderer.setAnimationLoop(() => {
   controls.update();
+  aimRake();
   renderer.render(scene, camera);
 });
 // For testing: the design, picking a part, and where a roof corner is on screen.
@@ -1319,6 +2143,7 @@ window.__builder = {
     return design;
   },
   sketch: () => ({ pen: !!sketchPen, view: sketchView, size: [pad.width, pad.height] }),
+  rebuild: () => rebuild(),
   select: (i) => {
     selected = i;
     showSelection();
@@ -1332,4 +2157,74 @@ window.__builder = {
     const r = renderer.domElement.getBoundingClientRect();
     return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
   },
+  // Where on the screen a size handle (axis 0-2, sign +-1), or a part's middle, is.
+  handleScreen: (axis, sign) => {
+    const h = handles.children.find((c) => c.userData.axis === axis && c.userData.sign === sign);
+    if (!h) return null;
+    const p = h.getWorldPosition(new THREE.Vector3()).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+  },
+  partCentreScreen: (i) => partCentreScreen(i),
+  partScreen: (i) => {
+    const p = new THREE.Vector3(...design.parts[i].p).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+  },
 };
+
+// ---------- Moving the wheels ----------
+// Tap a wheel: move its axle forward or back, and set how wide apart the two wheels sit.
+// The game puts the wheels (and drives the car) where you leave them.
+function openWheels(axle) {
+  wheelEdit = axle;
+  buildWheels();
+  renderWheels();
+  $('wpanel').classList.add('open');
+  document.body.classList.add('editing');
+  $('hint').style.display = 'none';
+}
+function closeWheels() {
+  wheelEdit = null;
+  buildWheels();
+  $('wpanel').classList.remove('open');
+  document.body.classList.remove('editing');
+  $('hint').style.display = '';
+}
+function renderWheels() {
+  const W = axles();
+  const f = wheelEdit === 'front';
+  $('w-front').classList.toggle('on', f);
+  $('w-rear').classList.toggle('on', !f);
+  $('w-pos').textContent = (f ? W.fz : W.rz).toFixed(2);
+  $('w-width').textContent = (f ? W.ft : W.rt).toFixed(2);
+  $('w-base').textContent = `Wheelbase ${(W.fz - W.rz).toFixed(2)} m`;
+}
+function nudgeWheels(key, d) {
+  const W = axles();
+  const w = (design.wheels ||= {});
+  const f = wheelEdit === 'front';
+  const k = key === 'pos' ? (f ? 'fz' : 'rz') : f ? 'ft' : 'rt';
+  let v = Math.round((W[k] + d) * 1000) / 1000;
+  if (k === 'fz') v = Math.max(W.rz + 1.6, Math.min(2.2, v));
+  if (k === 'rz') v = Math.min(W.fz - 1.6, Math.max(-2.2, v));
+  if (k === 'ft' || k === 'rt') v = Math.max(1.0, Math.min(2.0, v));
+  w[k] = v;
+  buildWheels();
+  renderWheels();
+  saveDraft();
+}
+for (const [id, key, d] of [['w-pos-', 'pos', -0.01], ['w-pos+', 'pos', 0.01], ['w-width-', 'width', -0.01], ['w-width+', 'width', 0.01]]) {
+  holdRepeat($(id), () => nudgeWheels(key, d));
+}
+$('w-front').onclick = () => openWheels('front');
+$('w-rear').onclick = () => openWheels('rear');
+$('w-reset').onclick = () => {
+  remember();
+  delete design.wheels;
+  buildWheels();
+  renderWheels();
+  saveDraft();
+  toast('Wheels back where the car has them');
+};
+$('w-done').onclick = closeWheels;
