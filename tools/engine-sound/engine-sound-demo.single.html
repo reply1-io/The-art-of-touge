@@ -549,21 +549,21 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   firing: [1, 5, 3, 7, 4, 8, 2, 6],
   angles: [0, 90, 180, 270, 360, 450, 540, 630],
   bank: [0, 1, 0, 1, 0, 1, 0, 1],            // banks take turns: each one fires every 180 deg
-  cylGain: [1.0, 0.96, 1.03, 0.98, 1.02, 0.95, 1.01, 0.97], // a tightly built race-bred engine
-  cylTiming: [0, 0.8, -0.6, 0.7, -0.4, 0.6, -0.5, 0.4],
+  cylGain: [1.08, 0.9, 1.1, 0.92, 1.05, 0.88, 1.04, 0.95], // cylinders and banks not quite alike: the growl
+  cylTiming: [0, 1.6, -1.2, 1.4, -0.8, 1.2, -1, 0.8],
   idleRpm: 1000, redline: 8500, crankFlare: 1900, starterRatio: 11,
-  dual: true, listen: [1, 0.85],             // a pipe per bank, heard from behind
+  dual: true, listen: [1, 0.75],             // a pipe per bank, heard from behind
   header: [0.0011, 0.0012], pipe: [2.6, 2.7], pipeRefl: 0.42,
   width: [30, 8], pump: 0.08, jitter: 0.03, idleJitter: 0.04, lope: [0.004, 0.002], // rounded pulses: a wail, not a buzz
   chop: [1.05, 1, 1.1, 0.9, 1, 1.05, 0.95, 1, 1.05, 1, 1, 0.95, 1.1, 1, 0.9, 1],
-  sizzle: 0.3, idleNoise: 0.3, subMin: 55,   // little low end: the energy sits high; little crackle or hiss
-  muff: [900, 1500, 0.15, 3000, 2500], muffRpm: 0.6, muffRpm2: 0.05, // a free-flowing exhaust
-  body: [150, 2], drone: [560, 4], mid: [1150, 3.5], // the ring: 500 Hz-1.2 kHz
+  sizzle: 0.15, idleNoise: 0.15, subMin: 55,   // little low end: the energy sits high; little crackle or hiss
+  muff: [450, 1950, 0.15, 1800, 3700], muffRpm: 0.6, muffRpm2: 0.05, // free-flowing on the gas, closing off it
+  body: [190, 5], drone: [560, 4], mid: [1150, 3.5], // a low-mid growl, and the ring: 500 Hz-1.2 kHz
   // the wail: the firing note and its 2nd and 3rd harmonics sing out as it climbs past 3,500
-  zing: { harmonics: [[1, 1], [2, 0.5], [3, 0.25]], level: 0.32, from: 3000, to: 8000 },
-  rpmEq: [[1800, 0.9, 4, 4500, 8000], [150, 0.9, -4, 3000, 7000]], // the top opens, the bottom thins
-  rasp: [1900, 0.12, 0.45], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.08],
-  roar: 0.25, intakeRoar: 0.25,              // clean: very little rush of air through the pipes or intake
+  zing: { harmonics: [[1, 1], [2, 0.5], [3, 0.25]], level: 0.32, from: 3000, to: 8000, coast: 0.08 }, // gone on a lift
+  rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
+  rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
+  flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
   itb: null,
   level: 1.0 };
 
@@ -1145,7 +1145,10 @@ class M20Dsp {
       // tone. Partly pulsed with the firings. Quiet below about 4,000 rpm.
       const hr = Math.min(1.1, Math.max(0, rpm / (E.redline || 6500) - 0.3) / 0.7);
       const roar = Math.pow(hr, 1.2) * (0.04 + 0.96 * thr) // closed throttle: little flow, little roar * (E.roar ?? 1) * (0.8 + 0.2 * X.open);
-      const rn = roar > 0.0005 ? this.roarLp.run(randn()) * roar * (0.55 + 0.45 * Math.min(2, env)) * 3.2 : 0;
+      // (E.roar above sits inside the comment, so it has never applied; engines tuned since rely on that.
+      // flowRoar is the working control: how much of this rush of air an engine has, 1 = as before)
+      const roarK = E.flowRoar ?? 1;
+      const rn = roar * roarK > 0.0005 ? this.roarLp.run(randn()) * roar * roarK * (0.55 + 0.45 * Math.min(2, env)) * 3.2 : 0;
       const refl = E.pipeRefl - X.refl;
       let pipeOut;
       if (!E.dual) {
@@ -1288,7 +1291,7 @@ class M20Dsp {
       if (E.zing) {
         const Z = E.zing;
         const u = Math.min(1, Math.max(0, (rpm - Z.from) / (Z.to - Z.from)));
-        let target = ign * Z.level * (0.04 + 0.96 * u * u * (3 - 2 * u)) * (0.45 + 0.55 * thr) * (0.85 + 0.15 * X.open);
+        let target = ign * Z.level * (0.04 + 0.96 * u * u * (3 - 2 * u)) * ((Z.coast ?? 0.45) + (1 - (Z.coast ?? 0.45)) * thr) * (0.85 + 0.15 * X.open); // coast: share left off the throttle
         if (Z.vtec) target *= (Z.base || 0) + (1 - (Z.base || 0)) * this.vtecS + 0.8 * this.vtecKick; // a VTEC howl (base: share heard without VTEC)
         this.zingAmp += (target - this.zingAmp) * 0.002;
         // small random phase wobble: a howl from moving metal and air, not an organ note
