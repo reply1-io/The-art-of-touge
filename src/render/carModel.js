@@ -932,6 +932,8 @@ export class CarModel {
     });
     this.pop = 0;
     this.popTarget = 0;
+    this.popUp = false; // hinged pop-ups (the F355's): up, or folded into the bonnet
+    this.popLift = 0;
     // A built car's drawing (from the Car Builder's DRAW), over its paint, trim, glass and lamps.
     if (design?.paintLayer?.length && typeof document !== 'undefined') {
       const { tex } = paintTexture(design.paintLayer);
@@ -975,6 +977,13 @@ export class CarModel {
 
   // Animate the flame: flickers, then shrinks away. (Also swings the pop-up headlamps.)
   updateFx(dt) {
+    if (this.popHinge && this.popMeshes?.length) {
+      const target = this.popUp ? 1 : 0;
+      if (this.popLift !== target) {
+        this.popLift += Math.max(-dt * 1.6, Math.min(dt * 1.6, target - this.popLift));
+        this.#swingPopups();
+      }
+    }
     if (this.popups.length) {
       this.pop += Math.max(-dt * 2.2, Math.min(dt * 2.2, this.popTarget - this.pop));
       const e = this.pop * this.pop * (3 - 2 * this.pop);
@@ -1287,17 +1296,44 @@ export class CarModel {
 
   // The pop-up headlights (the RX-7's), taken off with the pop-up button until it's hit again.
   setPopupsHidden(hidden) {
-    this.popupsHidden = !!hidden;
+    // (pop-ups on a hinge (the F355's) fold down instead: see setPopupsUp)
+    this.popHinge = this.aeroGroup?.userData.popHinge || null;
+    this.popupsHidden = !!hidden && !this.popHinge;
     this.hasPopups = false;
+    this.popMeshes = [];
     this.aeroGroup?.traverse((o) => {
       if (!o.userData.popup) return;
       this.hasPopups = true;
       o.visible = !this.popupsHidden;
+      if (this.popHinge) this.popMeshes.push(o);
     });
+    if (this.popHinge) this.#swingPopups();
+  }
+
+  // Pop-ups on a hinge: up or down. They come up with the headlights and go down when they go
+  // off, and the pop-up button puts them up or down in between.
+  setPopupsUp(up) {
+    this.popUp = !!up;
+  }
+
+  // Lowered, each pod turns about the hinge at its back and sinks into the bonnet.
+  #swingPopups() {
+    const h = this.popHinge;
+    const e = this.popLift * this.popLift * (3 - 2 * this.popLift); // eased 0 (down) .. 1 (up)
+    const a = (h.angle ?? 0) * (1 - e);
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    for (const m of this.popMeshes) {
+      m.rotation.x = a;
+      m.position.set(0, h.y - (h.y * c - h.z * sn) - h.drop * (1 - e), h.z - (h.y * sn + h.z * c));
+    }
   }
 
   setLights(on, braking) {
     this.popTarget = on ? 1 : 0;
+    // Hinged pop-ups follow the headlights when they come on or go off.
+    if (on !== this.lightsWereOn) this.popUp = on;
+    this.lightsWereOn = on;
     const head = (HEADLIGHTS[this.headColor] || HEADLIGHTS.white)[1];
     this.headMat.emissive.setHex(on ? head : 0x000000);
     this.lensMat.emissive.setHex(on ? head : 0x000000);

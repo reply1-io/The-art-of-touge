@@ -2,7 +2,7 @@ import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
-import { MY_F355 } from './builder/myF355.js';
+import { F355_BODY } from './builder/f355Popups.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -337,8 +337,8 @@ const F355 = {
   ...E30,
   id: 'f355',
   // The F355 body you built in the Car Builder.
-  shape: MY_F355.id,
-  design: MY_F355,
+  shape: F355_BODY.id,
+  design: F355_BODY, // (its pop-up headlamps are a part of their own: render/aero.js)
   name: '1995 Ferrari F355',
   blurb: 'A mid-engined, 3,200 lb Berlinetta with a 3.5 L F129B V8: five valves a cylinder, 375 hp at 8,250 rpm, a gated six-speed and an 8,500 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 18, profile: 40 },

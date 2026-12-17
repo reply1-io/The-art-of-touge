@@ -741,6 +741,12 @@ function streetRace() {
 }
 // Pop-up headlights off (and back on), on cars that have them.
 $('btn-popups').addEventListener('click', () => {
+  // Hinged ones (the F355's) go up and down; the RX-7's come off.
+  if (carModel.popHinge) {
+    carModel.setPopupsUp(!carModel.popUp);
+    $('btn-popups').classList.toggle('off', !carModel.popUp);
+    return;
+  }
   carModel.setPopupsHidden(!carModel.popupsHidden);
   $('btn-popups').classList.toggle('off', carModel.popupsHidden);
 });
@@ -2536,11 +2542,14 @@ function frame(now) {
   moon.position.copy(carModel.root.position).addScaledVector(sunDir, 80);
   // Lights on in a tunnel, even by day.
   const lightsOn = timePreset.lights || inTunnel > 0.2;
-  headlight.visible = lightsOn;
   carModel.setLights(lightsOn, controls.brake > 0);
+  // (no beam with hinged pop-ups folded down)
+  const beamOn = lightsOn && (!carModel.popHinge || carModel.popLift > 0.8);
+  headlight.visible = beamOn;
+  $('btn-popups').classList.toggle('off', !!carModel.popHinge && !carModel.popUp);
   // Headlight beams in the air, and bugs in them on warm nights.
   beams.attach(carModel.root, scene);
-  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), lightsOn, 0); // no bugs or dust specks in the beams
+  beams.update(dt, Math.max(timePreset.look?.beams ?? 0, inTunnel * 0.8), beamOn, 0); // no bugs or dust specks in the beams
   const nose = new THREE.Vector3(0, -0.05, 2.1).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
   headlight.position.copy(nose);
   headlight.target.position.copy(new THREE.Vector3(0, -1.3, 45).applyQuaternion(carModel.root.quaternion).add(carModel.root.position));

@@ -10,6 +10,7 @@ import { MY_CIVIC } from '../builder/myCivic.js';
 import { CIVIC_KIT } from './kitCivic.js';
 import { RX7_KIT } from './kitRx7.js';
 import { MY_RX7 } from '../builder/myRx7.js';
+import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
@@ -43,7 +44,11 @@ export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
 // Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
-const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT };
+const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT,
+  // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
+  // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
+  [F355_BODY.id]: { stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
+};
 export const kitParts = (carId) =>
   carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : [];
 export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
@@ -131,6 +136,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
   // hood and wing; body colour, with its black bits black. A car whose stock bumpers make way
   // for the custom ones (the S13) has them here too. ----
   const kit = KITS[shape.id];
+  g.userData.popHinge = kit?.hinge || null; // (pop-ups that fold away, not come off)
   if (kit) {
     // Each piece fitted, with its own colour ('' = the body's); the car's own stock pieces
     // that a kit piece would replace are body colour.
