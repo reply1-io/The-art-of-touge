@@ -701,6 +701,10 @@ export function triLook(part, meta) {
 // its own glow picture). texY: [bottom, top] heights of the picture, if not the whole face.
 // tex: 'trim' is the rubber moulding instead.
 const unitZ = (n) => n[2] / (Math.hypot(...n) || 1);
+// texFace 'top': the picture lies on the upward face (a bonnet badge), its top toward the back.
+const isTop = (part) => part.texFace === 'top';
+const texFacing = (part, n, dir) => (isTop(part) ? n[1] / (Math.hypot(...n) || 1) >= 0.6 : unitZ(n) * dir >= 0.6);
+const vOf = (part, q) => (isTop(part) ? -q[2] : q[1]); // (the picture's up: toward the back, or up)
 const texDir = (part) => (part.texFace === 'back' ? -1 : part.texFace === 'front' ? 1 : part.p[2] >= 0 ? 1 : -1);
 function texFrames(design, cuts) {
   const frames = new Map(); // key -> { x0, x1, y0, y1 } (x as |x| unless whole)
@@ -712,15 +716,15 @@ function texFrames(design, cuts) {
       for (const f of faces) {
         const pts = f.map((i) => verts[i]);
         const n = normal(pts);
-        if (unitZ(n) * dir < 0.6) continue;
+        if (!texFacing(part, n, dir)) continue;
         for (const q of pts) {
           const key = part.texWhole ? `${part.tex}|whole` : `${part.tex}|${q[0] >= 0 ? 1 : -1}`;
           const x = part.texWhole ? q[0] : Math.abs(q[0]);
           const F = frames.get(key) || { x0: 9, x1: -9, y0: 9, y1: -9 };
           F.x0 = Math.min(F.x0, x);
           F.x1 = Math.max(F.x1, x);
-          F.y0 = Math.min(F.y0, q[1]);
-          F.y1 = Math.max(F.y1, q[1]);
+          F.y0 = Math.min(F.y0, vOf(part, q));
+          F.y1 = Math.max(F.y1, vOf(part, q));
           frames.set(key, F);
         }
       }
@@ -766,7 +770,7 @@ export function designPolys(design) {
             out.decals.push({ tex: part.cornerTex, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
             return;
           }
-          if (unitZ(n) * dir >= 0.6) {
+          if (texFacing(part, n, dir)) {
             const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
             const F0 = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
             // texY: [bottom, top] of the picture when part of the face is hidden in the body
@@ -780,7 +784,7 @@ export function designPolys(design) {
                 else u = (Math.abs(q[0]) - F.x0) / (F.x1 - F.x0 || 1); // inner end 0, outer end 1
                 if (part.texWhole && dir < 0) u = 1 - u;
                 if (!part.texWhole && part.texFlip) u = 1 - u;
-                return [u, (q[1] - F.y0) / (F.y1 - F.y0 || 1)];
+                return [u, (vOf(part, q) - F.y0) / (F.y1 - F.y0 || 1)];
               });
               out.decals.push({ tex: part.tex, glow: part.glow, lamp: part.lamp, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
               return;
