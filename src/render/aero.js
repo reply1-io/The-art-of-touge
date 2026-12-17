@@ -114,6 +114,18 @@ function grilleTexture() {
 
 // Build the parts for a setup. paintMat: the body's paint (for body-coloured parts).
 // axles: [front z, rear z].
+// Pictures for the kit's photo-textured faces (public/textures/NAME.png), crisp and pixelated.
+const decalTex = {};
+function decalTexture(name) {
+  if (decalTex[name]) return decalTex[name];
+  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  return (decalTex[name] = t);
+}
+
 export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null) {
   // (Older saves may have a ducktail or GT wing: those are the time-attack wing now.)
   if (t.wing === 'gt') t = { ...t, wing: 'huge' };
@@ -212,6 +224,20 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       // Lamps (headlights in a bumper, pop-ups): the car's own headlight material, so they light up.
       if (polys.head?.length) mesh(polys.head, headMat || new THREE.MeshLambertMaterial({ color: 0xe8ecf0, flatShading: true }), true);
       if (polys.tail?.length) mesh(polys.tail, new THREE.MeshLambertMaterial({ color: 0x8a1010, flatShading: true }), true);
+      // Photo-textured faces (lamp lenses, reflectors): each its own picture; lamps light up.
+      for (const d of polys.decals || []) {
+        const [a, b, c, e] = d.pts;
+        const [ua, ub, uc, ue] = d.uv;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...e], 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute([...ua, ...ub, ...uc, ...ua, ...uc, ...ue], 2));
+        geo.computeVertexNormals();
+        const dm = new THREE.MeshLambertMaterial({ map: decalTexture(d.tex), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: decalTexture(d.glow || d.tex), emissive: 0x000000 } : {}) });
+        const m = new THREE.Mesh(geo, dm);
+        if (d.lamp) m.userData.lampMat = [dm, d.lamp];
+        if (tag) m.userData[tag] = true;
+        g.add(m);
+      }
       // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
       if (polys.grille.length) {
         const pos = [];
@@ -262,7 +288,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       const s = shape.section((za + zb) / 2);
       for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
     }
-  } else if (t.sideSkirts && t.sideSkirts !== 'custom') {
+  } else if (t.sideSkirts && t.sideSkirts !== 'custom' && t.sideSkirts !== 'track') {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;

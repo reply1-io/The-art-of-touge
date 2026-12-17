@@ -968,6 +968,14 @@ export class CarModel {
     this.flameGroup.add(this.flameOuter, this.flameInner);
     this.flameGroup.visible = false;
     body.add(this.flameGroup);
+    // Its twin on the other side, for cars with tips both sides (the F355, the RX-7's kit).
+    this.flameMirror = new THREE.Group();
+    this.flameMirrorOuter = new THREE.Mesh(outer, this.flameOuter.material);
+    this.flameMirrorInner = new THREE.Mesh(outer, this.flameInner.material);
+    this.flameMirror.add(this.flameMirrorOuter, this.flameMirrorInner);
+    this.flameMirror.visible = false;
+    this.flameMirrored = false;
+    body.add(this.flameMirror);
     this.flameLife = 0;
     this.flameMax = 0;
     this.applySetup(TUNABLE_DEFAULTS);
@@ -1002,6 +1010,7 @@ export class CarModel {
     }
     if (this.flameLife <= 0) {
       this.flameGroup.visible = false;
+      this.flameMirror.visible = false;
       this.flameMax = 0;
       return;
     }
@@ -1013,6 +1022,14 @@ export class CarModel {
     this.flameOuter.scale.set(r * 1.5, r * 1.5, len);
     this.flameInner.scale.set(r * 0.8, r * 0.8, len * 0.45);
     this.flameOuter.material.opacity = 0.5 + 0.4 * k;
+    this.flameMirror.visible = this.flameGroup.visible && this.flameMirrored;
+    if (this.flameMirror.visible) {
+      const f = this.flameGroup;
+      this.flameMirror.position.set(-f.position.x, f.position.y, f.position.z);
+      this.flameMirror.rotation.copy(f.rotation);
+      this.flameMirrorOuter.scale.copy(this.flameOuter.scale);
+      this.flameMirrorInner.scale.copy(this.flameInner.scale);
+    }
   }
 
   #buildPipe(type) {
@@ -1247,6 +1264,8 @@ export class CarModel {
         this.glows = null;
       }
       this.body.add(this.aeroGroup);
+      this.aeroLamps = [];
+      this.aeroGroup.traverse((o) => o.userData.lampMat && this.aeroLamps.push(o.userData.lampMat));
       breakAero(this.aeroGroup, this.damageNow, this.shape, null);
       this.setPopupsHidden(this.popupsHidden);
     }
@@ -1272,9 +1291,11 @@ export class CarModel {
     if (this.pipeKey !== pipeKey) {
       this.pipeKey = pipeKey;
       this.#buildPipe(tune.exhaust || 'stock');
+      this.flameMirrored = false;
       this.pipe.visible = !hoodPipe && !kitTips;
       if (kitTips) {
         this.flameGroup.position.set(...ownTips);
+        this.flameMirrored = Math.abs(ownTips[0]) > 0.05; // tips both sides: flames both sides
         this.tipRadius = 0.06;
       }
       if (hoodPipe) {
@@ -1348,7 +1369,7 @@ export class CarModel {
     this.lensMat.emissive.setHex(on ? head : 0x000000);
     this.tailMat.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
     this.tailLensMat?.emissive.setHex(braking ? 0xff1a1a : on ? 0x550000 : 0x000000);
-    for (const [m, kind] of this.lampDecals || []) m.emissive.setHex(kind === 'head' ? (on ? 0xbfbcb0 : 0x000000) : braking ? 0xff3a2a : on ? 0x6a1010 : 0x000000);
+    for (const [m, kind] of [...(this.lampDecals || []), ...(this.aeroLamps || [])]) m.emissive.setHex(kind === 'head' ? (on ? 0xbfbcb0 : 0x000000) : braking ? 0xff3a2a : on ? 0x6a1010 : 0x000000);
     // A soft glow round each lamp.
     this.glows ??= this.#makeGlows();
     for (const g of this.glows.head) {

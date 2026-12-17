@@ -341,7 +341,7 @@ const F355 = {
   design: F355_BODY, // (its pop-up headlamps are a part of their own: render/aero.js)
   name: '1995 Ferrari F355',
   blurb: 'A mid-engined, 3,200 lb Berlinetta with a 3.5 L F129B V8: five valves a cylinder, 375 hp at 8,250 rpm, a gated six-speed and an 8,500 rpm redline.',
-  tuneDefaults: { diff: 'lsd', rim: 18, profile: 40 },
+  tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
   centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
@@ -952,12 +952,14 @@ export const WHEELS = {
   teardrop: { name: 'Honda teardrop', blurb: 'The EF Civic Si\'s own 14-inch alloys: eight teardrop holes round a flat silver face.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/teardrop.png', colors: { silver: 'wheels/teardrop.png' } },
   e88: { name: 'BBS E88', blurb: 'Two-piece forged mesh: twenty Y spokes in a deep, polished stepped lip. The motorsport classic.', face: '#c9cbce', lip: '#e2e4e8', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/e88_silver.png', colors: { silver: 'wheels/e88_silver.png', gold: 'wheels/e88_gold.png', bronze: 'wheels/e88_bronze.png', black: 'wheels/e88_black.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
+  f355: { name: 'F355 five-spoke', blurb: "The F355's own 18-inch five-spoke alloys: wide, curving spokes round a flat centre. Silver from the factory, or white or black.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/f355.png', colors: { silver: 'wheels/f355_silver.png', white: 'wheels/f355_white.png', black: 'wheels/f355_black.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
 const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
 };
@@ -967,6 +969,7 @@ export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
     if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }
   return out;
@@ -978,6 +981,7 @@ export const wheelName = (carId, id) => (wheelsFor(carId)[id] || WHEELS[id] || W
 // listed is how it comes from the factory.
 export const WHEEL_COLORS = {
   silver: ['Silver', '#c9ccd1'],
+  white: ['White', '#eceef0'],
   gunmetal: ['Gunmetal', '#5c5f63'],
   black: ['Black', '#2c2d31'],
   gold: ['Gold', '#d4a843'],
