@@ -360,7 +360,7 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
   rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
   flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
-  itb: null,
+  itb: { mix: 0.1 },                         // with ITBs fitted, only a light touch of the trumpets (10%) on its own sound
   room: 0.3, diffuse: 0.5,                   // less of the outdoor room: its fixed comb rang like a whistle behind the engine
   level: 0.6 };
 
@@ -769,12 +769,15 @@ export class M20Dsp {
         this.itbDc.set('hp', 45, 0.7, 0, fs);
         this.itbBoom.set('pk', I.boom[0], I.boom[1], I.boom[2], fs);
         this.itbBoxA = 1 - Math.exp(-2 * Math.PI * I.boxDamp / fs);
-        this.itbEq[0].set('hp', I.lowCut, 0.6, 0, fs); this.itbEq[1].set('hp', I.lowCut, 0.9, 0, fs);
-        this.itbPost[0].set('hp', I.lowCut, 0.6, 0, fs); this.itbPost[1].set('hp', I.lowCut, 0.9, 0, fs);
-        this.itbEq[2].set('pk', I.drone[0][0], I.drone[0][1], I.drone[0][2], fs);
-        this.itbEq[5].set('pk', I.drone[1][0], I.drone[1][1], I.drone[1][2], fs);
-        this.itbEq[3].set('pk', I.rasp[0][0], I.rasp[0][1], I.rasp[0][2], fs);
-        this.itbEq[4].set('pk', I.rasp[1][0], I.rasp[1][1], I.rasp[1][2], fs);
+        // a partial mix scales the whole-car EQ itself (each boost and cut, and the low cut moved down),
+        // rather than blending in a little of the filtered sound, whose phase shifts would cancel the lows
+        const mx = I.mix ?? 1, lc = mx < 1 ? Math.max(10, I.lowCut * mx) : I.lowCut;
+        this.itbEq[0].set('hp', lc, 0.6, 0, fs); this.itbEq[1].set('hp', lc, 0.9, 0, fs);
+        this.itbPost[0].set('hp', lc, 0.6, 0, fs); this.itbPost[1].set('hp', lc, 0.9, 0, fs);
+        this.itbEq[2].set('pk', I.drone[0][0], I.drone[0][1], I.drone[0][2] * mx, fs);
+        this.itbEq[5].set('pk', I.drone[1][0], I.drone[1][1], I.drone[1][2] * mx, fs);
+        this.itbEq[3].set('pk', I.rasp[0][0], I.rasp[0][1], I.rasp[0][2] * mx, fs);
+        this.itbEq[4].set('pk', I.rasp[1][0], I.rasp[1][1], I.rasp[1][2] * mx, fs);
         this.itbHiss[0].set('hp', I.hissBand[0], 0.7, 0, fs); this.itbHiss[1].set('hp', I.hissBand[0], 0.7, 0, fs);
         this.itbHiss[2].set('lp', I.hissBand[1], 0.5, 0, fs);
         this.itbBarkAtk = 1 - Math.exp(-1 / (I.barkAttack * fs)); this.itbBarkRel = 1 - Math.exp(-1 / (I.barkRelease * fs));
@@ -867,6 +870,9 @@ export class M20Dsp {
       let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
       this.itbOn += (itbT - this.itbOn) * 0.0005;
       const itbAct = this.itbOn > 0.001, I = this.I, sp = cyc / ncyl, solo = this.target.solo === 'itb' && itbAct, soloOut = solo;
+      // mix: how much of the whole ITB effect an engine gets (note, rush, ducking, EQ, bark and hiss), 1 = all
+      // (the exhaust is ducked by mix squared: as much as the trumpets' power covers it)
+      const itbMix = solo ? 1 : (I.mix ?? 1);
       // with a louder exhaust the trumpets get angrier too: 0 stock, 0.5 street, 1 race
       const aggro = Math.min(1, Math.max(0, (X.level - 1) / 0.5));
       for (let k = 0; k < ncyl; k++) {
@@ -1081,7 +1087,7 @@ export class M20Dsp {
         y += ty * T.on;
       }
       // with ITBs the intake takes over under load: the stacks cover up part of the exhaust
-      const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * this.itbOn * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
+      const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * this.itbOn * itbMix * itbMix * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
       if (itbAct) y *= itbDuck;
 
       // zing (engines that define it): clean tones locked to the firing, rising with rpm
@@ -1130,10 +1136,10 @@ export class M20Dsp {
       // the trumpets on their own (set({ solo: 'itb' })): no exhaust, starter, tick or turbo
       if (solo) y = 0;
       if (itbAct) {
-        y += this.itbOut;
+        y += this.itbOut * itbMix;
         // the whole car with ITBs on the throttle: low cut here, the rest after the output stage
         // (below). It comes in with the throttle, so the idle is left exactly as it was
-        this.itbEqW = this.itbOn * Math.min(1, 3 * thr);
+        this.itbEqW = this.itbOn * Math.min(1, 3 * thr); // (a partial mix is already in the filters)
         const Q = this.itbEq;
         y += (Q[1].run(Q[0].run(y)) - y) * this.itbEqW;
         // intake bark: a burst on each snap of the throttle (how far it moved in the last ~50 ms;
@@ -1141,11 +1147,11 @@ export class M20Dsp {
         this.itbThrSlow += (thr - this.itbThrSlow) * (1 / (0.05 * fs));
         const open = Math.min(1, Math.max(0, thr - this.itbThrSlow - 0.15) * 3);
         this.itbBarkEnv += (open - this.itbBarkEnv) * (open > this.itbBarkEnv ? this.itbBarkAtk : this.itbBarkRel);
-        y += this.itbBark.run(this.itbBarkSrc) * this.itbBarkEnv * I.barkGain / E.level;
+        y += this.itbBark.run(this.itbBarkSrc) * this.itbBarkEnv * I.barkGain * itbMix / E.level;
         // air sucking through the trumpets: follows the throttle, not the revs
         const H = this.itbHiss;
         const hissLvl = I.hissFloor * Math.min(1, rpm / 400) + (1 - I.hissFloor) * thr; // fades out only when the engine stops
-        y += H[2].run(H[1].run(H[0].run(randn()))) * I.hiss * this.itbOn * hissLvl / E.level;
+        y += H[2].run(H[1].run(H[0].run(randn()))) * I.hiss * this.itbOn * itbMix * hissLvl / E.level;
         if (solo) { // a mic over the trumpets
           const F = this.soloF, S = I.solo, on = Math.min(1, thr * 2.5), off = 1 - on, run = Math.min(1, rpm / 400) * this.itbOn * ign;
           // the lows: off the throttle everything below 150 Hz drops 10 dB, on it 70-150 Hz drops 5
