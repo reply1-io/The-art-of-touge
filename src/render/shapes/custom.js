@@ -666,7 +666,7 @@ export function bakeCut(part, mirrored, holes, force = false) {
   // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
   const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
   const keep = {};
-  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texY', 'glow', 'lamp', 'cornerTex', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
+  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
   return { type: 'mesh', m: { id: Math.random().toString(36).slice(2, 10), v, f, meta }, p: c.map((x) => +x.toFixed(4)), s: [1, 1, 1], r: [0, 0, 0], ...keep, mat: part.mat || 'paint' };
 }
 
@@ -703,6 +703,9 @@ export function triLook(part, meta) {
 const unitZ = (n) => n[2] / (Math.hypot(...n) || 1);
 // texFace 'top': the picture lies on the upward face (a bonnet badge), its top toward the back.
 const isTop = (part) => part.texFace === 'top';
+// texEach: each piece has the whole picture to itself (the F355's four round tail lamps), not
+// one picture across every piece of that name on a side.
+const texEachKey = (part) => (part.texEach ? `|${part.p.join(',')}` : '');
 const texFacing = (part, n, dir) => (isTop(part) ? n[1] / (Math.hypot(...n) || 1) >= 0.6 : unitZ(n) * dir >= 0.6);
 const vOf = (part, q) => (isTop(part) ? -q[2] : q[1]); // (the picture's up: toward the back, or up)
 const texDir = (part) => (part.texFace === 'back' ? -1 : part.texFace === 'front' ? 1 : part.p[2] >= 0 ? 1 : -1);
@@ -718,7 +721,7 @@ function texFrames(design, cuts) {
         const n = normal(pts);
         if (!texFacing(part, n, dir)) continue;
         for (const q of pts) {
-          const key = part.texWhole ? `${part.tex}|whole` : `${part.tex}|${q[0] >= 0 ? 1 : -1}`;
+          const key = part.texWhole ? `${part.tex}|whole` : `${part.tex}|${q[0] >= 0 ? 1 : -1}${texEachKey(part)}`;
           const x = part.texWhole ? q[0] : Math.abs(q[0]);
           const F = frames.get(key) || { x0: 9, x1: -9, y0: 9, y1: -9 };
           F.x0 = Math.min(F.x0, x);
@@ -772,7 +775,7 @@ export function designPolys(design) {
           }
           if (texFacing(part, n, dir)) {
             const side = pts.reduce((a, q) => a + q[0], 0) >= 0 ? 1 : -1;
-            const F0 = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}`);
+            const F0 = frames.get(part.texWhole ? `${part.tex}|whole` : `${part.tex}|${side}${texEachKey(part)}`);
             // texY: [bottom, top] of the picture when part of the face is hidden in the body
             // (the S13's grille piece reaches up under the bonnet).
             const F = F0 && part.texY ? { ...F0, y0: part.texY[0], y1: part.texY[1] } : F0;

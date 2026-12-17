@@ -212,7 +212,37 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
     for (const [parts, color, kind] of groups) {
       if (!parts?.length) continue;
       tag = kind || null;
-      const polys = designPolys({ parts: [...parts, ...cuts] });
+      // Carbon-fibre pieces (carbon: true): the weave laid flat on each face.
+      const carbonParts = parts.filter((q) => q.carbon);
+      if (carbonParts.length) {
+        const cp = designPolys({ parts: [...carbonParts, ...cuts] });
+        const pos = [];
+        const uv = [];
+        for (const p of [...cp.paint, ...cp.trim])
+          for (let k = 1; k < p.pts.length - 1; k++) {
+            const tri = [p.pts[0], p.pts[k], p.pts[k + 1]];
+            const e1 = tri[1].map((v, i) => v - tri[0][i]);
+            const e2 = tri[2].map((v, i) => v - tri[0][i]);
+            const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]].map(Math.abs);
+            // (project along the face's main direction)
+            const [a, b] = n[0] >= n[1] && n[0] >= n[2] ? [2, 1] : n[1] >= n[2] ? [0, 2] : [0, 1];
+            for (const q of tri) {
+              pos.push(...q);
+              uv.push(q[a] * 1.0, q[b] * 2.7);
+            }
+          }
+        if (pos.length) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+          geo.computeVertexNormals();
+          const m = new THREE.Mesh(geo, aeroMat);
+          m.castShadow = true;
+          if (tag) m.userData[tag] = true;
+          g.add(m);
+        }
+      }
+      const polys = designPolys({ parts: [...parts.filter((q) => !q.carbon), ...cuts] });
       // Its own colour: the body paint, recoloured.
       let mat = paintMat;
       if (color) {
