@@ -127,6 +127,7 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
             <button id="gM20" aria-pressed="true">M20 six</button>
             <button id="gJZ" aria-pressed="false">1JZ six</button>
             <button id="gS14" aria-pressed="false">S14 four</button>
+            <button id="gF129" aria-pressed="false">F129 V8</button>
             <button id="gK20" aria-pressed="false">K20 four</button>
             <button id="gD16" aria-pressed="false">D16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
@@ -252,6 +253,14 @@ const CARS = {
     noteH: 'Why it howls',
     noteP: 'Like the M20 it fires every 120°, so the main pitch is rpm ÷ 20. But the 2JZ is bigger, smoother and more even, and as it revs its 3rd, 4th and 6th harmonics ring out with a metallic edge near 640 Hz: the 2JZ howl.',
     peakNm: 285, peakRpm: 4800, spread: 5500, mass: 1450, freeRev: 9000,
+  },
+  f129: {
+    eyebrow: 'Ferrari F355 · Tipo F129 3.5 flat-plane V8 · 380 PS', title: 'F129 Engine Sound',
+    intro: 'No recordings are used. Eight cylinders on a flat-plane crank fire 1-5-3-7-4-8-2-6, alternating banks, each bank down its own short header and pipe. It idles at 1,000 and wails to 8,500. Press Start, then hold the gas.',
+    bankA: 'Bank 1: cylinders 1-4', bankB: 'Bank 2: cylinders 5-8',
+    noteH: 'Why it screams',
+    noteP: 'A V8 fires every 90°, so the main pitch is rpm ÷ 15 (67 Hz at idle, 567 Hz at the limiter). With a flat-plane crank the banks take turns, so each bank fires evenly every 180° like a four: no cross-plane burble, just a clean, hard-edged wail that climbs an octave above an inline-four at the same revs.',
+    peakNm: 363, peakRpm: 6000, spread: 6000, mass: 1350, freeRev: 13000,
   },
   s14: {
     eyebrow: 'E30 M3 · S14B23 2.3 inline-four · 195 hp', title: 'S14 Engine Sound',
@@ -460,6 +469,7 @@ function setEngineChoice(name) {
   $('gM20').setAttribute('aria-pressed', String(name === 'm20'));
   $('gK20').setAttribute('aria-pressed', String(name === 'k20'));
   $('gS14').setAttribute('aria-pressed', String(name === 's14'));
+  $('gF129').setAttribute('aria-pressed', String(name === 'f129'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
   $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
@@ -480,6 +490,7 @@ function setEngineChoice(name) {
 $('gM20').onclick = () => setEngineChoice('m20');
 $('gK20').onclick = () => setEngineChoice('k20');
 $('gS14').onclick = () => setEngineChoice('s14');
+$('gF129').onclick = () => setEngineChoice('f129');
 $('gJZ').onclick = () => setEngineChoice('jz1');
 $('gD16').onclick = () => setEngineChoice('d16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);
