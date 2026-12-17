@@ -8,7 +8,7 @@ const GROUND = -0.62; // body space: the car model's body group sits this far be
 
 const tmp = new THREE.Vector3();
 // Field of view at a standstill for each camera.
-const BASE_FOV = { chase: 60, cockpit: 88, bumper: 70 };
+const BASE_FOV = { chase: 60, locked: 60, cockpit: 88, bumper: 70 };
 
 export class CameraRig {
   constructor(camera) {
@@ -64,7 +64,7 @@ export class CameraRig {
     // Centre and tilt from the settings: slide the camera sideways, then pitch it.
     const a = this.adjust;
     if (a.x) {
-      const span = this.mode === 'chase' ? 1.5 : this.mode === 'cockpit' ? 0.4 : 0.8;
+      const span = this.mode === 'chase' || this.mode === 'locked' ? 1.5 : this.mode === 'cockpit' ? 0.4 : 0.8;
       this.camera.position.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion), (a.x / 100) * span);
     }
     if (a.tilt) this.camera.rotateX((a.tilt * Math.PI) / 180);
@@ -87,7 +87,7 @@ export class CameraRig {
     }
     // The camera reacts to the car, barely: it settles back a hair under acceleration, dips
     // forward under braking, and gives over crests and dips. (Not with the locked bucket view.)
-    const locked = false;
+    const locked = this.mode === 'locked';
     if (!locked) {
       const clampAbs = (v, m) => Math.max(-m, Math.min(m, v));
       this.react.x += (clampAbs(-this.acc.z * 0.0009, 0.008) - this.react.x) * (1 - Math.exp(-dt * 4));
@@ -103,7 +103,7 @@ export class CameraRig {
     const amp = k ** 1.5;
     const t = this.t;
     const n = (a, b, c) => (Math.sin(t * a + 1.3) + Math.sin(t * b + 4.1) * 0.6 + Math.sin(t * c + 2.7) * 0.35) / 1.95;
-    const inCar = this.mode !== 'chase';
+    const inCar = this.mode !== 'chase' && this.mode !== 'locked';
     const m = inCar ? 0.012 : 0.028; // metres at full strength
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
@@ -154,6 +154,18 @@ export class CameraRig {
       return;
     }
     cam.up.set(0, 1, 0);
+    // Locked: bolted to the car. It sits dead behind it and turns with it, with no lag and no
+    // swing toward the slide, so the car never moves on screen.
+    if (this.mode === 'locked') {
+      const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(fwd.x, fwd.z));
+      const { back, up } = this.#chaseOffset(0);
+      cam.position.copy(new THREE.Vector3(0, up, -back).applyQuaternion(yawQ).add(carObject.position));
+      cam.lookAt(new THREE.Vector3(0, 0.6, 9).applyQuaternion(yawQ).add(carObject.position));
+      this.pos.copy(cam.position);
+      this.look.copy(carObject.position);
+      this.ready = false;
+      return;
+    }
     // Behind the car, leaning toward the direction of travel when sliding.
     const v = new THREE.Vector3(velocity.x, 0, velocity.z);
     const speed = v.length();

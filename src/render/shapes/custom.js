@@ -926,6 +926,9 @@ export function customShape(design) {
     // exhaust.hood: where the pipe comes out of a hood that has one (the EF Civic's exhaust
     // hood): the tailpipe goes, and the flames come out of there.
     hoodPipe: design.exhaust?.hood || null,
+    // exhaust.tips: the design has its own tailpipes (the F355's four chrome tips): no pipe is
+    // added, and the flames come out at this point.
+    ownTips: design.exhaust?.tips || null,
     door: 0,
   };
 }

@@ -341,7 +341,7 @@ function renderChoices() {
             ? DRIVE_MUSIC
             : key === 'shifter'
               ? [['drag', 'Drag knob'], ['tap', 'Tap gears']]
-              : [['chase', 'Chase'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
+              : CAM_NAMES;
     box.innerHTML = '';
     for (const [value, label] of options) {
       const b = document.createElement('button');
@@ -387,7 +387,7 @@ function applySettings() {
   rig.mode = settings.camera;
   rig.adjust = settings.cams?.[rig.mode] || rig.adjust;
   menuAudio?.setDriveSong(settings.driveMusic || 'song1');
-  rig.userFov = rig.mode === 'chase' ? 60 : Math.max(50, Math.min(150, rig.adjust.fov ?? 60)); // (the chase camera's size keeps to 60; its own FOV is in adjust)
+  rig.userFov = rig.mode === 'chase' || rig.mode === 'locked' ? 60 : Math.max(50, Math.min(150, rig.adjust.fov ?? 60)); // (the chase camera's size keeps to 60; its own FOV is in adjust)
   audio.setMuted(!settings.sound);
   // The camcorder look: heavy while driving (a filmed run), off for a clean picture.
   vhs.strength = settings.vhs ? 0.85 : 0;
@@ -791,7 +791,7 @@ const CAM_SLIDERS = [
   ['x', 'Centre', -100, 100, 5, (v) => (v === 0 ? 'Middle' : `${v > 0 ? 'Right' : 'Left'} ${Math.abs(v)}`)],
   ['closer', 'Closer', -100, 100, 5, (v) => (v === 0 ? 'As set' : v > 0 ? `Closer ${v}` : `Further ${-v}`)],
 ];
-const CAM_NAMES = [['chase', 'Chase'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
+const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
 function renderCamAdjust() {
   for (const box of document.querySelectorAll('.cam-adjust')) {
     box.innerHTML = '';
@@ -857,7 +857,7 @@ $('btn-recover').addEventListener('click', () => {
   setPaused(false);
 });
 $('btn-cam').addEventListener('click', () => {
-  settings.camera = { chase: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
+  settings.camera = { chase: 'locked', locked: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
   saveSettings(settings);
   applySettings();
   renderChoices();
@@ -2521,6 +2521,7 @@ function frame(now) {
   carModel.root.position.lerpVectors(prevPos, curPos, alpha);
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
+  carModel.updateRoll(active ? dt : 0, vehicle.body.linvel(), !!tune.coilovers);
   race.render(dt, alpha, timePreset.lights);
   debris?.update(dt);
   {
