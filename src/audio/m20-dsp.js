@@ -332,8 +332,11 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   firing: [1, 5, 3, 7, 4, 8, 2, 6],
   angles: [0, 90, 180, 270, 360, 450, 540, 630],
   bank: [0, 1, 0, 1, 0, 1, 0, 1],            // banks take turns: each one fires every 180 deg
-  cylGain: [1.08, 0.9, 1.1, 0.92, 1.05, 0.88, 1.04, 0.95], // cylinders and banks not quite alike: the growl
-  cylTiming: [0, 1.6, -1.2, 1.4, -0.8, 1.2, -1, 0.8],
+  // the growl: within each bank, cylinders 180 deg apart pulse differently (unequal header runners), a
+  // pattern that repeats every crank turn (the in-between orders 5, 7, 9 the real car has), and the
+  // two banks differ a little
+  cylGain: [1.18, 1.06, 0.84, 0.92, 1.16, 1.04, 0.86, 0.94],
+  cylTiming: [2, 1, -2, -1, 2.2, 0.8, -1.8, -1.2],
   idleRpm: 1000, redline: 8500, crankFlare: 1900, starterRatio: 11,
   dual: true, listen: [1, 0.75],             // a pipe per bank, heard from behind
   header: [0.0011, 0.0012], pipe: [2.6, 2.7], pipeRefl: 0.42,
@@ -343,12 +346,18 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   muff: [450, 1950, 0.15, 1800, 3700], muffRpm: 0.6, muffRpm2: 0.05, // free-flowing on the gas, closing off it
   body: [190, 5], drone: [560, 4], mid: [1150, 3.5], // a low-mid growl, and the ring: 500 Hz-1.2 kHz
   // the wail: the firing note and its 2nd and 3rd harmonics sing out as it climbs past 3,500
-  zing: { harmonics: [[1, 1], [2, 0.5], [3, 0.25]], level: 0.32, from: 3000, to: 8000, coast: 0.08 }, // gone on a lift
+  zing: { harmonics: [[1, 0.6], [1.5, 0.35], [2, 0.6], [3, 0.3]], level: 0.32, from: 3000, to: 8000, coast: 0.08 }, // gone on a lift
+  // on the gas, the real car's orders around the firing note (matched to clips of a real F355 at
+  // 6,400-7,300 rpm, used only for measurements): [multiple of the firing note, dB, Q, in from, full at]
+  orderEq: [[1.25, 4, 7, 1500, 3500, 0, 0, 'load'], [1.75, 7, 8, 1500, 3500, 0, 0, 'load'],
+    [2, 3, 8, 1500, 3500, 0, 0, 'load'], [2.25, 4, 9, 1500, 3500, 0, 0, 'load'], [2.75, 2, 10, 1500, 3500, 0, 0, 'load'],
+    [3, 4, 10, 1500, 3500, 0, 0, 'load'], [3.25, 6, 12, 1500, 3500, 0, 0, 'load'], [3.5, 7, 12, 1500, 3500, 0, 0, 'load'],
+    [4, 4, 12, 1500, 3500, 0, 0, 'load'], [4.5, 14, 12, 1500, 3500, 0, 0, 'load']],
   rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
   rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
   flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
   itb: null,
-  level: 1.0 };
+  level: 0.85 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
