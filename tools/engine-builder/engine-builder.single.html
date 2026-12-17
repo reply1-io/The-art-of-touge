@@ -527,15 +527,16 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   idleRpm: 1000, redline: 8500, crankFlare: 1900, starterRatio: 11,
   dual: true, listen: [1, 0.85],             // a pipe per bank, heard from behind
   header: [0.0011, 0.0012], pipe: [2.6, 2.7], pipeRefl: 0.42,
-  width: [22, 6], pump: 0.1, jitter: 0.04, idleJitter: 0.05, lope: [0.004, 0.002], // short, sharp pulses
+  width: [30, 8], pump: 0.08, jitter: 0.03, idleJitter: 0.04, lope: [0.004, 0.002], // rounded pulses: a wail, not a buzz
   chop: [1.05, 1, 1.1, 0.9, 1, 1.05, 0.95, 1, 1.05, 1, 1, 0.95, 1.1, 1, 0.9, 1],
-  sizzle: 1.2, idleNoise: 0.7, subMin: 55,   // little low end: the energy sits high
+  sizzle: 0.3, idleNoise: 0.3, subMin: 55,   // little low end: the energy sits high; little crackle or hiss
   muff: [900, 1500, 0.15, 3000, 2500], muffRpm: 0.6, muffRpm2: 0.05, // a free-flowing exhaust
   body: [150, 2], drone: [560, 4], mid: [1150, 3.5], // the ring: 500 Hz-1.2 kHz
   // the wail: the firing note and its 2nd and 3rd harmonics sing out as it climbs past 3,500
-  zing: { harmonics: [[1, 1], [2, 0.55], [3, 0.3]], level: 0.24, from: 3500, to: 8000 },
+  zing: { harmonics: [[1, 1], [2, 0.5], [3, 0.25]], level: 0.32, from: 3000, to: 8000 },
   rpmEq: [[1800, 0.9, 4, 4500, 8000], [150, 0.9, -4, 3000, 7000]], // the top opens, the bottom thins
-  rasp: [2300, 0.1, 1.4], rumble: [320, 0.05, 0.6], intake: [700, 0.1, 0.18],
+  rasp: [1900, 0.12, 0.45], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.08],
+  roar: 0.25, intakeRoar: 0.25,              // clean: very little rush of air through the pipes or intake
   itb: null,
   level: 1.0 };
 
