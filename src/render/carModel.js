@@ -697,20 +697,37 @@ function inScene(o, scene) {
   }
   return false;
 }
-// Called once per frame before the scene is drawn.
+// Called once per frame before the scene is drawn. Each car redraws ONE face of its cube map
+// at a time (a sixth of the work), round the six faces, so there's never a frame that has to draw
+// the whole world six more times (that was a stutter every third of a second). Only the cars in
+// the scene, and at most two a frame.
 export function updateReflections(renderer, scene) {
   reflectTick++;
+  let done = 0;
   for (const m of REFLECTORS) {
+    if (done >= 2) break;
     if ((reflectTick + m.reflectPhase) % REFLECT_EVERY !== 0 || !inScene(m.root, scene)) continue;
+    done++;
+    const cam = m.cubeCam;
+    if (cam.coordinateSystem !== renderer.coordinateSystem) {
+      cam.coordinateSystem = renderer.coordinateSystem;
+      cam.updateCoordinateSystem();
+    }
     m.root.visible = false; // the car mustn't reflect its own inside
     m.root.getWorldPosition(_rp);
-    m.cubeCam.position.set(_rp.x, _rp.y + 0.7, _rp.z);
-    m.cubeCam.updateMatrixWorld(true);
-    m.cubeCam.update(renderer, scene);
+    cam.position.set(_rp.x, _rp.y + 0.7, _rp.z);
+    cam.updateMatrixWorld(true);
+    const face = (m.cubeFace = ((m.cubeFace ?? -1) + 1) % 6);
+    const prev = renderer.getRenderTarget();
+    const prevFace = renderer.getActiveCubeFace();
+    const prevMip = renderer.getActiveMipmapLevel();
+    renderer.setRenderTarget(m.cubeRT, face);
+    renderer.render(scene, cam.children[face]);
+    renderer.setRenderTarget(prev, prevFace, prevMip);
     m.root.visible = true;
   }
 }
-const REFLECT_EVERY = 20;
+const REFLECT_EVERY = 3; // (one face every 3 frames: the whole cube about 3 times a second)
 
 const frontTex = {};
 function frontTexture(name, repeat) {
@@ -782,7 +799,7 @@ export class CarModel {
     // Glossy paint: a sharp specular highlight where the light catches each panel.
     // Glossy paint: a tight, bright highlight (clear coat) and a soft reflection of sky and ground.
     this.cubeRT = new THREE.WebGLCubeRenderTarget(64, { generateMipmaps: false });
-    this.cubeCam = new THREE.CubeCamera(0.3, 80, this.cubeRT);
+    this.cubeCam = new THREE.CubeCamera(0.3, 45, this.cubeRT); // (what's within 45 m)
     this.reflectPhase = REFLECTORS.size * 7;
     REFLECTORS.add(this);
     // Real car paint: a coloured base coat (a little rough) under a hard, glossy clear coat. Both
@@ -878,12 +895,21 @@ export class CarModel {
     // Photo-textured panels (decals): each a flat four-cornered panel with its own picture, and
     // lamp: 'head' | 'tail' if it lights up (its picture glows, through an optional glow map).
     this.lampDecals = [];
+    // (all the panels with the same picture go in one mesh: one draw each, not one per triangle)
+    const byTex = new Map();
     for (const d of detail.decals || []) {
+      const k = `${d.tex}|${d.glow || ''}|${d.lamp || ''}`;
+      if (!byTex.has(k)) byTex.set(k, { d, pos: [], uv: [] });
+      const B = byTex.get(k);
       const [a, b, c, e] = d.pts;
       const [ua, ub, uc, ue] = d.uv;
+      B.pos.push(...a, ...b, ...c, ...a, ...c, ...e);
+      B.uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ue);
+    }
+    for (const { d, pos, uv } of byTex.values()) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...e], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([...ua, ...ub, ...uc, ...ua, ...uc, ...ue], 2));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ map: frontTexture(d.tex, false), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: frontTexture(d.glow || d.tex, false), emissive: 0x000000 } : {}) });
       const mesh = new THREE.Mesh(g, mat);

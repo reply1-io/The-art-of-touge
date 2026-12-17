@@ -255,12 +255,20 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       if (polys.head?.length) mesh(polys.head, headMat || new THREE.MeshLambertMaterial({ color: 0xe8ecf0, flatShading: true }), true);
       if (polys.tail?.length) mesh(polys.tail, new THREE.MeshLambertMaterial({ color: 0x8a1010, flatShading: true }), true);
       // Photo-textured faces (lamp lenses, reflectors): each its own picture; lamps light up.
+      const byTex = new Map();
       for (const d of polys.decals || []) {
+        const k = `${d.tex}|${d.glow || ''}|${d.lamp || ''}`;
+        if (!byTex.has(k)) byTex.set(k, { d, pos: [], uv: [] });
+        const B = byTex.get(k);
         const [a, b, c, e] = d.pts;
         const [ua, ub, uc, ue] = d.uv;
+        B.pos.push(...a, ...b, ...c, ...a, ...c, ...e);
+        B.uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ue);
+      }
+      for (const { d, pos, uv } of byTex.values()) {
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...e], 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute([...ua, ...ub, ...uc, ...ua, ...uc, ...ue], 2));
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         geo.computeVertexNormals();
         const dm = new THREE.MeshLambertMaterial({ map: decalTexture(d.tex), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: decalTexture(d.glow || d.tex), emissive: 0x000000 } : {}) });
         const m = new THREE.Mesh(geo, dm);
