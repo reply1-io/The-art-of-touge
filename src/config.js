@@ -389,7 +389,7 @@ const F355 = {
   paint: 0xffab01, // Giallo Modena, as built
   engineName: 'F129B',
   engineKg: 175,
-  sound: 'rotary13b', // (for now: its own sound is coming)
+  sound: 'f129',
 };
 
 export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355 };
@@ -569,7 +569,7 @@ export const ENGINE_SWAPS = {
   f129: {
     ready: true,
     name: 'Tipo F129',
-    code: 'F129',
+    code: 'F129B',
     donor: 'Ferrari F355',
     layout: 'V8, DOHC 40v, flat-plane crank',
     displacement: '3.5 L',
