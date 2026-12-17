@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { Decals, hasLivery } from './decals.js';
 import { buildAero, archOf } from './aero.js';
 import { MY_RX7 } from '../builder/myRx7.js';
+import { MY_F355 } from '../builder/myF355.js';
+// Where the flames come out with a track rear that has its own exhaust.
+const TRACK_TIPS = { [MY_RX7.id]: [0.553, 0.238, -1.9], [MY_F355.id]: [0.004, 0.473, -1.72] };
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
@@ -838,6 +841,7 @@ export class CarModel {
     plate.position.set(0, shape.plate.y, shape.plate.z);
     plate.rotation.y = Math.PI;
     body.add(plate);
+    this.plateMesh = plate;
     this.glass = new THREE.Mesh(polyGeometry(cabin.glass), glassMat);
     this.glassMat = glassMat;
     this.designStrokes = design?.paintLayer?.length ? design.paintLayer : null;
@@ -1258,16 +1262,19 @@ export class CarModel {
     // its pipe, pointing up.
     // The RX-7's custom rear bumper has its own chrome tips: the flames come out of those.
     const hoodPipe = tune.hood === 'custom' && this.shape.hoodPipe;
-    const ownTips = !hoodPipe && this.shape.ownTips;
-    const kitTips = ownTips || (!hoodPipe && tune.diffuser === 'track' && this.shape.id === MY_RX7.id);
-    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' : 'tail'}`;
+    // A track rear with its own exhaust: the RX-7's twin chrome tips, the F355's centre pipe
+    // (where the plate was: the plate comes off).
+    const trackTips = !hoodPipe && tune.diffuser === 'track' && TRACK_TIPS[this.shape.id];
+    const ownTips = trackTips || (!hoodPipe && this.shape.ownTips);
+    const kitTips = !!ownTips;
+    this.plateMesh.visible = !(trackTips && this.shape.id === MY_F355.id);
+    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' + ownTips : 'tail'}`;
     if (this.pipeKey !== pipeKey) {
       this.pipeKey = pipeKey;
       this.#buildPipe(tune.exhaust || 'stock');
       this.pipe.visible = !hoodPipe && !kitTips;
       if (kitTips) {
-        if (ownTips) this.flameGroup.position.set(...ownTips);
-        else this.flameGroup.position.set(0.553, 0.238, -1.9);
+        this.flameGroup.position.set(...ownTips);
         this.tipRadius = 0.06;
       }
       if (hoodPipe) {

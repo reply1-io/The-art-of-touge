@@ -9,6 +9,7 @@ import { MY_S13 } from '../builder/myS13.js';
 import { MY_CIVIC } from '../builder/myCivic.js';
 import { CIVIC_KIT } from './kitCivic.js';
 import { RX7_KIT } from './kitRx7.js';
+import { F355_KIT } from './kitF355.js';
 import { MY_RX7 } from '../builder/myRx7.js';
 import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
 
@@ -40,6 +41,7 @@ export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
   ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
   ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
+  ...(carId === 'f355' ? [['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...(carId === 'rx7' ? [['custom', `Street spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Huge wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
@@ -47,10 +49,10 @@ export const wingsFor = (carId) => [
 const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT,
   // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
-  [F355_BODY.id]: { stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
+  [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
 };
 export const kitParts = (carId) =>
-  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : [];
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : [];
 export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
 export const TOW_HOOKS = [
   ['none', 'None'],
@@ -163,6 +165,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
           // (a kit with a whole custom rear too (the RX-7) keeps the stock bumper over its diffuser)
           ...((t.diffuser === 'track' && kit.trackRear) || (t.diffuser === 'custom' && !kit.trackRear) ? [] : kit.stockRear || []),
           ...(t.hood === 'custom' && kit.hood ? [] : kit.stockHood || []),
+          ...(t.roofWing === 'custom' && kit.roof ? [] : kit.stockRoof || []),
           ...(t.widebody === 'custom' && kit.fenders ? [] : kit.stockFenders || []),
           // The car's own roof spoiler stays unless another one takes its place (a track wing
           // stands clear of it).
