@@ -528,26 +528,31 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   cylGain: [1.18, 1.06, 0.84, 0.92, 1.16, 1.04, 0.86, 0.94],
   cylTiming: [2, 1, -2, -1, 2.2, 0.8, -1.8, -1.2],
   idleRpm: 1000, redline: 8500, crankFlare: 1900, starterRatio: 11,
-  dual: true, listen: [1, 0.75],             // a pipe per bank, heard from behind
+  dual: true, listen: [1, 0.65],             // nearer one tailpipe: the two banks' beat comes through             // a pipe per bank, heard from behind
   header: [0.0011, 0.0012], pipe: [2.6, 2.7], pipeRefl: 0.42,
-  width: [30, 8], pump: 0.08, jitter: 0.03, idleJitter: 0.04, lope: [0.004, 0.002], // rounded pulses: a wail, not a buzz
+  width: [30, 8], pump: 0.08, jitter: 0.2, idleJitter: 0.07, scatter: 3, // rough firing to firing: a gritty edge on every note, not a pure whistle
+  lope: [0.004, 0.002], // rounded pulses: a wail, not a buzz
   chop: [1.05, 1, 1.1, 0.9, 1, 1.05, 0.95, 1, 1.05, 1, 1, 0.95, 1.1, 1, 0.9, 1],
   sizzle: 0.15, idleNoise: 0.15, subMin: 55,   // little low end: the energy sits high; little crackle or hiss
   muff: [450, 1950, 0.15, 1800, 3700], muffRpm: 0.6, muffRpm2: 0.05, // free-flowing on the gas, closing off it
-  body: [190, 5], drone: [560, 4], mid: [1150, 3.5], // a low-mid growl, and the ring: 500 Hz-1.2 kHz
+  body: [230, 6], drone: [560, 4], mid: [1150, 2.5], // a low-mid growl, and the ring: 500 Hz-1.2 kHz
   // the wail: the firing note and its 2nd and 3rd harmonics sing out as it climbs past 3,500
-  zing: { harmonics: [[1, 0.6], [1.5, 0.35], [2, 0.6], [3, 0.3]], level: 0.32, from: 3000, to: 8000, coast: 0.08 }, // gone on a lift
+  zing: { harmonics: [[1, 0.6], [1.5, 0.35], [2, 0.4]], level: 0.15, from: 3000, to: 8000, coast: 0.08 }, // gone on a lift
   // on the gas, the real car's orders around the firing note (matched to clips of a real F355 at
   // 6,400-7,300 rpm, used only for measurements): [multiple of the firing note, dB, Q, in from, full at]
   orderEq: [[1.25, 4, 7, 1500, 3500, 0, 0, 'load'], [1.75, 7, 8, 1500, 3500, 0, 0, 'load'],
     [2, 3, 8, 1500, 3500, 0, 0, 'load'], [2.25, 4, 9, 1500, 3500, 0, 0, 'load'], [2.75, 2, 10, 1500, 3500, 0, 0, 'load'],
-    [3, 4, 10, 1500, 3500, 0, 0, 'load'], [3.25, 6, 12, 1500, 3500, 0, 0, 'load'], [3.5, 7, 12, 1500, 3500, 0, 0, 'load'],
-    [4, 4, 12, 1500, 3500, 0, 0, 'load'], [4.5, 14, 12, 1500, 3500, 0, 0, 'load']],
+    [3, 3, 6, 1500, 3500, 0, 0, 'load'], [3.25, 4, 6, 1500, 3500, 0, 0, 'load'], [3.5, 4, 6, 1500, 3500, 0, 0, 'load'],
+    [4, 2, 5, 1500, 3500, 0, 0, 'load'], [4.5, 6, 5, 1500, 3500, 0, 0, 'load'], // broad, gentle lifts up top: no whistling lines
+    // the V8 growl underneath: the bank note (half the firing note) and 3/4 of it, through the whole rev range
+    // (faded out above ~4,500: up there the bank note is already strong on its own)
+    [0.5, 8, 2.5, 1300, 2300, 4500, 6500], [0.75, 10, 3, 1300, 2300, 4500, 6500]],
   rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
   rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
   flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
   itb: null,
-  level: 0.85 };
+  room: 0.3, diffuse: 0.5,                   // less of the outdoor room: its fixed comb rang like a whistle behind the engine
+  level: 0.6 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
