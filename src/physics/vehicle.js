@@ -210,7 +210,7 @@ export class Vehicle {
       const tyreNow = TIRES[t.tire] || TIRES.street;
       const v = Math.abs(fwdSpeed);
       const rMin = (v * v) / (tyreNow.mu * (t.grip ?? 1) * G) + 0.01;
-      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.75; // (just past the peak: you feel the front slip angle build)
+      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.45; // (right at the front tyres' best angle: full steering turns as hard as the car can)
       lock = Math.min(lock, (best + (s.maxSteer - best) * sliding) * Math.max(1, feel));
     }
     const wheelInput = clamp(input.steer, -1, 1);

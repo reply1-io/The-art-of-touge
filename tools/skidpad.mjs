@@ -5,12 +5,13 @@ import { Vehicle } from '../src/physics/vehicle.js';
 import { CARS, TUNABLE_DEFAULTS } from '../src/config.js';
 await RAPIER.init();
 const id = process.argv[2] || 'f355';
+const tire = process.argv[3];
 const DT = 1 / 60;
 function world() {
   const w = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); w.timestep = DT;
   w.createCollider(RAPIER.ColliderDesc.cuboid(3000, 0.5, 3000).setTranslation(0, -0.5, 0).setFriction(0.9));
   const spec = CARS[id];
-  const car = new Vehicle(w, spec, { ...TUNABLE_DEFAULTS, ...(spec.tuneDefaults || {}) }, 'auto');
+  const car = new Vehicle(w, spec, { ...TUNABLE_DEFAULTS, ...(spec.tuneDefaults || {}), ...(tire ? { tire } : {}) }, 'auto');
   car.reset([0, 0.8, 0], 0);
   return { w, car };
 }
@@ -44,9 +45,9 @@ for (const [s, v] of [[0.25, 25], [0.5, 20], [1, 15], [1, 25]]) console.log(corn
 for (const thr of [0.4, 0.8]) {
   const env = world(); run(env, 1, () => ({}));
   run(env, 10, () => ({ throttle: env.car.forwardSpeed < 14 ? 1 : 0, brake: env.car.forwardSpeed > 16 ? 0.3 : 0 }));
-  let maxSlide = 0;
-  run(env, 4, (t) => { maxSlide = Math.max(maxSlide, Math.abs(env.car.slideAngle) * 57.3); return { steer: Math.min(1, t / 0.3), throttle: thr }; });
-  console.log('hairpin thr', thr, { gear: env.car.trans.gear, speed: +env.car.forwardSpeed.toFixed(1), maxSlide: +maxSlide.toFixed(1) });
+  let maxSlide = 0, maxYaw = 0;
+  run(env, 4, (t) => { maxSlide = Math.max(maxSlide, Math.abs(env.car.slideAngle) * 57.3); maxYaw = Math.max(maxYaw, Math.abs(env.car.body.angvel().y) * 57.3); return { steer: Math.min(1, t / 0.3), throttle: thr }; });
+  console.log('hairpin thr', thr, { gear: env.car.trans.gear, speed: +env.car.forwardSpeed.toFixed(1), maxSlide: +maxSlide.toFixed(1), maxYawDegS: Math.round(maxYaw) });
 }
 // Lift-off mid corner at 22 m/s, 0.5 steer: how much does it rotate?
 { const env = world(); run(env, 1, () => ({}));

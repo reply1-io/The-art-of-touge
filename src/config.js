@@ -14,13 +14,13 @@ const E30 = {
   blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
   springs: [23500, 20500], // N/m per wheel, front / rear: about 1.4 Hz: soft, it leans and pitches
-  arbScale: [0.8, 0.3], // (a thick front bar, a thin rear one: it understeers gently at the limit) // anti-roll bars against the base E30's, front / rear
+  arbScale: [0.6, 0.15], // anti-roll bars against the base E30's, front / rear (a thin rear bar: the rear stays planted)
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
   // Centre of mass relative to the body origin (low, slightly forward).
   centerOfMass: { x: 0, y: -0.18, z: 0.1 }, // a little more nose-heavy with the long six
   // Principal moments of inertia (pitch about x, yaw about y, roll about z).
-  inertia: { x: 1650, y: 1950, z: 470 },
+  inertia: { x: 1650, y: 2350, z: 470 }, // (yaw: a real E30's, about 2,350 kg m2: it rotates, but not like a spinning top)
   dragArea: 0.66, // Cd 0.38 x 1.74 m2
   rollingResistance: 0.013,
 
@@ -99,7 +99,7 @@ const CIVIC = {
   arbScale: [1.0, 1.4], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
-  inertia: { x: 1150, y: 1400, z: 380 },
+  inertia: { x: 1150, y: 1700, z: 380 },
   dragArea: 0.62, // Cd 0.35 x 1.77 m2
   wheelbase: 2.5,
   trackFront: 1.45,
@@ -166,10 +166,10 @@ const S13 = {
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
   springs: [26500, 27000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
-  arbScale: [1.05, 0.9], // anti-roll bars against the base E30's, front / rear
+  arbScale: [0.85, 0.85], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
   centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
-  inertia: { x: 1550, y: 1900, z: 430 },
+  inertia: { x: 1550, y: 2250, z: 430 },
   dragArea: 0.57, // Cd 0.33 x 1.73 m2
   wheelbase: 2.475,
   trackFront: 1.465,
@@ -238,9 +238,9 @@ const E30M3 = {
   wheelRadius: 0.304,
   mass: 1260,
   springs: [30000, 31500], // N/m per wheel, front / rear: Evo-spec sport suspension, about 1.6 / 1.7 Hz
-  arbScale: [1.25, 1.0], // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.0, 0.95], // anti-roll bars against the base E30's, front / rear
   centerOfMass: { x: 0, y: -0.19, z: 0.05 },
-  inertia: { x: 1600, y: 1900, z: 470 },
+  inertia: { x: 1600, y: 2300, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   engine: {
     idleRpm: 945,
@@ -291,10 +291,10 @@ const RX7 = {
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1300, // with driver and fuel
   springs: [25000, 28000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
-  arbScale: [1.1, 0.9], // anti-roll bars against the base E30's, front / rear
+  arbScale: [0.9, 0.85], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
   centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
-  inertia: { x: 1500, y: 1800, z: 440 },
+  inertia: { x: 1500, y: 2150, z: 440 },
   dragArea: 0.53, // Cd 0.31 x 1.7 m2
   wheelbase: 2.28,
   trackFront: 1.467,
@@ -354,10 +354,10 @@ const F355 = {
   tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
   springs: [36000, 41000], // N/m per wheel, front / rear: about 1.8 Hz: firm, it stays flat
-  arbScale: [1.45, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.1, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
   centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
-  inertia: { x: 1700, y: 1950, z: 480 },
+  inertia: { x: 1700, y: 2300, z: 480 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   wheelbase: 2.28,
   trackFront: 1.557,
@@ -715,12 +715,12 @@ export const TIRES = {
   semi: {
     name: 'Semi-slick',
     blurb: 'Near-race rubber. Huge grip that almost never lets go on asphalt, but nervous and unpredictable on grass.',
-    mu: 1.24, peakAngle: 0.12, peakSlip: 0.11, slide: 0.78, falloff: 1.0, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
+    mu: 1.24, peakAngle: 0.13, peakSlip: 0.11, slide: 0.88, falloff: 0.6, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
   },
   race: {
     name: 'Race slick',
     blurb: 'GT3-style slick: enormous grip (about 1.7 g in a corner), peaks at a small slip angle and drops off past it. Useless on grass.',
-    mu: 1.55, peakAngle: 0.12, peakSlip: 0.12, slide: 0.82, falloff: 0.9, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
+    mu: 1.55, peakAngle: 0.12, peakSlip: 0.12, slide: 0.88, falloff: 0.65, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
   },
 };
 
