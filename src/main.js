@@ -645,6 +645,8 @@ function renderRaceMenu() {
       ? `${best}. Pays up to ${money(Math.round(pz.base * 1.6))}, plus ${money(250)} for a new best.${rec ? '' : ' Your first run becomes the ghost.'}`
       : raceChoice.mode === 'tandem' && raceChoice.career
       ? `${raceChoice.career.name}, ${raceChoice.career.title.toLowerCase()}: ${raceChoice.career.line} ${RIVALS[raceChoice.level].name} level. Stay on the bumper most of the way down, or get past, to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}.`
+      : raceChoice.mode === 'drift'
+      ? `Two runs. First the rival leads and you chase, then you lead and it chases. Drift hard, link your slides and stay close to it: more angle, more speed, closer to the other car and the wall all score. Beat its total to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}.`
       : raceChoice.mode === 'tandem'
       ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the way down to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
@@ -743,6 +745,7 @@ function startRace() {
   drift.reset();
   race.level = raceChoice.level;
   race.career = raceChoice.mode === 'tandem' ? raceChoice.career : null;
+  if (raceChoice.mode === 'drift' && raceChoice.career) race.level = raceChoice.career.level || race.level;
   race.start(raceChoice.mode, raceChoice.ghost, (pose) => placeCar(pose));
 }
 $('btn-race-go').addEventListener('click', startRace);
@@ -780,12 +783,15 @@ function showResults(r) {
       if (raceChoice.career?.id === r.career.id) raceChoice.career = next && next.road === settings.map ? next : null;
     } else careerNote = ` ${r.career.name} got away. Again?`;
   }
-  $('res-title').textContent = r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
+  $('res-title').textContent = r.mode === 'drift' ? (r.won ? 'DRIFT BATTLE WON' : `${r.rivalName.toUpperCase()} WINS`) : r.mode === 'tandem' && r.career ? (r.won ? (r.career.boss ? 'MOUNTAIN KING' : `BEAT ${r.career.name.toUpperCase()}`) : `${r.career.name.toUpperCase()} WINS`) : r.mode === 'tandem' ? (r.won ? 'GREAT CHASE' : 'LOST HIM') : r.mode === 'battle' ? (r.won ? 'YOU WIN' : 'YOU LOSE') : r.pb ? 'NEW BEST' : 'FINISH';
   $('res-time').textContent = formatTime(r.time);
   // (a street battle can't be run again: that driver's gone)
   $('btn-res-retry').classList.toggle('hidden', !!r.street);
+  const pts = (n) => Math.round(n).toLocaleString('en-US');
   $('res-detail').textContent =
-    r.mode === 'tandem'
+    r.mode === 'drift' && r.scores
+      ? `You: ${pts(r.scores.you[0])} chasing + ${pts(r.scores.you[1])} leading = ${pts(r.scores.you[0] + r.scores.you[1])}. ${r.rivalName}: ${pts(r.scores.rival[0])} + ${pts(r.scores.rival[1])} = ${pts(r.scores.rival[0] + r.scores.rival[1])}.`
+      : r.mode === 'tandem'
       ? `On the leader's bumper ${Math.round((r.close ?? 0) * 100)}% of the way (60% to win).${careerNote}`
       : r.mode === 'battle'
       ? r.botTime !== null
@@ -2684,7 +2690,7 @@ async function boot() {
   wildlife.setTime(timePreset);
   online = new Online(scene, world, RAPIER);
   traffic = new Traffic(scene, world, RAPIER);
-  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune });
+  race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune, driftTotal: () => drift.total });
   // Solo Drive's ghost: your best timed run on this road in this car.
   soloGhost = new SoloGhost(scene, `${stageRoadId()}|${CAR.id}`, () => lookOf(tune));
   soloGhost.on = settings.ghost !== false;

@@ -59,6 +59,8 @@ export function ghostModel(look) {
   return m;
 }
 
+const fmtPts = (n) => Math.round(n).toLocaleString('en-US');
+
 export class Race {
   // ctx: { scene, world, mountain, roadId, wallet, toast(text, seconds) }
   constructor(ctx) {
@@ -89,6 +91,11 @@ export class Race {
     return { par: km * 52, base: Math.round((km * 100) / 10) * 10, win: Math.round(km * 300 / 50) * 50, lose: Math.round(km * 40 / 10) * 10 };
   }
 
+  // Who you're up against (a career rival's name, or the level's).
+  rivalName() {
+    return this.street ? this.cruiseName : this.mode === 'drift' ? this.battleName : this.career?.name || 'Rival';
+  }
+
   // Begin a race. placePlayer(pose) puts the player's car on the grid.
   start(mode, ghostOn, placePlayer) {
     this.abort();
@@ -111,7 +118,19 @@ export class Race {
       return { pos: [p[0], p[1] + 0.8, p[2]], yaw: road.heading[i + di], index: i + di };
     };
     this.closeTime = 0;
-    if (mode === 'tandem') {
+    this.placePlayer = placePlayer;
+    this.gridPose = pose;
+    if (mode === 'drift') {
+      // Tandem Drift Battle, run 1 of 2: the rival leads, you chase. Then you swap.
+      this.battleRun = 1;
+      this.battleName = STREET_NAMES[Math.floor(Math.random() * STREET_NAMES.length)];
+      this.scores = { you: [0, 0], rival: [0, 0] };
+      this.driftStart = this.driftTotal?.() ?? 0;
+      this.botPoints = 0;
+      placePlayer(pose(0, -4));
+      this.#spawnBot(pose(0, 4));
+      this.toast('RUN 1: CHASE. DRIFT CLOSE', 2.5);
+    } else if (mode === 'tandem') {
       // Single file: the rival leads off a car length and a half ahead, you chase.
       placePlayer(pose(0, -4));
       this.#spawnBot(pose(0, 4));
@@ -346,14 +365,24 @@ export class Race {
     if (this.bot && this.mode !== 'attack') {
       const b = this.bot.body.translation();
       road.query(b.x, b.z, this.botQ.index ?? 0, this.botQ);
-      const tandem = this.mode === 'tandem';
+      const driftBattle = this.mode === 'drift';
+      const tandem = this.mode === 'tandem' || (driftBattle && this.battleRun === 1);
       const gap = (this.botQ.s ?? 0) - (this.q.s ?? 0); // + : the rival is ahead
       // Leading a tandem: no blocking, and it waits a little if you drop well back.
       this.driver.topSpeed = tandem && gap > 30 ? 26 : 42;
+      // Drift battle, run 2: the rival chases you, sitting a few car lengths back.
+      const chasing = driftBattle && this.battleRun === 2;
+      if (chasing) {
+        const behind = -gap; // metres behind you
+        const vs = vehicle.speed;
+        this.driver.topSpeed = behind > 14 ? 42 : behind < 6 ? Math.max(4, vs * 0.85) : Math.max(6, vs * 1.02);
+      }
+      if (driftBattle && this.phase === 'running') this.#scoreDrift(dt, vehicle, gap, chasing);
       // Like a real leader: with you on its bumper it digs a little deeper (and defends the
       // inside); with you dropping back it settles.
       this.driver.push = gap > 0 && gap < 12 ? 1.04 : gap < 0 && gap > -40 ? 1.06 : 1;
       let input = this.driver.drive(this.bot, this.botQ, this.q);
+      if (chasing && -gap < 5) input = { ...input, throttle: 0, brake: Math.max(input.brake || 0, 0.6) };
       if (tandem && gap > 45) input = { ...input, throttle: Math.min(input.throttle, 0.2) };
       if (tandem && this.phase === 'running' && gap > -3 && gap < 14) this.closeTime += dt;
       if (this.phase === 'countdown') input = { ...input, throttle: 0, brake: 1, handbrake: 1 };
@@ -408,7 +437,10 @@ export class Race {
   hud() {
     if (!this.active) return null;
     const out = { time: this.time + this.penalty };
-    if (this.bot && this.mode === 'tandem') {
+    if (this.bot && this.mode === 'drift') {
+      out.position = `RUN ${this.battleRun}/2`;
+      out.gap = Math.abs((this.botQ.s ?? 0) - this.q.s);
+    } else if (this.bot && this.mode === 'tandem') {
       out.position = 'CHASE';
       out.gap = (this.botQ.s ?? 0) - this.q.s;
     } else if (this.bot && this.mode !== 'attack') {
@@ -431,7 +463,44 @@ export class Race {
     return out;
   }
 
+  // Drift battle scoring, each step of a run: your drift points (angle, speed, the wall, the
+  // combo) plus a bonus for drifting close to the other car; the rival scores its own slides and
+  // closeness, judged against a par for its level.
+  #scoreDrift(dt, vehicle, gap, chasing) {
+    const run = this.battleRun - 1;
+    const near = Math.abs(gap) < 12 ? 1 - Math.abs(gap) / 12 : 0;
+    const sliding = Math.abs(vehicle.slideAngle) > 0.2 && vehicle.speed > 8;
+    if (sliding) this.scores.you[run] += dt * 700 * near; // (the close bonus; drift points go on at the end)
+    const b = this.bot;
+    const bAngle = Math.abs(b.slideAngle || 0);
+    const par = { easy: 380, medium: 620, hard: 880 }[this.level] ?? 620; // points a second, judged
+    let rate = par * (b.speed > 8 ? 1 : 0.3);
+    if (bAngle > 0.2 && b.speed > 8) rate += ((bAngle * 180) / Math.PI) * b.speed * 0.6;
+    if (chasing) rate *= 0.75 + 0.5 * near; // (a chaser scores on staying close)
+    this.botPoints += dt * rate;
+  }
+
   #finish(vehicle) {
+    if (this.mode === 'drift' && this.battleRun === 1) {
+      // End of run 1: bank it, then back to the top and swap: you lead.
+      this.scores.you[0] += (this.driftTotal?.() ?? 0) - this.driftStart;
+      this.scores.rival[0] = this.botPoints;
+      this.battleRun = 2;
+      this.botPoints = 0;
+      this.driftStart = this.driftTotal?.() ?? 0;
+      this.phase = 'countdown';
+      this.count = 4.6;
+      this.lastCount = 5;
+      this.time = 0;
+      this.botTime = null;
+      this.botStuck = 0;
+      this.placePlayer(this.gridPose(0, 4));
+      const bp = this.gridPose(0, -4);
+      this.bot.reset(bp.pos, bp.yaw);
+      this.bot.trans.setDrive?.('D', 0);
+      this.toast(`RUN 1: YOU ${fmtPts(this.scores.you[0])}  ${this.rivalName().toUpperCase()} ${fmtPts(this.scores.rival[0])}. NOW YOU LEAD`, 3.5);
+      return;
+    }
     this.phase = 'done';
     const time = this.time + this.penalty;
     const rec = this.record;
@@ -441,6 +510,13 @@ export class Race {
     if (this.mode === 'attack') {
       const pace = Math.min(1.6, Math.max(0.4, (this.prize.par / time) ** 2));
       earned = Math.round((this.prize.base * pace) / 10) * 10 + (pb ? 250 : 0);
+    } else if (this.mode === 'drift') {
+      this.scores.you[1] += (this.driftTotal?.() ?? 0) - this.driftStart;
+      this.scores.rival[1] = this.botPoints;
+      const you = this.scores.you[0] + this.scores.you[1];
+      const them = this.scores.rival[0] + this.scores.rival[1];
+      won = you > them;
+      earned = Math.round(((won ? this.prize.win : this.prize.lose) * (this.rivalPrize ?? 1)) / 10) * 10;
     } else if (this.mode === 'tandem') {
       // A good chase: on its bumper (within ~14 m) for most of the way, or past it.
       this.closePct = this.closeTime / Math.max(1, this.time);
@@ -452,12 +528,12 @@ export class Race {
       // A battle off the street: for the part of the road you ran, against that rival.
       if (this.street) earned = Math.round((earned * this.streetShare * (this.rivalPrize ?? 1)) / 10) * 10;
     }
-    if (pb && !this.street) {
+    if (pb && !this.street && this.mode !== 'drift') {
       this.records[this.roadId] = { best: time, ghost: this.samples, look: this.look?.() || {} };
       saveRecords(this.records);
     }
     this.wallet.earn(earned);
-    this.result = { mode: this.mode, time, best: this.record?.best ?? time, pb: pb && !this.street, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null, street: this.street ? this.cruiseName : null, gaveUp: !!this.gaveUp };
+    this.result = { scores: this.mode === 'drift' ? this.scores : null, rivalName: this.rivalName(), mode: this.mode, time, best: this.record?.best ?? time, pb: pb && !this.street, earned, won, botTime: this.botTime, close: this.closePct ?? null, career: this.career || null, street: this.street ? this.cruiseName : null, gaveUp: !!this.gaveUp };
     this.gaveUp = false;
     this.onFinish?.(this.result);
     void vehicle;
