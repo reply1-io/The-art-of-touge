@@ -19,6 +19,7 @@ def strip_module(js):
     return re.sub(r"^export ", "", js, flags=re.M)
 
 inline = "// ---- inlined from src/audio/m20-dsp.js ----\n" + strip_module(dsp) + \
+         "\n// ---- inlined from src/audio/flutterClips.js ----\n" + strip_module((root / "src/audio/flutterClips.js").read_text()) + \
          "\n// ---- inlined from src/audio/M20EngineSound.js ----\n" + strip_module(wrap)
 imp = re.search(r"^import \{[^}]*\} from '\.\./\.\./src/audio/M20EngineSound\.js';\n", page, flags=re.M)
 assert imp, "import line not found in engine-sound-demo.html"

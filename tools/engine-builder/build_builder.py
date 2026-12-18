@@ -9,6 +9,7 @@ here = pathlib.Path(__file__).resolve().parent
 root = here.parent.parent
 page = (here / "engine-builder.html").read_text()
 parts = [("src/audio/m20-dsp.js", (root / "src/audio/m20-dsp.js").read_text()),
+         ("src/audio/flutterClips.js", (root / "src/audio/flutterClips.js").read_text()),
          ("src/audio/M20EngineSound.js", (root / "src/audio/M20EngineSound.js").read_text()),
          ("src/audio/enginePhysics.js", (root / "src/audio/enginePhysics.js").read_text())]
 

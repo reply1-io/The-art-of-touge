@@ -82,7 +82,7 @@ dd { font-family: var(--font-data); text-align: right; padding-left: 12px; font-
 
   <div><p class="glbl">On a lift</p>
   <div class="seg" role="group" aria-label="On a lift" data-key="lift">
-    <button type="button" data-v="flutter" aria-pressed="true">Flutter<small>back through it</small></button>
+    <button type="button" data-v="flutter" aria-pressed="true">Flutter<small>your recordings</small></button>
     <button type="button" data-v="bov" aria-pressed="false">Blow-off valve<small>pssh</small></button>
   </div></div>
 
@@ -126,7 +126,7 @@ const SIZES = {
   big: { name: 'Big turbo (T3)', psi: 18, note: 'A big, slow T3: almost nothing until about 3,900 rpm, then it comes in hard by 5,500. A deeper whistle (to about 5.8 kHz), more rush of air, and it takes longer to spin down.' },
 };
 const LIFTS = {
-  flutter: 'Lift with boost up and the air has nowhere to go, so it pushes back through the compressor: a fast stu-tu-tu that slows as the pressure dies. Stronger the higher the revs you lift at.',
+  flutter: 'Lift with boost up and the air pushes back through the compressor: your recorded flutter (the teal one on the small turbo, the yellow one on the big), louder the more boost and revs you lift at, and cut short when you get back on the gas.',
   bov: 'A blow-off valve vents the boost to the air instead: a sharp pssh, loud for a tenth of a second, then falling away in pitch over about half a second. No flutter.',
 };
 const $ = (id) => document.getElementById(id);
@@ -237,5 +237,6 @@ function frame(now) {
   $('bbar').style.width = `${Math.min(100, boostShown * 100)}%`;
   requestAnimationFrame(frame);
 }
+window.__turboLab = { get engine() { return engine; } }; // (for checks)
 showInfo(); requestAnimationFrame(frame);
 </script>

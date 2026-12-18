@@ -20,6 +20,7 @@
 // Browser rule: create/resume the AudioContext inside the click/tap handler,
 // before any await, or phones keep it silent.
 
+import { FLUTTER_CLIPS } from './flutterClips.js';
 import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, TAU } from './m20-dsp.js';
 export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
@@ -95,6 +96,7 @@ export class M20EngineSound {
     }
     e.node.connect(e.output);
     e.setEngine(engine);
+    e._loadFlutter(); // (in the background: the synth's own flutter plays until it is ready)
     return e;
   }
 
@@ -110,6 +112,22 @@ export class M20EngineSound {
 
   connect(dest) { this.output.connect(dest); return this; }
   disconnect() { this.output.disconnect(); }
+
+  // The recorded turbo flutter: decoded at the context's rate, then sent to the synth.
+  async _loadFlutter() {
+    try {
+      const out = {};
+      for (const [k, b64] of Object.entries(FLUTTER_CLIPS)) {
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const buf = await this.ctx.decodeAudioData(bytes.buffer);
+        const x = buf.getChannelData(0);
+        let s = 0; while (s < x.length && Math.abs(x[s]) < 0.002) s++; // (the MP3's lead-in silence)
+        out[k] = x.slice(Math.max(0, s - 32));
+      }
+      this._send({ set: { flutterClips: out } });
+    } catch (err) { this.flutterError = err; }
+  }
 
   setRpm(rpm) { if (!this.cranking) this._send({ set: { rpm } }); }
   setThrottle(t) { this._send({ set: { throttle: Math.min(1, Math.max(0, t)) } }); }

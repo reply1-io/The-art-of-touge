@@ -391,10 +391,11 @@ export const EXHAUSTS = {
 
 /** 'stock' | 'street' | 'race', or a number 0 (stock) .. 1 (race) for older callers. */
 // Turbo sizes: whistle range (Hz at a still and a full-speed shaft), how fast the shaft spins
-// up and down (s), the boost model (rpm where boost starts, rpm to full, lag s), flutter rate.
+// up and down (s), the boost model (rpm where boost starts, rpm to full, lag s), flutter rate
+// (the synth's own flutter: used only until the recorded one, clip, has been sent over).
 export const TURBOS = {
-  small: { fw: [2400, 7200], shaftUp: 0.3, shaftDown: 0.85, spool: 2200, range: 1200, lag: 0.3, flutter: [15, 8], whistle: 1 },
-  big:   { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [11, 7], whistle: 0.85 },
+  small: { fw: [2400, 7200], shaftUp: 0.3, shaftDown: 0.85, spool: 2200, range: 1200, lag: 0.3, flutter: [15, 8], whistle: 1, clip: 'small' },
+  big:   { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [11, 7], whistle: 0.85, clip: 'big' },
   // a factory turbo (engines with factoryTurbo): a light spool and a soft 'poof' from the
   // stock recirculating bypass valve on a lift, no flutter
   // with a blow-off valve fitted the air vents out of it, not back through the turbo: no flutter,
@@ -657,6 +658,9 @@ export class M20Dsp {
         const rf = Math.min(1, Math.max(0, (r - 2200) / 4300));
         T.flut = Math.min(1, T.boost * (0.05 + 0.95 * Math.pow(rf, 1.5)));
         T.flutRate = Z.flutter[0] + Z.flutter[1] * T.boost + 5 * rf; T.flutPh = 0;
+        // the recorded flutter (set({ flutterClips: { small, big } }), Float32Arrays at this rate)
+        const clip = Z.clip && t.flutterClips?.[Z.clip];
+        if (clip) { T.clip = clip; T.clipPos = 0; T.clipGain = Math.pow(T.flut, 0.6); T.clipFade = 1; T.flut = 0; }
       }
     }
   }
@@ -1093,6 +1097,12 @@ export class M20Dsp {
           const thump = this.tBovThump.run(n) * Math.exp(-T.bovT / 0.02) * 2.5;
           ty += (hiss * hold + thump) * T.bov * T.bovAtk * 1.3;
           if (T.bovT > 0.9) T.bov = 0;
+        }
+        if (T.clip) {
+          // back on the gas: the boost is going into the engine again, so the flutter stops (80 ms)
+          if (thr > 0.5) T.clipFade -= 1 / (0.08 * fs);
+          ty += T.clip[T.clipPos++] * T.clipGain * Math.max(0, T.clipFade) * 4.2;
+          if (T.clipPos >= T.clip.length || T.clipFade <= 0) T.clip = null;
         }
         if (T.flut > 0.0005) {
           T.flutRate *= 1 - 0.45 / fs;                // the chatter slows as the boost dies
