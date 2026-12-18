@@ -1016,8 +1016,9 @@ export class CarAudio {
       this.whistleGain.gain.setTargetAtTime(0, t, 0.05);
       this.rushGain.gain.setTargetAtTime(0, t, 0.05);
     }
-    // A blow-off valve: on a lift with boost up, the charge vents out in one sharp 'pssh'.
-    if (this.bov && this.turbo && this.turbo !== 'none' && this.prevBoost > 0.25 && vehicle.throttlePedal < 0.2 && this.prevThrottle > 0.5) this.#pssh(Math.min(1, this.prevBoost * 1.2));
+    // A blow-off valve: on a lift with boost up, the charge vents out in one sharp 'pssh'
+    // (the engine synth plays its own).
+    if (!this.m20 && this.bov && this.turbo && this.turbo !== 'none' && this.prevBoost > 0.25 && vehicle.throttlePedal < 0.2 && this.prevThrottle > 0.5) this.#pssh(Math.min(1, this.prevBoost * 1.2));
     this.prevBoost = boost;
 
     // Events: stall, start, lift-off pops, downshift blips.

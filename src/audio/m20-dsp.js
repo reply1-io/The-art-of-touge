@@ -397,10 +397,10 @@ export const TURBOS = {
   big:   { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [11, 7], whistle: 0.85 },
   // a factory turbo (engines with factoryTurbo): a light spool and a soft 'poof' from the
   // stock recirculating bypass valve on a lift, no flutter
-  // with a blow-off valve fitted the air vents out of it (played by the game), not back through
-  // the turbo: no flutter
-  smallBov: { fw: [2400, 7200], shaftUp: 0.3, shaftDown: 0.85, spool: 2200, range: 1200, lag: 0.3, flutter: [0, 0], whistle: 1, lift: 'quiet' },
-  bigBov: { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [0, 0], whistle: 0.85, lift: 'quiet' },
+  // with a blow-off valve fitted the air vents out of it, not back through the turbo: no flutter,
+  // a sharp 'pssh' (bov: the hiss's peak at the opening and as it dies away, Hz)
+  smallBov: { fw: [2400, 7200], shaftUp: 0.3, shaftDown: 0.85, spool: 2200, range: 1200, lag: 0.3, flutter: [0, 0], whistle: 1, lift: 'bov', bov: [5600, 2600] },
+  bigBov: { fw: [1800, 5800], shaftUp: 0.55, shaftDown: 1.3, spool: 3900, range: 1600, lag: 0.85, flutter: [0, 0], whistle: 0.85, lift: 'bov', bov: [4600, 2000] },
   factory: { fw: [2200, 5600], shaftUp: 0.35, shaftDown: 0.75, spool: 2400, range: 1600, lag: 0.35, flutter: [0, 0], whistle: 0.06, rush: 0.2, lift: 'poof' },
 };
 
@@ -533,7 +533,9 @@ export class M20Dsp {
     this.itbBox = new Delay(2048); this.itbBoxLp = 0; this.itbBoxA = 0; this.itbBoom = new Biquad();
     // turbo state: boost and shaft speed 0..1, lift-off envelopes and oscillator phases
     this.T = { on: 0, boost: 0, shaft: 0, armed: false, flut: 0, flutRate: 0, flutPh: 0,
-               flutA: 1, whPh: 0, whPh2: 0, whAmp: 0, poof: 0, poofAtk: 1 };
+               flutA: 1, whPh: 0, whPh2: 0, whAmp: 0, poof: 0, poofAtk: 1, bov: 0, bovT: 0, bovAtk: 1 };
+    this.tBovHp = new Biquad(); this.tBovHp2 = new Biquad(); this.tBov = new Biquad(); this.tBovLp = new Biquad();
+    this.tBovThump = new Biquad().set('bp', 260, 1.2, 0, fs); // the valve snapping open
     this.tWhoosh = new Biquad();
     this.tWhNoise = new Biquad(); this.tWhNoise2 = new Biquad(); // airy part of the whistle
     this.cabin = new Biquad().set('lp', 20000, 0.7, 0, fs); this.cabinHz = 20000; // in-car muffling
@@ -621,7 +623,7 @@ export class M20Dsp {
     // their stock one otherwise
     const fitted = t.turbo ? 1 : this.E.factoryTurbo ? 1 : 0;
     T.on += (fitted - T.on) * Math.min(1, dt / 0.15);
-    if (T.on < 0.001 && !fitted) { T.boost = T.shaft = T.flut = T.poof = 0; return; }
+    if (T.on < 0.001 && !fitted) { T.boost = T.shaft = T.flut = T.poof = T.bov = 0; return; }
     const r = this.rpmS, Z = t.turbo ? TURBOS[t.turboSize] || TURBOS.small : TURBOS[this.E.factoryTurbo] || TURBOS.small;
     // a lift only counts once the throttle stays shut a moment: rev-limiter cuts (about
     // 0.07 s) keep the boost, a real lift or a gear change (0.2 s or more) lets it go
@@ -643,7 +645,10 @@ export class M20Dsp {
     if (th > 0.5) T.armed = true;
     if (T.armed && T.closedT >= 0.09) {
       T.armed = false;
-      if (T.boost > 0.15 && fitted && Z.lift === 'poof') {
+      if (T.boost > 0.15 && fitted && Z.lift === 'bov') {
+        // a blow-off valve: the boost vents to the air, harder the more there was
+        T.bov = Math.min(1, 0.25 + 0.75 * T.boost); T.bovT = 0; T.bovAtk = 0;
+      } else if (T.boost > 0.15 && fitted && Z.lift === 'poof') {
         const rf = Math.min(1, Math.max(0, (r - 2200) / 4300));
         T.poof = Math.min(1, T.boost * (0.35 + 0.65 * rf)); T.poofAtk = 0;
       } else if (T.boost > 0.15 && fitted && Z.lift !== 'quiet') {
@@ -726,6 +731,11 @@ export class M20Dsp {
       if (this.T.on > 0.001) { // the whistle's airy band follows the shaft
         const Zw = this.T.Z || TURBOS.small, fwB = Zw.fw[0] + (Zw.fw[1] - Zw.fw[0]) * this.T.shaft;
         this.tWhNoise.set('bp', fwB, 30, 0, fs); this.tWhNoise2.set('bp', fwB, 30, 0, fs);
+        if (this.T.bov > 0.0005 && Zw.bov) { // the hiss falls in pitch as the pressure drops
+          const u = Math.min(1, this.T.bovT / 0.35), f = Zw.bov[0] * Math.pow(Zw.bov[1] / Zw.bov[0], u);
+          this.tBov.set('bp', f, 1.4, 0, fs); this.tBovHp.set('hp', 1100, 0.7, 0, fs); this.tBovHp2.set('hp', 1100, 0.7, 0, fs);
+          this.tBovLp.set('lp', Math.min(14000, f * 2.4), 0.7, 0, fs);
+        }
       }
       this.muffLp2.set('lp', (m[3] + m[4] * thr0 + rpm0 * (E.muffRpm2 ?? 0.18)) * open, 0.5, 0, fs);
       this.body.set('pk', E.body[0], 1.1, E.body[1] + X.bodyDb, fs);
@@ -1074,6 +1084,16 @@ export class M20Dsp {
           ty += this.tPoofLo.run(this.tPoof.run(randn())) * T.poof * T.poofAtk * 1.0;
           T.poof *= 1 - 1 / (0.1 * fs);
         }
+        if (T.bov > 0.0005) {
+          // pssh: a sharp hiss (a fast 4 ms opening), loud for ~0.1 s, then dying away over ~0.4 s
+          T.bovAtk = Math.min(1, T.bovAtk + 1 / (0.004 * fs));
+          T.bovT += 1 / fs;
+          const n = randn(), hold = T.bovT < 0.09 ? 1 : Math.exp(-(T.bovT - 0.09) / 0.13);
+          const hiss = this.tBovLp.run(this.tBov.run(this.tBovHp2.run(this.tBovHp.run(n)))) * 3.2;
+          const thump = this.tBovThump.run(n) * Math.exp(-T.bovT / 0.02) * 2.5;
+          ty += (hiss * hold + thump) * T.bov * T.bovAtk * 1.3;
+          if (T.bovT > 0.9) T.bov = 0;
+        }
         if (T.flut > 0.0005) {
           T.flutRate *= 1 - 0.45 / fs;                // the chatter slows as the boost dies
           T.flutPh += T.flutRate / fs;
@@ -1084,8 +1104,8 @@ export class M20Dsp {
           ty += (this.tFlut.run(n) * 1 + this.tFlutLo.run(n) * 0.6) * g * T.flutA * T.flut * 12;
           T.flut *= 1 - 1 / (0.55 * fs);
         }
-        y += ty * T.on;
-      }
+        this.turboOut = ty * T.on; // added after the engine's own EQ and room, below
+      } else this.turboOut = 0;
       // with ITBs the intake takes over under load: the stacks cover up part of the exhaust
       const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * this.itbOn * itbMix * itbMix * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
       if (itbAct) y *= itbDuck;
@@ -1134,7 +1154,7 @@ export class M20Dsp {
       // the trumpets go in after the room: they are right in front of you, and a near-pure note
       // through the ground reflection would swell and vanish as the revs sweep past its notches
       // the trumpets on their own (set({ solo: 'itb' })): no exhaust, starter, tick or turbo
-      if (solo) y = 0;
+      if (solo || this.target.solo === 'turbo') y = 0;
       if (itbAct) {
         y += this.itbOut * itbMix;
         // the whole car with ITBs on the throttle: low cut here, the rest after the output stage
@@ -1182,7 +1202,11 @@ export class M20Dsp {
         }
       }
       if (solo) y *= 0.6; // on their own: headroom, so the trumpets' peaks stay out of the limiter
-      let o = Math.tanh(y * 0.38 * E.level * X.level * (E.vtec ? 1 + (E.vtec.level - 1) * this.vtecS : 1)) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
+      const drive = 0.38 * E.level * X.level * (E.vtec ? 1 + (E.vtec.level - 1) * this.vtecS : 1);
+      // the turbo: under the bonnet, the same loudness whatever the engine and exhaust (it skips
+      // their EQ, room and level, which were set for the exhaust note)
+      if (this.turboOut) y += this.turboOut * 0.38 / (drive * (E.post || 1));
+      let o = Math.tanh(y * drive) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
       // soft knee above 0.9 so loud engines never clip the output
       if (o > 0.9) o = 0.9 + 0.1 * Math.tanh((o - 0.9) / 0.1);
       else if (o < -0.9) o = -0.9 - 0.1 * Math.tanh((-o - 0.9) / 0.1);

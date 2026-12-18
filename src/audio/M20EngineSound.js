@@ -21,7 +21,7 @@
 // before any await, or phones keep it silent.
 
 import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, TAU } from './m20-dsp.js';
-export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS };
+export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
 export function workletSource(dspSource) {
   // Best: the original m20-dsp.js text (bundlers rename things when minifying, which breaks

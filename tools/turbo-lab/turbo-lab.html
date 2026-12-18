@@ -1,0 +1,241 @@
+<meta charset="utf-8">
+<title>Turbo Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* One test cell: the turbo heard on its own or over an engine, pulled in gear so it makes boost. */
+:root {
+  --bg: #e9edf1; --sheet: #f8fafb; --ink: #17212c; --muted: #5b6876; --rule: #cfd7df;
+  --cell: #111820; --cell-ink: #e8eef3; --cell-dim: #7d8b98; --signal: #f0b100; --boost: #39b8e6; --warn: #d6352b;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c1117; --sheet: #141b23; --ink: #e5ebf0; --muted: #94a2b0; --rule: #26313c; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #0c1117; --sheet: #141b23; --ink: #e5ebf0; --muted: #94a2b0; --rule: #26313c; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 14px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 6vw, 42px); line-height: 1; margin: 0; }
+.lede { margin: 6px 0 0; color: var(--muted); text-wrap: pretty; }
+.lbl { font-family: var(--font-data); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cell-dim); }
+.glbl { font-family: var(--font-data); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--sheet); }
+.seg button { border: 0; border-radius: 0; background: transparent; color: var(--ink); padding: 11px 8px; font: 600 16px var(--font-display); text-transform: none; letter-spacing: 0; display: grid; gap: 2px; min-width: 0; }
+.seg button small { font: 400 11px var(--font-data); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button[aria-pressed="true"] small { color: var(--bg); opacity: 0.75; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg.dim { opacity: 0.45; }
+
+.cell { background: var(--cell); color: var(--cell-ink); border-radius: 12px; padding: 16px; display: grid; gap: 14px; }
+.readout { display: grid; grid-template-columns: 1.3fr 1fr 0.7fr; gap: 10px; align-items: end; }
+.num { font: 600 clamp(30px, 8vw, 50px)/1 var(--font-data); font-variant-numeric: tabular-nums; color: var(--signal); }
+.num.b { color: var(--boost); }
+.num small { font-size: 13px; color: var(--cell-dim); margin-left: 4px; }
+.num.g { font-size: clamp(24px, 6vw, 34px); color: var(--cell-ink); }
+.bars { display: grid; gap: 6px; }
+.bar { height: 8px; border-radius: 4px; background: #24303b; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--signal); }
+.bar i.limit { background: var(--warn); }
+.bar.b i { background: var(--boost); }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+button { font: 600 15px var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; border-radius: 8px; border: 1px solid #33414e;
+  background: #1b2530; color: var(--cell-ink); padding: 12px; cursor: pointer; }
+button.go { background: var(--signal); color: #1a1400; border-color: var(--signal); }
+button.gas { grid-column: 1 / -1; padding: 26px 12px; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+button.gas.down { background: #2c3a47; border-color: var(--signal); color: var(--signal); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.status { font-family: var(--font-data); font-size: 12px; color: var(--cell-dim); min-height: 1.4em; }
+
+.notes { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px; }
+.notes h2 { font-family: var(--font-display); font-weight: 600; font-size: 19px; margin: 0 0 6px; }
+.notes p { margin: 0 0 8px; text-wrap: pretty; }
+dl { margin: 8px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+dt, dd { padding: 7px 0; border-top: 1px solid var(--rule); margin: 0; font-size: 14px; }
+dd { font-family: var(--font-data); text-align: right; padding-left: 12px; font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Turbo Lab</h1>
+    <p class="lede">The turbo overlay, on its own or over an engine. Hold the gas and it pulls in gear, so the turbo spools and makes boost; let go and hear what the boost does on the way out.</p>
+  </header>
+
+  <div><p class="glbl">Listen to</p>
+  <div class="seg" role="group" aria-label="Listen to" data-key="listen">
+    <button type="button" data-v="solo" aria-pressed="true">Turbo only<small>no engine</small></button>
+    <button type="button" data-v="engine" aria-pressed="false">With engine<small>as in the game</small></button>
+  </div></div>
+
+  <div><p class="glbl">Turbo</p>
+  <div class="seg" role="group" aria-label="Turbo size" data-key="size">
+    <button type="button" data-v="small" aria-pressed="true">Small<small>48 mm, quick</small></button>
+    <button type="button" data-v="big" aria-pressed="false">Big<small>T3, laggy</small></button>
+  </div></div>
+
+  <div><p class="glbl">On a lift</p>
+  <div class="seg" role="group" aria-label="On a lift" data-key="lift">
+    <button type="button" data-v="flutter" aria-pressed="true">Flutter<small>back through it</small></button>
+    <button type="button" data-v="bov" aria-pressed="false">Blow-off valve<small>pssh</small></button>
+  </div></div>
+
+  <div><p class="glbl">Engine</p>
+  <div class="seg dim" role="group" aria-label="Engine" data-key="eng" id="engSeg">
+    <button type="button" data-v="m20" aria-pressed="true">M20<small>six</small></button>
+    <button type="button" data-v="s14" aria-pressed="false">S14<small>four</small></button>
+    <button type="button" data-v="sr20" aria-pressed="false">SR20<small>four</small></button>
+    <button type="button" data-v="k20" aria-pressed="false">K20<small>four</small></button>
+  </div></div>
+
+  <section class="cell" aria-label="Test cell">
+    <div class="readout">
+      <div><span class="lbl">Engine speed</span><div class="num"><span id="rpm">0</span><small>rpm</small></div></div>
+      <div><span class="lbl">Boost</span><div class="num b"><span id="psi">0.0</span><small>psi</small></div></div>
+      <div><span class="lbl">Gear</span><div class="num g" id="gear">N</div></div>
+    </div>
+    <div class="bars" aria-hidden="true"><div class="bar"><i id="bar"></i></div><div class="bar b"><i id="bbar"></i></div></div>
+    <div class="btns">
+      <button class="go" id="start" type="button">Start</button>
+      <button id="stop" type="button" disabled>Switch off</button>
+      <button id="pull" type="button" disabled>Pull through the gears</button>
+      <button id="blip" type="button" disabled>Blip in neutral</button>
+      <button class="gas" id="gas" type="button" disabled>Hold for gas (3rd gear)</button>
+    </div>
+    <div class="status" id="status">Press Start, then hold the gas (or the space bar / up arrow).</div>
+  </section>
+
+  <section class="notes">
+    <h2 id="tName"></h2>
+    <p id="tNote"></p>
+    <dl id="facts"></dl>
+  </section>
+</div>
+
+<script type="module">
+import { M20EngineSound, ENGINES, TURBOS } from '../../src/audio/M20EngineSound.js';
+
+const SIZES = {
+  small: { name: 'Small turbo (48 mm)', psi: 14, note: 'A quick little turbo: boost from about 2,200 rpm, full by 3,400. A clean, high whistle that follows the shaft up to about 7 kHz and keeps singing as it spins down after a lift.' },
+  big: { name: 'Big turbo (T3)', psi: 18, note: 'A big, slow T3: almost nothing until about 3,900 rpm, then it comes in hard by 5,500. A deeper whistle (to about 5.8 kHz), more rush of air, and it takes longer to spin down.' },
+};
+const LIFTS = {
+  flutter: 'Lift with boost up and the air has nowhere to go, so it pushes back through the compressor: a fast stu-tu-tu that slows as the pressure dies. Stronger the higher the revs you lift at.',
+  bov: 'A blow-off valve vents the boost to the air instead: a sharp pssh, loud for a tenth of a second, then falling away in pitch over about half a second. No flutter.',
+};
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => Math.round(v).toLocaleString();
+const sel = { listen: 'solo', size: 'small', lift: 'flutter', eng: 'm20' };
+let ctx = null, engine = null, running = false, rpm = 0, held = false, cut = 0, thrIn = 0, last = performance.now();
+let gear = 0, script = null, boostShown = 0;
+// in-gear pull (rpm per second at full throttle, before boost); a shift drops the revs by the ratio step
+const GEARS = [null, 2600, 1900, 1350, 980];
+const STEP = [null, 0, 0.64, 0.72, 0.77];
+
+const turboSize = () => sel.size + (sel.lift === 'bov' ? 'Bov' : '');
+function showInfo() {
+  const S = SIZES[sel.size], Z = TURBOS[turboSize()];
+  $('tName').textContent = S.name + (sel.lift === 'bov' ? ' with a blow-off valve' : '');
+  $('tNote').textContent = S.note + ' ' + LIFTS[sel.lift];
+  $('facts').innerHTML = [
+    ['Boost starts', `${fmt(Z.spool)} rpm`], ['Full boost', `${fmt(Z.spool + Z.range)} rpm, ${S.psi} psi`],
+    ['Lag', `${Z.lag.toFixed(2)} s`], ['Whistle', `${(Z.fw[0] / 1000).toFixed(1)} to ${(Z.fw[1] / 1000).toFixed(1)} kHz`],
+    ['Spins down in', `about ${(Z.shaftDown * 2.5).toFixed(1)} s`],
+  ].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('engSeg').classList.toggle('dim', sel.listen === 'solo');
+}
+function apply() {
+  showInfo();
+  if (!engine) return;
+  engine.setEngine(sel.eng);
+  engine.setState({ turbo: 1, turboSize: turboSize(), solo: sel.listen === 'solo' ? 'turbo' : null, idleRpm: ENGINES[sel.eng].idleRpm });
+}
+for (const g of document.querySelectorAll('.seg')) for (const b of g.querySelectorAll('button')) b.addEventListener('click', () => {
+  sel[g.dataset.key] = b.dataset.v;
+  for (const o of g.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+  apply();
+  if (running) rpm = Math.max(rpm, ENGINES[sel.eng].idleRpm * 0.9);
+});
+
+const ids = ['stop', 'gas', 'blip', 'pull'];
+$('start').addEventListener('click', async () => {
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} }
+  ctx.resume();
+  $('start').disabled = true; $('status').textContent = 'Starting…';
+  if (!engine) {
+    engine = await M20EngineSound.create(ctx, { engine: sel.eng });
+    const g = ctx.createGain(); g.gain.value = 0.9; engine.connect(g); g.connect(ctx.destination);
+  }
+  apply();
+  rpm = ENGINES[sel.eng].idleRpm; engine.start(); running = true;
+  for (const id of ids) $(id).disabled = false;
+  $('status').textContent = `Running (audio: ${engine.backend === 'worklet' ? 'AudioWorklet' : 'main thread'}).`;
+});
+$('stop').addEventListener('click', () => {
+  engine.stop(); running = false; script = null; gear = 0;
+  $('start').disabled = false; for (const id of ids) $(id).disabled = true;
+  $('status').textContent = 'Switched off.';
+});
+$('blip').addEventListener('click', () => { script = { kind: 'blip', t: 0 }; });
+$('pull').addEventListener('click', () => { script = { kind: 'pull', t: 0, g: 2, shift: -1 }; gear = 2; rpm = Math.max(rpm, 2200); });
+const press = (on) => { held = on && running; $('gas').classList.toggle('down', held); if (on) script = null; };
+$('gas').addEventListener('pointerdown', (e) => { e.preventDefault(); try { $('gas').setPointerCapture(e.pointerId); } catch {} press(true); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('gas').addEventListener(ev, () => press(false));
+const KEYS = ['Space', 'ArrowUp', 'KeyW'];
+addEventListener('keydown', (e) => { if (KEYS.includes(e.code) && e.target.tagName !== 'BUTTON') { e.preventDefault(); press(true); } });
+addEventListener('keyup', (e) => { if (KEYS.includes(e.code)) press(false); });
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const E = ENGINES[sel.eng], idle = E.idleRpm, red = E.redline - 100;
+  if (running) {
+    let want = 0;
+    if (held) { want = 1; if (gear === 0) gear = 3; }
+    if (script?.kind === 'blip') { script.t += dt; gear = 0; want = script.t < 0.25 ? 1 : 0; if (script.t > 2.5) script = null; }
+    if (script?.kind === 'pull') {
+      script.t += dt;
+      if (script.shift >= 0) {
+        // a shift: off the gas 0.35 s, the clutch in, the revs fall to the next gear's
+        script.shift += dt; want = 0;
+        if (script.shift > 0.35) { rpm *= STEP[script.g]; script.shift = -1; }
+      } else if (rpm >= red) {
+        if (script.g < 4) { script.g++; gear = script.g; script.shift = 0; want = 0; }
+        else { script.done = script.done ?? script.t; }
+      } else want = 1;
+      if (script.done != null) { want = 0; if (script.t > script.done + 3) { script = null; gear = 0; } }
+    }
+    if (!held && !script) gear = 0;
+    thrIn += (want - thrIn) * Math.min(1, dt * 14);
+    if (rpm >= E.redline) cut = Math.max(cut, 0.02);
+    const cutting = cut >= dt * 0.5; cut = Math.max(0, cut - dt);
+    const thr = cutting ? 0 : thrIn;
+    const over = rpm - idle, b = engine.boost || 0;
+    let a;
+    if (gear > 0 && !(script?.shift >= 0)) {
+      // in gear: the pull grows with the boost; off the gas it slows on engine braking
+      a = thr * GEARS[gear] * (0.55 + 0.25 * Math.min(1, rpm / 4500) + 0.6 * b) - (1 - thr) * (300 + over * 0.12);
+    } else {
+      a = thr * 9000 * (0.75 + 0.25 * Math.min(1, rpm / 4500)) - (250 * Math.min(1, Math.max(0, over / 300)) + over * 1.3 * (1 - 0.6 * thr));
+    }
+    if (rpm < idle) a += (idle - rpm) * 6;
+    rpm = Math.max(0, rpm + a * dt);
+    engine.setRpm(rpm); engine.setThrottle(thr); engine.setState({ cut: cutting ? 1 : 0, inGear: gear > 0 });
+    $('bar').className = cutting ? 'limit' : '';
+  } else rpm = Math.max(0, rpm - 3000 * dt);
+  boostShown += ((running ? engine.boost || 0 : 0) - boostShown) * Math.min(1, dt * 12);
+  const psi = boostShown * SIZES[sel.size].psi;
+  $('rpm').textContent = fmt(Math.round(rpm / 10) * 10);
+  $('psi').textContent = psi.toFixed(1);
+  $('gear').textContent = gear ? String(gear) : 'N';
+  $('bar').style.width = `${Math.min(100, (rpm / (E.redline * 1.05)) * 100)}%`;
+  $('bbar').style.width = `${Math.min(100, boostShown * 100)}%`;
+  requestAnimationFrame(frame);
+}
+showInfo(); requestAnimationFrame(frame);
+</script>
