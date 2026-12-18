@@ -13,6 +13,8 @@ const E30 = {
   name: '1987 BMW 325i',
   blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
+  springs: [23500, 20500], // N/m per wheel, front / rear: about 1.4 Hz: soft, it leans and pitches
+  arbScale: [0.8, 0.3], // (a thick front bar, a thin rear one: it understeers gently at the limit) // anti-roll bars against the base E30's, front / rear
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
   // Centre of mass relative to the body origin (low, slightly forward).
@@ -93,6 +95,8 @@ const CIVIC = {
   tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
   blurb: 'An overlooked, 2,200 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L B16A DOHC VTEC four-cylinder under the hood that makes 158 hp and 111 lb-ft of torque and screams to 8,200 rpm.',
   mass: 1040, // the SiR (EF9): 990 kg, plus driver and fuel
+  springs: [25000, 22000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz, a stiff rear bar so the FWD car rotates
+  arbScale: [1.0, 1.4], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
   inertia: { x: 1150, y: 1400, z: 380 },
@@ -161,6 +165,8 @@ const S13 = {
   blurb: 'A 2,600 lb legend of touge and drift culture, with a 2.0 L SR20DET turbo four making 205 hp and 203 lb-ft of torque and a 7,000 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
+  springs: [26500, 27000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
+  arbScale: [1.05, 0.9], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
   centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
   inertia: { x: 1550, y: 1900, z: 430 },
@@ -231,6 +237,8 @@ const E30M3 = {
   trackRear: 1.424,
   wheelRadius: 0.304,
   mass: 1260,
+  springs: [30000, 31500], // N/m per wheel, front / rear: Evo-spec sport suspension, about 1.6 / 1.7 Hz
+  arbScale: [1.25, 1.0], // anti-roll bars against the base E30's, front / rear
   centerOfMass: { x: 0, y: -0.19, z: 0.05 },
   inertia: { x: 1600, y: 1900, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
@@ -282,6 +290,8 @@ const RX7 = {
   blurb: 'A 2,700 lb, pop-up-headlight FC with a 1.3 L 13B two-rotor making 160 hp and 140 lb-ft: smooth, light and happy to rev to 7,500 rpm, with the rotary brap.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1300, // with driver and fuel
+  springs: [25000, 28000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
+  arbScale: [1.1, 0.9], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
   centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
   inertia: { x: 1500, y: 1800, z: 440 },
@@ -343,6 +353,8 @@ const F355 = {
   blurb: 'A mid-engined, 3,200 lb Berlinetta with a 3.5 L F129B V8: five valves a cylinder, 375 hp at 8,250 rpm, a gated six-speed and an 8,500 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
+  springs: [36000, 41000], // N/m per wheel, front / rear: about 1.8 Hz: firm, it stays flat
+  arbScale: [1.45, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
   centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
   inertia: { x: 1700, y: 1950, z: 480 },
@@ -688,27 +700,27 @@ export const TIRES = {
   drift: {
     name: 'Drift',
     blurb: 'Hard compound. Breaks loose easily and holds big, steady angles. The most controllable slide.',
-    mu: 0.9, peakAngle: 0.21, peakSlip: 0.17, slide: 0.94, falloff: 0.22, gravel: 0.8, grass: 0.65, grassNoise: 0.05,
+    mu: 0.84, peakAngle: 0.21, peakSlip: 0.17, slide: 0.94, falloff: 0.22, gravel: 0.8, grass: 0.65, grassNoise: 0.05,
   },
   stock: {
     name: 'Stock',
     blurb: 'Everyday 195/65 tyre. Modest grip that fades like a real road tyre when you push too hard.',
-    mu: 0.82, peakAngle: 0.12, peakSlip: 0.12, slide: 0.7, falloff: 1.0, gravel: 0.75, grass: 0.6, grassNoise: 0.08,
+    mu: 0.8, peakAngle: 0.13, peakSlip: 0.12, slide: 0.72, falloff: 0.8, gravel: 0.75, grass: 0.6, grassNoise: 0.08,
   },
   street: {
     name: 'Street',
     blurb: 'Sticky performance road tyre. Ideal for touge: grippy, but you can still build slip angle.',
-    mu: 1.13, peakAngle: 0.14, peakSlip: 0.14, slide: 0.84, falloff: 0.7, gravel: 0.72, grass: 0.55, grassNoise: 0.1,
+    mu: 0.98, peakAngle: 0.15, peakSlip: 0.14, slide: 0.86, falloff: 0.45, gravel: 0.72, grass: 0.55, grassNoise: 0.1,
   },
   semi: {
     name: 'Semi-slick',
     blurb: 'Near-race rubber. Huge grip that almost never lets go on asphalt, but nervous and unpredictable on grass.',
-    mu: 1.42, peakAngle: 0.11, peakSlip: 0.11, slide: 0.8, falloff: 1.4, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
+    mu: 1.24, peakAngle: 0.12, peakSlip: 0.11, slide: 0.78, falloff: 1.0, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
   },
   race: {
     name: 'Race slick',
     blurb: 'GT3-style slick: enormous grip (about 1.7 g in a corner), peaks at a small slip angle and drops off past it. Useless on grass.',
-    mu: 1.75, peakAngle: 0.12, peakSlip: 0.12, slide: 0.84, falloff: 1.1, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
+    mu: 1.55, peakAngle: 0.12, peakSlip: 0.12, slide: 0.82, falloff: 0.9, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
   },
 };
 

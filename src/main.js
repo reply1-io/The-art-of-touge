@@ -2554,7 +2554,6 @@ function frame(now) {
   carModel.root.position.lerpVectors(prevPos, curPos, alpha);
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
-  carModel.updateRoll(active ? dt : 0, vehicle.body.linvel(), !!tune.coilovers);
   race.render(dt, alpha, timePreset.lights);
   if (run.phase === 'running' && !race.active) soloGhost?.render(run.time);
   debris?.update(dt);

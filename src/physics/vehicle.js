@@ -210,7 +210,7 @@ export class Vehicle {
       const tyreNow = TIRES[t.tire] || TIRES.street;
       const v = Math.abs(fwdSpeed);
       const rMin = (v * v) / (tyreNow.mu * (t.grip ?? 1) * G) + 0.01;
-      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.45;
+      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.75; // (just past the peak: you feel the front slip angle build)
       lock = Math.min(lock, (best + (s.maxSteer - best) * sliding) * Math.max(1, feel));
     }
     const wheelInput = clamp(input.steer, -1, 1);
@@ -303,7 +303,7 @@ export class Vehicle {
       }
     }
     // Spring, damper, bump stop and anti-roll bars.
-    const springOf = (w) => (t.coilovers ? (w.front ? t.springFront : t.springRear) : w.front ? 32000 : 30000);
+    const springOf = (w) => (t.coilovers ? (w.front ? t.springFront : t.springRear) : (s.springs ?? [32000, 30000])[w.front ? 0 : 1]);
     const cornerMass = s.mass / 4;
     for (const w of this.wheels) {
       if (!w.grounded) {
@@ -317,7 +317,10 @@ export class Vehicle {
       const c = 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
-      let f = k * w.compression + c * clamp(vel, -2.5, 2.5);
+      // Softer factory springs are preloaded so every car still sits at its own ride height
+      // (they move more in corners and under braking, not just sit lower).
+      const pre = t.coilovers ? 0 : (s.mass * G) / 4 - (k * (s.mass * G)) / 4 / (w.front ? 32000 : 30000);
+      let f = k * w.compression + pre + c * clamp(vel, -2.5, 2.5);
       if (w.compression > w.travel) {
         const into = w.compression - w.travel;
         // A rubber bump stop soaks up a hit rather than handing it back: it's heavily damped
@@ -343,8 +346,8 @@ export class Vehicle {
       w.scrape = Math.max(0, w.compression - w.travel - 0.025, -sill);
     }
     for (const [l, r, kArb] of [
-      [this.wheels[0], this.wheels[1], t.antiRollFront],
-      [this.wheels[2], this.wheels[3], t.antiRollRear],
+      [this.wheels[0], this.wheels[1], t.antiRollFront * (s.arbScale?.[0] ?? 1)],
+      [this.wheels[2], this.wheels[3], t.antiRollRear * (s.arbScale?.[1] ?? 1)],
     ]) {
       const d = kArb * (l.compression - r.compression);
       if (l.grounded) l.load = Math.max(0, l.load + d);
@@ -442,7 +445,7 @@ export class Vehicle {
         const sx = slipRatio / tyre.peakSlip;
         const sy = Math.tan(slipAngle) / Math.tan(tyre.peakAngle * ws.peakScale);
         const sMag = Math.hypot(sx, sy);
-        const loadSens = clamp(1 - 0.06 * (w.load / (cornerMass * G) - 1), 0.8, 1.1);
+        const loadSens = clamp(1 - 0.07 * (w.load / (cornerMass * G) - 1), 0.75, 1.12); // (a loaded tyre grips less per kg: weight transfer costs grip)
         let fx = 0;
         let fy = 0;
         if (sMag > 1e-6) {
@@ -577,8 +580,8 @@ export class Vehicle {
       const pitch = av.x * ax[0] + av.y * ax[1] + av.z * ax[2];
       const roll = av.x * az[0] + av.y * az[1] + av.z * az[2];
       const I = this.spec.inertia;
-      const tp = -pitch * I.x * 6;
-      const tr = -roll * I.z * 6;
+      const tp = -pitch * I.x * 2.5;
+      const tr = -roll * I.z * 2.5;
       b.addTorque({ x: ax[0] * tp + az[0] * tr, y: ax[1] * tp + az[1] * tr, z: ax[2] * tp + az[2] * tr }, true);
     }
   }
