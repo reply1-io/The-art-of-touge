@@ -13,7 +13,9 @@ async function zeroToSixty(parts) {
   let t = 0;
   let last = 0;
   while (mph(car) < 60 && t < 20) {
-    if (car.rpm > 6300 && car.trans.gear < 5 && t - last > 0.6) {
+    // (a driver shifts on the revs, not while the rears are still spinning up)
+    const spin = Math.max(car.wheels[2].slipRatio || 0, car.wheels[3].slipRatio || 0);
+    if (car.rpm > 6300 && spin < 0.3 && car.trans.gear < 5 && t - last > 0.6) {
       car.trans.requestGear(car.trans.gear + 1, car.forwardSpeed);
       last = t;
     }

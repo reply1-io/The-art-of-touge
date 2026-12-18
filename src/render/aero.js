@@ -9,6 +9,7 @@ import { MY_S13 } from '../builder/myS13.js';
 import { MY_CIVIC } from '../builder/myCivic.js';
 import { CIVIC_KIT } from './kitCivic.js';
 import { RX7_KIT } from './kitRx7.js';
+import { F355_KIT } from './kitF355.js';
 import { MY_RX7 } from '../builder/myRx7.js';
 import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
 
@@ -40,6 +41,7 @@ export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
   ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
   ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
+  ...(carId === 'f355' ? [['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...(carId === 'rx7' ? [['custom', `Street spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Huge wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
@@ -47,10 +49,10 @@ export const wingsFor = (carId) => [
 const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT,
   // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
-  [F355_BODY.id]: { stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
+  [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
 };
 export const kitParts = (carId) =>
-  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : [];
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : [];
 export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
 export const TOW_HOOKS = [
   ['none', 'None'],
@@ -112,6 +114,18 @@ function grilleTexture() {
 
 // Build the parts for a setup. paintMat: the body's paint (for body-coloured parts).
 // axles: [front z, rear z].
+// Pictures for the kit's photo-textured faces (public/textures/NAME.png), crisp and pixelated.
+const decalTex = {};
+function decalTexture(name) {
+  if (decalTex[name]) return decalTex[name];
+  const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/${name}.png`);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  return (decalTex[name] = t);
+}
+
 export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null) {
   // (Older saves may have a ducktail or GT wing: those are the time-attack wing now.)
   if (t.wing === 'gt') t = { ...t, wing: 'huge' };
@@ -163,6 +177,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
           // (a kit with a whole custom rear too (the RX-7) keeps the stock bumper over its diffuser)
           ...((t.diffuser === 'track' && kit.trackRear) || (t.diffuser === 'custom' && !kit.trackRear) ? [] : kit.stockRear || []),
           ...(t.hood === 'custom' && kit.hood ? [] : kit.stockHood || []),
+          ...(t.roofWing === 'custom' && kit.roof ? [] : kit.stockRoof || []),
           ...(t.widebody === 'custom' && kit.fenders ? [] : kit.stockFenders || []),
           // The car's own roof spoiler stays unless another one takes its place (a track wing
           // stands clear of it).
@@ -197,7 +212,37 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
     for (const [parts, color, kind] of groups) {
       if (!parts?.length) continue;
       tag = kind || null;
-      const polys = designPolys({ parts: [...parts, ...cuts] });
+      // Carbon-fibre pieces (carbon: true): the weave laid flat on each face.
+      const carbonParts = parts.filter((q) => q.carbon);
+      if (carbonParts.length) {
+        const cp = designPolys({ parts: [...carbonParts, ...cuts] });
+        const pos = [];
+        const uv = [];
+        for (const p of [...cp.paint, ...cp.trim])
+          for (let k = 1; k < p.pts.length - 1; k++) {
+            const tri = [p.pts[0], p.pts[k], p.pts[k + 1]];
+            const e1 = tri[1].map((v, i) => v - tri[0][i]);
+            const e2 = tri[2].map((v, i) => v - tri[0][i]);
+            const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]].map(Math.abs);
+            // (project along the face's main direction)
+            const [a, b] = n[0] >= n[1] && n[0] >= n[2] ? [2, 1] : n[1] >= n[2] ? [0, 2] : [0, 1];
+            for (const q of tri) {
+              pos.push(...q);
+              uv.push(q[a] * 5, q[b] * 13.5); // (a fine weave: five times smaller than the plain pieces)
+            }
+          }
+        if (pos.length) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+          geo.computeVertexNormals();
+          const m = new THREE.Mesh(geo, aeroMat);
+          m.castShadow = true;
+          if (tag) m.userData[tag] = true;
+          g.add(m);
+        }
+      }
+      const polys = designPolys({ parts: [...parts.filter((q) => !q.carbon), ...cuts] });
       // Its own colour: the body paint, recoloured.
       let mat = paintMat;
       if (color) {
@@ -209,6 +254,28 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       // Lamps (headlights in a bumper, pop-ups): the car's own headlight material, so they light up.
       if (polys.head?.length) mesh(polys.head, headMat || new THREE.MeshLambertMaterial({ color: 0xe8ecf0, flatShading: true }), true);
       if (polys.tail?.length) mesh(polys.tail, new THREE.MeshLambertMaterial({ color: 0x8a1010, flatShading: true }), true);
+      // Photo-textured faces (lamp lenses, reflectors): each its own picture; lamps light up.
+      const byTex = new Map();
+      for (const d of polys.decals || []) {
+        const k = `${d.tex}|${d.glow || ''}|${d.lamp || ''}`;
+        if (!byTex.has(k)) byTex.set(k, { d, pos: [], uv: [] });
+        const B = byTex.get(k);
+        const [a, b, c, e] = d.pts;
+        const [ua, ub, uc, ue] = d.uv;
+        B.pos.push(...a, ...b, ...c, ...a, ...c, ...e);
+        B.uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ue);
+      }
+      for (const { d, pos, uv } of byTex.values()) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.computeVertexNormals();
+        const dm = new THREE.MeshLambertMaterial({ map: decalTexture(d.tex), side: THREE.DoubleSide, ...(d.lamp ? { emissiveMap: decalTexture(d.glow || d.tex), emissive: 0x000000 } : {}) });
+        const m = new THREE.Mesh(geo, dm);
+        if (d.lamp) m.userData.lampMat = [dm, d.lamp];
+        if (tag) m.userData[tag] = true;
+        g.add(m);
+      }
       // Grille openings: the slatted grille photo, laid flat front-on (as on the car's own grille).
       if (polys.grille.length) {
         const pos = [];
@@ -259,7 +326,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       const s = shape.section((za + zb) / 2);
       for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
     }
-  } else if (t.sideSkirts && t.sideSkirts !== 'custom') {
+  } else if (t.sideSkirts && t.sideSkirts !== 'custom' && t.sideSkirts !== 'track') {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;

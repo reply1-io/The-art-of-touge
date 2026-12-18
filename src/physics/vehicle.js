@@ -202,15 +202,16 @@ export class Vehicle {
     // Less lock at speed, but the full lock comes back while the car is sliding so you can countersteer.
     const sliding = clamp((Math.abs(this.slideAngle) - 0.08) / 0.25, 0, 1);
     const falloff = t.steerSpeedFalloff * (1 - sliding) * clamp(Math.abs(fwdSpeed) / 38, 0, 1);
-    let lock = s.maxSteer * t.steering * (1 - falloff);
+    const feel = this.steerFeel ?? 1; // the Steering feel setting
+    let lock = s.maxSteer * t.steering * feel * (1 - falloff);
     // At speed, full steering asks for the angle where the front tyres grip hardest (the corner the
     // car can actually make, plus the tyre's peak slip angle) instead of scrubbing them sideways.
     if (!sliding || sliding < 1) {
       const tyreNow = TIRES[t.tire] || TIRES.street;
       const v = Math.abs(fwdSpeed);
       const rMin = (v * v) / (tyreNow.mu * (t.grip ?? 1) * G) + 0.01;
-      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.45;
-      lock = Math.min(lock, best + (s.maxSteer - best) * sliding);
+      const best = Math.atan(s.wheelbase / rMin) + tyreNow.peakAngle * 0.45; // (right at the front tyres' best angle: full steering turns as hard as the car can)
+      lock = Math.min(lock, (best + (s.maxSteer - best) * sliding) * Math.max(1, feel));
     }
     const wheelInput = clamp(input.steer, -1, 1);
     let target = -wheelInput * Math.min(lock, s.maxSteer * 1.2);
@@ -218,9 +219,25 @@ export class Vehicle {
       const yawRate = dot(angvel, axisY);
       const frontLateral = dot(linvel, axisX) + yawRate * s.frontAxleZ;
       const travel = clamp(Math.atan2(frontLateral, Math.abs(fwdSpeed)), -s.maxSteer, s.maxSteer);
+      // Countersteering a slide: the wheels point down the road the front is actually travelling
+      // (the slide angle) plus a little, not to full lock. A real driver dials in about as much
+      // countersteer as the slide; full lock on a small slide whips the car back the other way.
+      // For a moment after the slide is caught that still holds, so a countersteer held a beat
+      // too long eases the car straight instead of flicking it the other way.
+      if (sliding > 0.3 && Math.abs(travel) > 0.02) {
+        this.counterSign = Math.sign(travel);
+        this.slideMemory = 1;
+      } else this.slideMemory = Math.max(0, (this.slideMemory ?? 0) - dt / 0.7);
+      if (this.slideMemory > 0 && Math.sign(target) === this.counterSign) {
+        const tyreNow = TIRES[t.tire] || TIRES.street;
+        const recovering = Math.max(0, yawRate * this.counterSign); // (the car already swinging back straight: ease off, as a driver would)
+        const enough = Math.max(0, travel * this.counterSign - recovering * 0.3) + tyreNow.peakAngle * 0.6;
+        const capped = Math.min(Math.abs(target), enough);
+        target = this.counterSign * (capped + (Math.abs(target) - capped) * (1 - this.slideMemory));
+      }
       target += (1 - Math.abs(wheelInput)) * travel * 0.55;
     }
-    const rate = 5 * dt;
+    const rate = 5 * feel * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
     for (const w of this.wheels) {
@@ -302,7 +319,7 @@ export class Vehicle {
       }
     }
     // Spring, damper, bump stop and anti-roll bars.
-    const springOf = (w) => (t.coilovers ? (w.front ? t.springFront : t.springRear) : w.front ? 32000 : 30000);
+    const springOf = (w) => (t.coilovers ? (w.front ? t.springFront : t.springRear) : (s.springs ?? [32000, 30000])[w.front ? 0 : 1]);
     const cornerMass = s.mass / 4;
     for (const w of this.wheels) {
       if (!w.grounded) {
@@ -316,7 +333,10 @@ export class Vehicle {
       const c = 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
-      let f = k * w.compression + c * clamp(vel, -2.5, 2.5);
+      // Softer factory springs are preloaded so every car still sits at its own ride height
+      // (they move more in corners and under braking, not just sit lower).
+      const pre = t.coilovers ? 0 : (s.mass * G) / 4 - (k * (s.mass * G)) / 4 / (w.front ? 32000 : 30000);
+      let f = k * w.compression + pre + c * clamp(vel, -2.5, 2.5);
       if (w.compression > w.travel) {
         const into = w.compression - w.travel;
         // A rubber bump stop soaks up a hit rather than handing it back: it's heavily damped
@@ -342,8 +362,8 @@ export class Vehicle {
       w.scrape = Math.max(0, w.compression - w.travel - 0.025, -sill);
     }
     for (const [l, r, kArb] of [
-      [this.wheels[0], this.wheels[1], t.antiRollFront],
-      [this.wheels[2], this.wheels[3], t.antiRollRear],
+      [this.wheels[0], this.wheels[1], t.antiRollFront * (s.arbScale?.[0] ?? 1)],
+      [this.wheels[2], this.wheels[3], t.antiRollRear * (s.arbScale?.[1] ?? 1)],
     ]) {
       const d = kArb * (l.compression - r.compression);
       if (l.grounded) l.load = Math.max(0, l.load + d);
@@ -441,7 +461,7 @@ export class Vehicle {
         const sx = slipRatio / tyre.peakSlip;
         const sy = Math.tan(slipAngle) / Math.tan(tyre.peakAngle * ws.peakScale);
         const sMag = Math.hypot(sx, sy);
-        const loadSens = clamp(1 - 0.06 * (w.load / (cornerMass * G) - 1), 0.8, 1.1);
+        const loadSens = clamp(1 - 0.07 * (w.load / (cornerMass * G) - 1), 0.75, 1.12); // (a loaded tyre grips less per kg: weight transfer costs grip)
         let fx = 0;
         let fy = 0;
         if (sMag > 1e-6) {
@@ -576,8 +596,8 @@ export class Vehicle {
       const pitch = av.x * ax[0] + av.y * ax[1] + av.z * ax[2];
       const roll = av.x * az[0] + av.y * az[1] + av.z * az[2];
       const I = this.spec.inertia;
-      const tp = -pitch * I.x * 6;
-      const tr = -roll * I.z * 6;
+      const tp = -pitch * I.x * 2.5;
+      const tr = -roll * I.z * 2.5;
       b.addTorque({ x: ax[0] * tp + az[0] * tr, y: ax[1] * tp + az[1] * tr, z: ax[2] * tp + az[2] * tr }, true);
     }
   }

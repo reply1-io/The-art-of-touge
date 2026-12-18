@@ -128,6 +128,23 @@ function seatCar(model, spec, t, fake, lifted = false) {
   model.syncWheels(fake);
 }
 
+// Your last dyno pull for each car (so the next one can be compared with it).
+function loadLastPull(carId) {
+  try {
+    return JSON.parse(localStorage.getItem(`touge.dyno.${carId}`));
+  } catch {
+    return null;
+  }
+}
+function saveLastPull(carId, r) {
+  try {
+    const pts = r.pts.filter((p, i) => i % 2 === 0).map((p) => ({ rpm: p.rpm, nm: Math.round(p.nm * 10) / 10, hp: Math.round(p.hp * 10) / 10 }));
+    localStorage.setItem(`touge.dyno.${carId}`, JSON.stringify({ pts, peakHp: r.peakHp, peakNm: r.peakNm }));
+  } catch {
+    // (not kept)
+  }
+}
+
 export class Shop {
   constructor(el, tune, onChange, wallet) {
     this.el = el;
@@ -168,6 +185,7 @@ export class Shop {
 
   close() {
     this.revHeld = false;
+    this.pull = null;
     this.el.classList.add('hidden');
     document.body.classList.remove('in-shop');
     this.isOpen = false;
@@ -186,6 +204,7 @@ export class Shop {
   // Aim the camera at the car from where you have walked to, staying inside the workshop.
   update(dt) {
     this.car.updateFx(dt);
+    this.#stepPull(dt);
     this.table.userData.update?.(dt); // (the friends on the couch, the candle)
     const at = this.table.position;
     const target = new THREE.Vector3(at.x, 0.8, at.z + 0.1);
@@ -479,8 +498,8 @@ export class Shop {
         // (the Civic's custom front and rear pieces are a lip and a diffuser, not whole bumpers)
         this.#section('Front bumper', this.#chips('Front', 'frontLip', [...LIPS, ...(kit.includes('front') ? [['custom', rx7 ? 'Street lip' : lipKit ? 'Custom lip' : 'Custom bumper']] : []), ...(kit.includes('track') ? [['track', `${rx7 ? 'Custom bumper' : 'Track bumper'} +${DOWNFORCE.trackFront.lb} lb`]] : [])], t.frontLip || 'none'), ...colour(kitPiece(t.frontLip), 'frontColor')),
         this.#section('Side skirts', this.#chips('Side skirts', 'sideSkirts', [[false, 'Stock'], ['street', 'Street'], ...(kit.includes('side') ? [['custom', rx7 ? 'Street kit' : 'Custom']] : []), ...(kit.includes('track') ? [['track', rx7 ? 'Custom' : 'Track']] : [])], typeof t.sideSkirts === 'string' ? t.sideSkirts : false), ...colour(kitPiece(t.sideSkirts), 'sideColor')),
-        this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', rx7 ? 'Street diffuser' : lipKit ? 'Custom diffuser' : 'Custom bumper']] : []), ...(rx7 ? [['track', 'Custom bumper']] : [])], t.diffuser === 'custom' || t.diffuser === 'track' ? t.diffuser : false), ...colour(t.diffuser === 'custom' || t.diffuser === 'track', 'rearColor')),
-        ...(kit.includes('roof') ? [this.#section('Roof spoiler', this.#chips('Roof spoiler', 'roofWing', [['none', 'None'], ['custom', 'Roof spoiler']], t.roofWing || 'none'), ...colour(t.roofWing === 'custom', 'roofColor'))] : []),
+        this.#section(lipKit ? 'Rear diffuser' : 'Rear bumper', this.#chips('Rear', 'diffuser', [[false, 'Stock'], ...(kit.includes('rear') ? [['custom', rx7 ? 'Street diffuser' : lipKit ? 'Custom diffuser' : 'Custom bumper']] : []), ...(rx7 ? [['track', 'Custom bumper']] : CAR.id === 'f355' ? [['track', 'Track diffuser']] : [])], t.diffuser === 'custom' || t.diffuser === 'track' ? t.diffuser : false), ...colour(t.diffuser === 'custom' || t.diffuser === 'track', 'rearColor')),
+        ...(kit.includes('roof') ? [this.#section(CAR.id === 'f355' ? 'Roof' : 'Roof spoiler', this.#chips('Roof spoiler', 'roofWing', [['none', 'None'], ['custom', CAR.id === 'f355' ? 'Roof intake' : 'Roof spoiler']], t.roofWing || 'none'), ...colour(t.roofWing === 'custom', 'roofColor'))] : []),
         ...(kit.includes('lights') ? [this.#section('Headlights', this.#chips('Pop-ups', 'popups', [['stock', 'Stock'], ['sleepy', 'Sleepy']], t.popups || 'stock'))] : []),
         ...(kit.includes('mirrors') ? [this.#section('Mirrors', this.#chips('Mirrors', 'mirrors', [['stock', 'Stock'], ['custom', 'Aero'], ...(kit.includes('track') ? [['racing', 'Racing']] : [])], t.mirrors || 'stock'), ...colour(kitPiece(t.mirrors), 'mirrorColor'))] : []),
         ...(kit.includes('hood') ? [this.#section('Hood', this.#chips('Hood', 'hood', [['stock', 'Stock'], ['custom', lipKit ? 'Exhaust hood' : 'Custom']], t.hood || 'stock'), ...colour(t.hood === 'custom', 'hoodColor'))] : []),
@@ -978,12 +997,53 @@ export class Shop {
       d.querySelector('b').textContent = v;
       stats.append(d);
     }
-    box.append(stats, this.#hint(`Stock: ${Math.round(stock.peakHp.hp)} hp, ${Math.round(stock.peakNm.nm)} Nm (dashed lines). Turbo curves show full boost; on the road it takes a moment to build.`));
-    requestAnimationFrame(() => this.#drawDyno(c, now, stock));
+    // A pull on the rollers: the car runs up through the revs, flat out, and the graph draws as
+    // it goes, over your last pull (dotted) so you can see what the last change did.
+    const last = loadLastPull(CAR.id);
+    const run = document.createElement('button');
+    run.type = 'button';
+    run.className = 'dyno-run';
+    run.textContent = 'RUN DYNO';
+    const result = document.createElement('div');
+    result.className = 'dyno-result';
+    if (last) result.textContent = `Last pull: ${Math.round(last.peakHp.hp)} hp, ${Math.round(last.peakNm.nm)} Nm`;
+    run.addEventListener('click', () => {
+      if (this.pull) return;
+      this.onRev?.();
+      const top = now.pts.at(-1).rpm;
+      this.pull = { t: 0, dur: 2.2 + (top - 1500) / 2400, from: 1500, top, rpm: 1500, now, stock, last, canvas: c, result, button: run };
+      run.disabled = true;
+      result.textContent = 'Pulling...';
+    });
+    box.append(stats, run, result, this.#hint(`Dashed: stock (${Math.round(stock.peakHp.hp)} hp, ${Math.round(stock.peakNm.nm)} Nm). Dotted: your last pull. Turbo curves show full boost; on the road it takes a moment to build.`));
+    requestAnimationFrame(() => this.#drawDyno(c, now, stock, last));
     return box;
   }
 
-  #drawDyno(c, now, stock) {
+  // The dyno pull, each frame: revs climb, the drive wheels spin on the rollers, the graph draws.
+  #stepPull(dt) {
+    const P = this.pull;
+    if (!P) return;
+    P.t += dt;
+    const k = Math.min(1, P.t / P.dur);
+    P.rpm = P.from + (P.top - P.from) * k * (0.65 + 0.35 * k); // (quicker as it builds)
+    const fwd = CAR.drive === 'fwd';
+    for (const w of this.fake.wheels) if (w.front === fwd) w.angle -= ((P.rpm / 60) * 2 * Math.PI * dt) / 3.6;
+    this.car.syncWheels(this.fake);
+    if (P.canvas.isConnected) this.#drawDyno(P.canvas, P.now, P.stock, P.last, P.rpm);
+    if (k >= 1) {
+      const n = P.now;
+      const d = P.last ? Math.round(n.peakHp.hp - P.last.peakHp.hp) : null;
+      P.result.textContent =
+        `${Math.round(n.peakHp.hp)} hp @ ${n.peakHp.rpm}, ${Math.round(n.peakNm.nm)} Nm @ ${n.peakNm.rpm}` +
+        (d == null ? '' : d === 0 ? ' (same as last pull)' : ` (${d > 0 ? '+' : ''}${d} hp vs last pull)`);
+      saveLastPull(CAR.id, n);
+      P.button.disabled = false;
+      this.pull = null;
+    }
+  }
+
+  #drawDyno(c, now, stock, last = null, upTo = Infinity) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = c.clientWidth || 400;
     const H = c.clientHeight || 200;
@@ -1026,8 +1086,24 @@ export class Shop {
     };
     line(stock.pts, (p) => Yn(p.nm), 'rgba(120,200,255,0.45)', [5, 4], 0);
     line(stock.pts, (p) => Yh(p.hp), 'rgba(255,170,90,0.45)', [5, 4], 0);
-    line(now.pts, (p) => Yn(p.nm), '#78c8ff', [], 6);
-    line(now.pts, (p) => Yh(p.hp), '#ff8c1a', [], 8);
+    if (last?.pts) {
+      line(last.pts, (p) => Yn(p.nm), 'rgba(120,200,255,0.7)', [1.5, 3], 0);
+      line(last.pts, (p) => Yh(p.hp), 'rgba(255,170,90,0.7)', [1.5, 3], 0);
+    }
+    const shown = now.pts.filter((p) => p.rpm <= upTo);
+    if (shown.length > 1) {
+      line(shown, (p) => Yn(p.nm), '#78c8ff', [], 6);
+      line(shown, (p) => Yh(p.hp), '#ff8c1a', [], 8);
+    }
+    if (upTo < Infinity) {
+      // The needle: where the pull is now.
+      g.strokeStyle = 'rgba(255,255,255,0.6)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(X(upTo), pad.t);
+      g.lineTo(X(upTo), H - pad.b);
+      g.stroke();
+    }
     g.textAlign = 'left';
     g.fillStyle = '#78c8ff';
     g.fillText('Nm', 4, pad.t + 10);

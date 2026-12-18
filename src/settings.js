@@ -20,6 +20,8 @@ const DEFAULTS = {
   camera: 'chase', // 'chase' | 'locked' | 'cockpit' | 'bumper'
   sound: true,
   steering: 'buttons', // 'buttons' | 'slider'
+  steerFeel: 1, // how aggressive the steering is: 0.6 gentle .. 1.7 very sharp
+  ghost: true, // race a see-through ghost of your best timed run
   shifter: 'drag', // 'drag' | 'tap'
   vhs: true,
   picture: 'sharp', // 'sharp' | 'retro'
@@ -113,7 +115,7 @@ export function loadTuning() {
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
-  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : [];
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : [];
   // The time attack parts are gone from the shop (each car gets its own kit instead).
   if (out.frontLip === 'splitter') out.frontLip = 'none';
   if (out.sideSkirts === true) out.sideSkirts = false;
@@ -134,7 +136,7 @@ export function loadTuning() {
   }
   if (out.widebody === 'custom' && !kit.includes('fenders')) out.widebody = false;
   // The RX-7's custom rear bumper, roof spoiler and sleepy lights.
-  if (out.diffuser === 'track' && BASE_CAR.id !== 'rx7') out.diffuser = false;
+  if (out.diffuser === 'track' && BASE_CAR.id !== 'rx7' && BASE_CAR.id !== 'f355') out.diffuser = false;
   if (!kit.includes('roof')) out.roofWing = 'none';
   if (!kit.includes('lights')) out.popups = 'stock';
   return out;

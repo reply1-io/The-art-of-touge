@@ -156,7 +156,7 @@ export class Input {
     if (keyLeft || keyRight) target = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
     // Smoothing: thumb steering follows quickly, keys ramp in; both return to centre when let go.
     const keyboard = keyLeft || keyRight;
-    const rate = (this.steerPointer !== null ? 9 : keyboard ? 3.2 : 6) * dt;
+    const rate = (this.steerPointer !== null ? 9 : keyboard ? 3.2 : 6) * (this.steerFeel ?? 1) * dt;
     this.steerValue += clamp(target - this.steerValue, -rate, rate);
     if (this.knobEl) {
       const half = this.steerEl.clientWidth / 2 - 26;

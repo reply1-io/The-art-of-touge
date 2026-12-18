@@ -13,12 +13,14 @@ const E30 = {
   name: '1987 BMW 325i',
   blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
+  springs: [23500, 20500], // N/m per wheel, front / rear: about 1.4 Hz: soft, it leans and pitches
+  arbScale: [0.6, 0.15], // anti-roll bars against the base E30's, front / rear (a thin rear bar: the rear stays planted)
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
   // Centre of mass relative to the body origin (low, slightly forward).
   centerOfMass: { x: 0, y: -0.18, z: 0.1 }, // a little more nose-heavy with the long six
   // Principal moments of inertia (pitch about x, yaw about y, roll about z).
-  inertia: { x: 1650, y: 1950, z: 470 },
+  inertia: { x: 1650, y: 2350, z: 470 }, // (yaw: a real E30's, about 2,350 kg m2: it rotates, but not like a spinning top)
   dragArea: 0.66, // Cd 0.38 x 1.74 m2
   rollingResistance: 0.013,
 
@@ -93,9 +95,11 @@ const CIVIC = {
   tuneDefaults: { diff: 'open', brakeBias: 0.74, wheel: 'teardrop', rim: 14 },
   blurb: 'An overlooked, 2,200 lb, zippy hatchback: front-wheel drive with a five-speed manual, and a 1.6 L B16A DOHC VTEC four-cylinder under the hood that makes 158 hp and 111 lb-ft of torque and screams to 8,200 rpm.',
   mass: 1040, // the SiR (EF9): 990 kg, plus driver and fuel
+  springs: [25000, 22000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz, a stiff rear bar so the FWD car rotates
+  arbScale: [1.0, 1.4], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.8, y: 0.3, z: 1.98 },
   centerOfMass: { x: 0, y: -0.18, z: 0.28 }, // about 61% on the front wheels: engine and gearbox over them
-  inertia: { x: 1150, y: 1400, z: 380 },
+  inertia: { x: 1150, y: 1700, z: 380 },
   dragArea: 0.62, // Cd 0.35 x 1.77 m2
   wheelbase: 2.5,
   trackFront: 1.45,
@@ -161,9 +165,11 @@ const S13 = {
   blurb: 'A 2,600 lb legend of touge and drift culture, with a 2.0 L SR20DET turbo four making 205 hp and 203 lb-ft of torque and a 7,000 rpm redline.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60, wheel: 'teardrop' }, // its own K's alloys
   mass: 1240, // with driver and fuel
+  springs: [26500, 27000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
+  arbScale: [0.85, 0.85], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.81, y: 0.3, z: 2.2 },
   centerOfMass: { x: 0, y: -0.2, z: 0.05 }, // close to 50:50
-  inertia: { x: 1550, y: 1900, z: 430 },
+  inertia: { x: 1550, y: 2250, z: 430 },
   dragArea: 0.57, // Cd 0.33 x 1.73 m2
   wheelbase: 2.475,
   trackFront: 1.465,
@@ -231,8 +237,10 @@ const E30M3 = {
   trackRear: 1.424,
   wheelRadius: 0.304,
   mass: 1260,
+  springs: [30000, 31500], // N/m per wheel, front / rear: Evo-spec sport suspension, about 1.6 / 1.7 Hz
+  arbScale: [1.0, 0.95], // anti-roll bars against the base E30's, front / rear
   centerOfMass: { x: 0, y: -0.19, z: 0.05 },
-  inertia: { x: 1600, y: 1900, z: 470 },
+  inertia: { x: 1600, y: 2300, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   engine: {
     idleRpm: 945,
@@ -282,9 +290,11 @@ const RX7 = {
   blurb: 'A 2,700 lb, pop-up-headlight FC with a 1.3 L 13B two-rotor making 160 hp and 140 lb-ft: smooth, light and happy to rev to 7,500 rpm, with the rotary brap.',
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1300, // with driver and fuel
+  springs: [25000, 28000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
+  arbScale: [0.9, 0.85], // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
   centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
-  inertia: { x: 1500, y: 1800, z: 440 },
+  inertia: { x: 1500, y: 2150, z: 440 },
   dragArea: 0.53, // Cd 0.31 x 1.7 m2
   wheelbase: 2.28,
   trackFront: 1.467,
@@ -341,11 +351,13 @@ const F355 = {
   design: F355_BODY, // (its pop-up headlamps are a part of their own: render/aero.js)
   name: '1995 Ferrari F355',
   blurb: 'A mid-engined, 3,200 lb Berlinetta with a 3.5 L F129B V8: five valves a cylinder, 375 hp at 8,250 rpm, a gated six-speed and an 8,500 rpm redline.',
-  tuneDefaults: { diff: 'lsd', rim: 18, profile: 40 },
+  tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
+  springs: [36000, 41000], // N/m per wheel, front / rear: about 1.8 Hz: firm, it stays flat
+  arbScale: [1.1, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
   centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
-  inertia: { x: 1700, y: 1950, z: 480 },
+  inertia: { x: 1700, y: 2300, z: 480 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   wheelbase: 2.28,
   trackFront: 1.557,
@@ -688,27 +700,27 @@ export const TIRES = {
   drift: {
     name: 'Drift',
     blurb: 'Hard compound. Breaks loose easily and holds big, steady angles. The most controllable slide.',
-    mu: 0.9, peakAngle: 0.21, peakSlip: 0.17, slide: 0.94, falloff: 0.22, gravel: 0.8, grass: 0.65, grassNoise: 0.05,
+    mu: 0.84, peakAngle: 0.21, peakSlip: 0.17, slide: 0.94, falloff: 0.22, gravel: 0.8, grass: 0.65, grassNoise: 0.05,
   },
   stock: {
     name: 'Stock',
     blurb: 'Everyday 195/65 tyre. Modest grip that fades like a real road tyre when you push too hard.',
-    mu: 0.82, peakAngle: 0.12, peakSlip: 0.12, slide: 0.7, falloff: 1.0, gravel: 0.75, grass: 0.6, grassNoise: 0.08,
+    mu: 0.8, peakAngle: 0.13, peakSlip: 0.12, slide: 0.72, falloff: 0.8, gravel: 0.75, grass: 0.6, grassNoise: 0.08,
   },
   street: {
     name: 'Street',
     blurb: 'Sticky performance road tyre. Ideal for touge: grippy, but you can still build slip angle.',
-    mu: 1.13, peakAngle: 0.14, peakSlip: 0.14, slide: 0.84, falloff: 0.7, gravel: 0.72, grass: 0.55, grassNoise: 0.1,
+    mu: 0.98, peakAngle: 0.15, peakSlip: 0.14, slide: 0.86, falloff: 0.45, gravel: 0.72, grass: 0.55, grassNoise: 0.1,
   },
   semi: {
     name: 'Semi-slick',
     blurb: 'Near-race rubber. Huge grip that almost never lets go on asphalt, but nervous and unpredictable on grass.',
-    mu: 1.42, peakAngle: 0.11, peakSlip: 0.11, slide: 0.8, falloff: 1.4, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
+    mu: 1.24, peakAngle: 0.13, peakSlip: 0.11, slide: 0.88, falloff: 0.6, gravel: 0.58, grass: 0.32, grassNoise: 0.45,
   },
   race: {
     name: 'Race slick',
     blurb: 'GT3-style slick: enormous grip (about 1.7 g in a corner), peaks at a small slip angle and drops off past it. Useless on grass.',
-    mu: 1.75, peakAngle: 0.12, peakSlip: 0.12, slide: 0.84, falloff: 1.1, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
+    mu: 1.55, peakAngle: 0.12, peakSlip: 0.12, slide: 0.88, falloff: 0.65, gravel: 0.5, grass: 0.28, grassNoise: 0.5,
   },
 };
 
@@ -952,12 +964,14 @@ export const WHEELS = {
   teardrop: { name: 'Honda teardrop', blurb: 'The EF Civic Si\'s own 14-inch alloys: eight teardrop holes round a flat silver face.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/teardrop.png', colors: { silver: 'wheels/teardrop.png' } },
   e88: { name: 'BBS E88', blurb: 'Two-piece forged mesh: twenty Y spokes in a deep, polished stepped lip. The motorsport classic.', face: '#c9cbce', lip: '#e2e4e8', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/e88_silver.png', colors: { silver: 'wheels/e88_silver.png', gold: 'wheels/e88_gold.png', bronze: 'wheels/e88_bronze.png', black: 'wheels/e88_black.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
+  f355: { name: 'F355 five-spoke', blurb: "The F355's own 18-inch five-spoke alloys: wide, curving spokes round a flat centre. Silver from the factory, or white or black.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/f355.png', colors: { silver: 'wheels/f355_silver.png', white: 'wheels/f355_white.png', black: 'wheels/f355_black.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
 const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
 };
@@ -967,6 +981,7 @@ export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
     if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }
   return out;
@@ -978,6 +993,7 @@ export const wheelName = (carId, id) => (wheelsFor(carId)[id] || WHEELS[id] || W
 // listed is how it comes from the factory.
 export const WHEEL_COLORS = {
   silver: ['Silver', '#c9ccd1'],
+  white: ['White', '#eceef0'],
   gunmetal: ['Gunmetal', '#5c5f63'],
   black: ['Black', '#2c2d31'],
   gold: ['Gold', '#d4a843'],
