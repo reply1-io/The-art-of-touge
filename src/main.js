@@ -22,6 +22,7 @@ import { CarAudio } from './audio/carAudio.js';
 import { ExhaustEvents } from './audio/exhaust.js';
 import { DriftScore } from './game/drift.js';
 import { Race } from './game/race.js';
+import { SoloGhost } from './game/soloGhost.js';
 import { Traffic, TRAFFIC_COUNT } from './game/traffic.js';
 import { RIVALS } from './game/rivals.js';
 import { CAREER, careerState, beatRival } from './game/career.js';
@@ -262,6 +263,13 @@ let shadow;
 let mountain;
 let barrier;
 const run = { phase: 'ready', time: 0, best: null, hint: -1 };
+let soloGhost = null;
+// The HUD's ahead / behind against the ghost, on a timed Solo Drive run.
+function soloHud() {
+  if (run.phase !== 'running' || !soloGhost?.on) return null;
+  const delta = soloGhost.delta(run.time, roadQ.s ?? 0);
+  return delta == null ? null : { delta };
+}
 const roadQ = {};
 let lastGear = null;
 let shifter;
@@ -329,7 +337,7 @@ function renderChoices() {
           ? [['off', 'No traffic'], ['light', 'Light traffic'], ['heavy', 'Heavy traffic']]
           : key === 'picture'
           ? [['sharp', 'Sharp'], ['retro', 'Retro pixels']]
-          : key === 'sound' || key === 'vhs'
+          : key === 'sound' || key === 'vhs' || key === 'ghost'
           ? [[true, 'On'], [false, 'Off']]
           : key === 'steering'
             ? [['buttons', 'Buttons'], ['slider', 'Slider']]
@@ -399,6 +407,7 @@ function applySettings() {
   pausedFrameDrawn = false; // redraw the frozen picture with the new look
   $('vhs').classList.toggle('off', !settings.vhs);
   $('controls').dataset.steering = settings.steering;
+  if (soloGhost) soloGhost.on = settings.ghost !== false;
   // How aggressive the steering is: how far and how fast the front wheels turn.
   if (vehicle) vehicle.steerFeel = settings.steerFeel ?? 1;
   input.steerFeel = settings.steerFeel ?? 1;
@@ -1741,16 +1750,18 @@ function updateRun(dt) {
   if (run.phase === 'ready' && roadQ.s >= start && roadQ.s < start + 20) {
     run.phase = 'running';
     run.time = 0;
-    toast('GO!', 1);
+    soloGhost?.start();
+    toast(soloGhost?.best != null && soloGhost.on ? `GO! GHOST: ${formatTime(soloGhost.best)}` : 'GO!', 1.5);
   } else if (run.phase === 'running') {
     run.time += dt;
+    soloGhost?.record(dt, run.time, vehicle.body, roadQ.s);
     if (roadQ.s >= finish) {
       run.phase = 'finished';
-      const best = run.best == null || run.time < run.best;
+      const best = soloGhost ? soloGhost.finish(run.time) : run.best == null || run.time < run.best;
       if (best) run.best = run.time;
       toast(`${best ? 'NEW BEST ' : 'FINISH '}${formatTime(run.time)}`, 4);
     }
-  }
+  } else soloGhost?.stop();
 }
 
 // ---------- The wet road under each tyre: paint and puddles ----------
@@ -2539,6 +2550,7 @@ function frame(now) {
   carModel.syncWheels(vehicle);
   carModel.updateRoll(active ? dt : 0, vehicle.body.linvel(), !!tune.coilovers);
   race.render(dt, alpha, timePreset.lights);
+  if (run.phase === 'running' && !race.active) soloGhost?.render(run.time);
   debris?.update(dt);
   {
     // Close behind a street driver: it's on.
@@ -2610,8 +2622,8 @@ function frame(now) {
           running: vehicle.engine.running,
           needClutchToStart: tr.mode === 'manual' && !tr.sequential && tr.gear !== 0,
           lapTime: race.active ? race.hud().time : run.time,
-          bestTime: race.active ? race.record?.best ?? null : run.best,
-          race: race.hud(),
+          bestTime: race.active ? race.record?.best ?? null : soloGhost?.best ?? run.best,
+          race: race.active ? race.hud() : soloHud(),
           boost: tune.turbo && tune.turbo !== 'none' ? vehicle.engine.boost : null,
           drift: drift.display,
           fps,
@@ -2673,6 +2685,9 @@ async function boot() {
   online = new Online(scene, world, RAPIER);
   traffic = new Traffic(scene, world, RAPIER);
   race = new Race({ scene, world, mountain, roadId: stageRoadId(), wallet, toast, look: () => lookOf(tune), tune: () => tune });
+  // Solo Drive's ghost: your best timed run on this road in this car.
+  soloGhost = new SoloGhost(scene, `${stageRoadId()}|${CAR.id}`, () => lookOf(tune));
+  soloGhost.on = settings.ghost !== false;
   race.onFinish = showResults;
   run.best = race.record?.best ?? null;
   setupOnline();
@@ -2720,7 +2735,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get soloGhost() { return soloGhost; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

@@ -44,7 +44,7 @@ function saveRecords(r) {
 }
 
 // A see-through copy of the car for the ghost.
-function ghostModel(look) {
+export function ghostModel(look) {
   const m = new CarModel(CAR);
   m.applySetup({ ...TUNABLE_DEFAULTS, ...look });
   m.root.traverse((o) => {

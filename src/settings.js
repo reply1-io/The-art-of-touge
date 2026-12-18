@@ -21,6 +21,7 @@ const DEFAULTS = {
   sound: true,
   steering: 'buttons', // 'buttons' | 'slider'
   steerFeel: 1, // how aggressive the steering is: 0.6 gentle .. 1.7 very sharp
+  ghost: true, // race a see-through ghost of your best timed run
   shifter: 'drag', // 'drag' | 'tap'
   vhs: true,
   picture: 'sharp', // 'sharp' | 'retro'
