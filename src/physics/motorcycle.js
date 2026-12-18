@@ -375,7 +375,11 @@ export class Motorcycle {
     // (a rider feels the front getting light and keeps a little in hand)
     const over = this.gripOverPrev ?? 0;
     if (over > 0.85) leanTarget = Math.sign(leanTarget) * Math.min(Math.abs(leanTarget), Math.atan((Math.abs(Math.tan(this.lean)) * 0.85) / over));
-    const ctlRate = clamp(2.4 - 0.03 * sp, 1.0, 2.4) * Math.sqrt(feel);
+    const ctlRate = clamp(4.2 - 0.05 * sp, 2.2, 4.2) * Math.sqrt(feel);
+    // How hard the tyres can stop a roll at the lean he's heading for: what's left of their grip
+    // there after holding the lean. He starts easing off early enough to stop on it.
+    const tgtAbs = Math.min(Math.abs(leanTarget), 1.2);
+    const stopRoll = Math.max(4, (m * h * G * (mu * 0.85 * Math.cos(tgtAbs) - Math.sin(tgtAbs))) / s.rollInertia);
     // He hangs off the inside as the bike leans: the bike stays more upright for the same turn.
     this.hang += (clamp(this.lean / 0.6, -1, 1) * s.hangOff - this.hang) * Math.min(1, dt * 4);
 
@@ -467,12 +471,12 @@ export class Motorcycle {
       // (rolling further in, near the front's limit, he goes gently: there's no grip left to stop
       // a fast roll with)
       const inward = Math.sign(err) === Math.sign(this.lean);
-      const margin = inward ? clamp((1 - (this.gripOverPrev ?? 0)) / 0.35, 0.12, 1) : 1;
-      const rateWant = Math.sign(err) * Math.min(ctlRate * margin, Math.sqrt(2 * 2 * margin * Math.abs(err)), Math.abs(err) * 6);
-      const want = (rateWant - this.leanRate) * 12;
+      const margin = inward ? clamp((1.05 - (this.gripOverPrev ?? 0)) / 0.25, 0.25, 1) : 1;
+      const rateWant = Math.sign(err) * Math.min(ctlRate * margin, Math.sqrt(2 * stopRoll * Math.abs(err)), Math.abs(err) * 12);
+      const want = (rateWant - this.leanRate) * 20;
       const uC = Math.max(Math.abs(u), 3);
       // (at a crawl there's no countersteering: he just turns the bars where he wants to go)
-      const bars = clamp((-1 * (s.rollInertia * L * want)) / (m * h * uC * uC), -0.3, 0.3) * clamp((Math.abs(u) - 2) / 3, 0, 1);
+      const bars = clamp((-1.6 * (s.rollInertia * L * want)) / (m * h * uC * uC), -0.3, 0.3) * clamp((Math.abs(u) - 2) / 3, 0, 1);
       let delta = clamp(selfSteer + bars, -s.maxSteer, s.maxSteer);
       // Steering the front past the angle where it grips hardest only makes it slide: the front
       // goes light in the bars and won't turn further (the rider feels that and stops there).
@@ -562,7 +566,11 @@ export class Motorcycle {
         if (brake < 0.3 && frontOver > 0.97 && Math.abs(u) > 3 && Math.sign(phys) === Math.sign(this.lean)) phys = clamp(want, -6, 6);
         const wl = grounded ? 7 : 3;
         const slow = wl * wl * ((grounded ? 0.25 : 1) * leanTarget - this.lean) - 2 * 0.9 * wl * this.leanRate;
-        this.leanRate += (dynR * phys + (1 - dynR) * slow) * hs;
+        // The rider throwing his body across from one side to the other (body English) rolls
+        // the bike too, without waiting on the tyres: what makes a quick flick possible.
+        // (but with the front tucking under hard braking, nothing he does with his body saves it)
+        const body = brake > 0.3 && frontOver > 1.02 ? 0 : clamp(want * 0.6, -8, 8) * dynR;
+        this.leanRate += (dynR * phys + (1 - dynR) * slow + body) * hs;
         this.lean += this.leanRate * hs;
       }
       axAvg += fxB / m / SUBSTEPS;
