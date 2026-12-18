@@ -371,9 +371,19 @@ export class Motorcycle {
     // the bars steers the front the other way for a moment, the tyres run out from under the bike
     // and it falls into the lean; then the front turns into the corner.
     let leanTarget = steerIn * s.maxLean;
+    // Gas mid-corner stands the bike up and straightens the line (the drive pushes it upright and
+    // the rider goes with it). Not at full lock: there he holds it down, and full gas spins the
+    // rear and slides it out instead.
+    {
+      const hold = Math.abs(steerIn) ** 4;
+      const gas = this.throttlePedal * clamp((this.u - 3) / 6, 0, 1);
+      leanTarget *= 1 - 0.55 * gas * (1 - hold);
+    }
     // Asking a light front for more than it has, he stands it up a little and runs wide.
     // (a rider feels the front getting light and keeps a little in hand)
-    const over = this.gripOverPrev ?? 0;
+    // (at full lock on the gas he holds it down regardless of the light front: the rear goes)
+    const fullLockGas = Math.abs(steerIn) > 0.9 && this.throttlePedal > 0.5;
+    const over = fullLockGas ? (this.rearOverPrev ?? 0) : (this.gripOverPrev ?? 0);
     if (over > 0.85) leanTarget = Math.sign(leanTarget) * Math.min(Math.abs(leanTarget), Math.atan((Math.abs(Math.tan(this.lean)) * 0.85) / over));
     const ctlRate = clamp(4.2 - 0.05 * sp, 2.2, 4.2) * Math.sqrt(feel);
     // How hard the tyres can stop a roll at the lean he's heading for: what's left of their grip
@@ -500,13 +510,17 @@ export class Motorcycle {
       // Rear: the drive (or engine braking / rear brake) and cornering share its grip.
       const ground = Math.max(Math.abs(u), 2);
       srR = (this.rear.omega * rr - u) / ground;
-      const sx = srR / PEAK_SLIP;
+      // (leaned over, the rear rides on the edge of its tread: it takes less drive before it
+      // spins up and steps out)
+      const edge = 1 - 0.6 * Math.abs(Math.sin(this.lean));
+      const sx = srR > 0 ? srR / PEAK_SLIP / edge : srR / PEAK_SLIP;
       const sy = Math.tan(aR) / Math.tan(PEAK_ANGLE);
       const sm = Math.hypot(sx, sy);
       if (sm > 1e-6 && capR > 0) {
         const f = capR * curve(sm);
         fxR = (f * sx) / sm;
         fyR = (f * sy) / sm;
+        if (fxR > 0) fxR *= edge; // (and gives less drive once it does)
       } else fxR = fyR = 0;
       // A tyre cannot push harder than it takes to stop its own slip in this sub-step.
       const fxMax = (Math.abs(this.rear.omega * rr - u) * Ir) / (rr * rr * hs);
@@ -627,6 +641,7 @@ export class Motorcycle {
 
     this.frontOverPrev = frontOver;
     this.gripOverPrev = Math.max(frontOver, rearOver);
+    this.rearOverPrev = rearOver;
 
     // ---- Stoppie: hard braking lifting the rear about the front contact (weight forward helps) ----
     {
@@ -661,7 +676,8 @@ export class Motorcycle {
       } else {
         // Asking a light front (on the throttle, or just too much lean) for more than it has: you
         // run wide as the bike stands itself up a little; keep forcing it and the front goes.
-        if (frontOver > 1.4) this.tuck += dt * Math.min(1, (frontOver - 1.4) * 1.5);
+        // (a front gone light from the drive just won't turn: no tuck from that)
+        if (frontOver > 1.4 && this.throttlePedal < 0.5) this.tuck += dt * Math.min(1, (frontOver - 1.4) * 1.5);
       }
     } else this.tuck = Math.max(0, this.tuck - dt * 1.5);
     if (this.tuck > 0.4) {
