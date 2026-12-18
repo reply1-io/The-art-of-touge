@@ -211,7 +211,7 @@ function frame(now) {
       if (script.done != null) { want = 0; if (script.t > script.done + 3) { script = null; gear = 0; } }
     }
     if (!held && !script) gear = 0;
-    thrIn += (want - thrIn) * Math.min(1, dt * 14);
+    thrIn += (want - thrIn) * Math.min(1, dt * (want < thrIn ? 45 : 14)); // a lift is quick
     if (rpm >= E.redline) cut = Math.max(cut, 0.02);
     const cutting = cut >= dt * 0.5; cut = Math.max(0, cut - dt);
     const thr = cutting ? 0 : thrIn;

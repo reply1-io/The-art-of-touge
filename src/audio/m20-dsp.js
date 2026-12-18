@@ -628,7 +628,11 @@ export class M20Dsp {
     const r = this.rpmS, Z = t.turbo ? TURBOS[t.turboSize] || TURBOS.small : TURBOS[this.E.factoryTurbo] || TURBOS.small;
     // a lift only counts once the throttle stays shut a moment: rev-limiter cuts (about
     // 0.07 s) keep the boost, a real lift or a gear change (0.2 s or more) lets it go
-    T.closedT = c.throttle < 0.15 ? (T.closedT || 0) + dt : 0;
+    // closed, or on its way there (a pedal easing shut, below 85% and falling): the lift starts
+    // as the foot comes off, not once the throttle has finished closing
+    const falling = c.throttle < 0.85 && c.throttle < (T.prevThr ?? 0) - 1e-4;
+    T.prevThr = c.throttle;
+    T.closedT = c.throttle < 0.15 || (falling && T.closedT > 0) || (falling && T.armed) ? (T.closedT || 0) + dt : 0;
     if (c.throttle >= 0.15) T.lastThr = c.throttle;
     const th = T.closedT > 0 && T.closedT < 0.09 ? (T.lastThr || 0) : c.throttle;
     if (typeof t.boost === 'number') {
@@ -644,7 +648,9 @@ export class M20Dsp {
     T.Z = Z;
     // lift-off with boost: compressor flutter, or a factory bypass valve's soft poof
     if (th > 0.5) T.armed = true;
-    if (T.armed && T.closedT >= 0.09) {
+    // a lift counts after 20 ms off the gas, or 90 ms while the rev limiter is cutting (its cuts
+    // are shorter than that, so they never set it off)
+    if (T.armed && T.closedT >= (t.cut ? 0.09 : 0.02)) {
       T.armed = false;
       if (T.boost > 0.15 && fitted && Z.lift === 'bov') {
         // a blow-off valve: the boost vents to the air, harder the more there was
