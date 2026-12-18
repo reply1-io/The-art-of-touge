@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 
 const GROUND = -0.62;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const COL = {
   white: 0xf2f0ea, // Ross White
   blue: 0x1d3c8f, // Seychelle Blue
@@ -233,74 +234,91 @@ export class BikeModel {
     this.flameLife = 0;
   }
 
+  // The rider: one of the friends from the garage couch (blue tee with the yellow logo, navy
+  // jeans, white trainers, brown hair), blocky like them, face and all.
   #buildRider() {
+    const LOOK = { skin: 0xd2a07a, shirt: 0x2f5a8a, pants: 0x2a3550, shoes: 0xe8e8e8, hair: 0x3a2412, logo: 0xf2c51e };
     const root = new THREE.Group(); // at the hips, on the seat
-    root.position.set(0, 0.27, -0.3);
+    root.scale.setScalar(0.86);
+    const inner = new THREE.Group();
+    root.add(inner);
     const torso = new THREE.Group();
-    root.add(torso);
-    // Leathers: red and white with blue panels.
-    box(torso, 0.34, 0.5, 0.22, COL.leatherWhite, 0, 0.25, 0);
-    box(torso, 0.35, 0.18, 0.23, COL.leatherRed, 0, 0.36, 0);
-    box(torso, 0.35, 0.06, 0.23, COL.leatherBlue, 0, 0.12, 0);
-    box(torso, 0.14, 0.12, 0.1, COL.leatherWhite, 0, 0.42, -0.14); // the hump on the back
+    torso.position.set(0, 0.06, 0);
+    inner.add(torso);
+    box(torso, 0.4, 0.5, 0.23, LOOK.shirt, 0, 0.27, -0.02);
+    box(torso, 0.41, 0.06, 0.24, 0x2a2420, 0, 0.03, -0.02); // belt line
+    box(torso, 0.1, 0.1, 0.01, LOOK.logo, -0.08, 0.38, 0.095); // the logo
+    box(torso, 0.16, 0.04, 0.02, LOOK.shirt + 0x101010, 0, 0.52, 0.09); // collar
+    // Head: neck, face, ears, nose, hair, eyes, brows and a grin.
     const head = new THREE.Group();
-    head.position.set(0, 0.58, 0.02);
+    head.position.set(0, 0.55, 0);
     torso.add(head);
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), mat(COL.white));
-    head.add(helmet);
-    box(head, 0.2, 0.03, 0.2, COL.red, 0, 0.05, 0); // helmet stripe
-    box(head, 0.2, 0.07, 0.05, COL.visor, 0, 0.0, 0.12);
-    // Arms reach forward-down to the clip-ons.
+    box(head, 0.09, 0.07, 0.09, LOOK.skin, 0, 0.03, 0);
+    box(head, 0.23, 0.25, 0.23, LOOK.skin, 0, 0.18, 0);
+    for (const ex of [-0.12, 0.12]) box(head, 0.03, 0.06, 0.05, LOOK.skin, ex, 0.17, 0);
+    box(head, 0.04, 0.05, 0.04, LOOK.skin, 0, 0.15, 0.125);
+    box(head, 0.25, 0.07, 0.25, LOOK.hair, 0, 0.32, -0.005);
+    for (let k = 0; k < 4; k++) box(head, 0.05, 0.06, 0.05, LOOK.hair, -0.08 + k * 0.055, 0.37, 0.04 - (k % 2) * 0.05); // tufts
+    box(head, 0.245, 0.17, 0.05, LOOK.hair, 0, 0.23, -0.115);
+    for (const ex of [-0.055, 0.055]) {
+      box(head, 0.045, 0.03, 0.005, 0xf6f3ee, ex, 0.2, 0.116);
+      box(head, 0.02, 0.025, 0.006, 0x1a1410, ex, 0.2, 0.118);
+      box(head, 0.06, 0.015, 0.01, LOOK.hair, ex, 0.245, 0.118); // brows
+    }
+    box(head, 0.09, 0.025, 0.01, 0x4a1a18, 0, 0.1, 0.118); // mouth
+    // Arms: short sleeves, then bare forearms to the bars (a watch on the left wrist).
     const arms = [];
-    for (const x of [0.17, -0.17]) {
+    for (const x of [0.245, -0.245]) {
       const upper = new THREE.Group();
-      upper.position.set(x, 0.44, 0);
+      upper.position.set(x, 0.47, 0);
       torso.add(upper);
-      box(upper, 0.1, 0.1, 0.3, COL.leatherRed, 0, 0, 0.15);
+      box(upper, 0.11, 0.11, 0.28, LOOK.shirt, 0, 0, 0.13);
       const lower = new THREE.Group();
-      lower.position.set(0, 0, 0.3);
+      lower.position.set(0, 0, 0.27);
       upper.add(lower);
-      box(lower, 0.09, 0.09, 0.28, COL.leatherWhite, 0, 0, 0.14);
-      box(lower, 0.08, 0.08, 0.08, COL.boot, 0, 0, 0.3); // glove
+      box(lower, 0.1, 0.1, 0.24, LOOK.skin, 0, 0, 0.12);
+      if (x > 0) box(lower, 0.105, 0.105, 0.03, 0x222222, 0, 0, 0.2); // watch
+      box(lower, 0.09, 0.07, 0.09, LOOK.skin, 0, 0, 0.28); // hand
       arms.push({ upper, lower, x });
     }
-    // Legs: thigh along the tank, knee out, shin back to the peg.
+    // Legs: jeans along the tank, knee out, shins back to the pegs, white trainers.
     const legs = [];
-    for (const x of [0.15, -0.15]) {
+    for (const x of [0.1, -0.1]) {
       const thigh = new THREE.Group();
-      thigh.position.set(x, 0.02, 0.0);
-      root.add(thigh);
-      box(thigh, 0.13, 0.13, 0.4, COL.leatherBlue, 0, 0, 0.2);
+      thigh.position.set(x, 0.02, 0);
+      inner.add(thigh);
+      box(thigh, 0.14, 0.14, 0.42, LOOK.pants, 0, 0, 0.2);
       const shin = new THREE.Group();
       shin.position.set(0, 0, 0.4);
       thigh.add(shin);
-      box(shin, 0.11, 0.11, 0.38, COL.leatherWhite, 0, 0, 0.19);
-      box(shin, 0.1, 0.12, 0.16, COL.boot, 0, -0.03, 0.38);
-      // Knee slider.
-      box(shin, 0.03, 0.08, 0.08, COL.black, Math.sign(x) * 0.06, 0, 0.02);
+      box(shin, 0.13, 0.13, 0.4, LOOK.pants, 0, 0, 0.2);
+      box(shin, 0.135, 0.135, 0.04, 0xf2f2f2, 0, 0, 0.4); // sock
+      box(shin, 0.14, 0.26, 0.08, LOOK.shoes, 0, -0.05, 0.45);
+      box(shin, 0.145, 0.27, 0.02, 0xf4f4f4, 0, -0.05, 0.495); // sole
       legs.push({ thigh, shin, x });
     }
-    const r = { root, torso, head, arms, legs, tuck: 0.3, hang: 0 };
-    this.#pose(r, 0.3, 0);
+    const r = { root, inner, torso, head, arms, legs, tuck: 0.3, hang: 0, weight: 0 };
+    this.#pose(r, 0.3, 0, 0);
     return r;
   }
 
-  // tuck 0 (sitting up) .. 1 (flat on the tank); hang -1 (off the right) .. +1 (off the left).
-  #pose(r, tuck, hang) {
-    const lean = 0.55 + tuck * 0.55; // forward, from upright
+  // tuck 0 (sitting up) .. 1 (down behind the screen); hang -1 (off the right) .. +1 (off the
+  // left); weight -1 (back over the tail) .. +1 (forward over the bars).
+  #pose(r, tuck, hang, weight) {
+    const lean = clamp(0.5 + tuck * 0.45 + weight * 0.35, 0.05, 1.25); // forward, from upright
     r.torso.rotation.set(lean, 0, 0);
-    r.head.rotation.set(-lean + 0.15, -hang * 0.15, 0);
+    r.head.rotation.set(-lean + 0.2, -hang * 0.2, 0);
     for (const a of r.arms) {
-      a.upper.rotation.set(-(lean - 0.5), 0, 0);
-      a.lower.rotation.set(0.25, 0, 0);
+      // Reaching for the bars: the further back he sits, the straighter the arms.
+      a.upper.rotation.set(-(lean - 0.55) - weight * 0.1, -Math.sign(a.x) * 0.12, 0);
+      a.lower.rotation.set(0.3 + weight * 0.35, 0, 0);
     }
     for (const l of r.legs) {
-      // The inside knee comes out when hanging off.
       const inside = Math.sign(l.x) === Math.sign(hang) ? Math.abs(hang) : 0;
-      l.thigh.rotation.set(0.45, Math.sign(l.x) * (0.1 + inside * 0.6), 0);
-      l.shin.rotation.set(2.05 - inside * 0.35, 0, 0);
+      l.thigh.rotation.set(0.4 + weight * 0.15, Math.sign(l.x) * (0.1 + inside * 0.6), 0);
+      l.shin.rotation.set(2.05 - inside * 0.35 + weight * 0.2, 0, 0);
     }
-    r.root.position.set(hang * 0.16, 0.27 + Math.abs(hang) * 0.02, -0.3 + tuck * 0.04);
+    r.root.position.set(hang * 0.16, 0.25 + Math.abs(hang) * 0.02 + Math.max(0, weight) * 0.06, -0.32 + tuck * 0.04 + weight * 0.16);
     r.root.rotation.set(0, 0, -hang * 0.28);
   }
 
@@ -314,7 +332,6 @@ export class BikeModel {
     this.interior = on;
     this.rider.head.visible = !on;
     for (const o of this.rider.torso.children) if (o.isMesh) o.visible = !on;
-    for (const l of this.rider.legs) l.thigh.visible = !on;
   }
   setPopupsHidden() {}
   setPopupsUp() {}
@@ -359,11 +376,13 @@ export class BikeModel {
     const hangTo = Math.max(-1, Math.min(1, -lean / 0.6)); // leaning right (+): hang off the right (-x)
     r.tuck += (tuckTo - r.tuck) * 0.08;
     r.hang += (hangTo - r.hang) * 0.15;
-    this.#pose(r, r.tuck, r.hang);
+    r.weight += ((v.riderY ?? 0) - r.weight) * 0.3;
+    this.#pose(r, r.tuck, r.hang, r.weight);
   }
 
   #poseCrash(r, k) {
     // Arms and legs flung out: a rag doll.
+    r.root.scale.setScalar(0.86);
     r.torso.rotation.set(0.2, 0, 0);
     r.head.rotation.set(-0.2, 0, 0);
     for (const a of r.arms) {

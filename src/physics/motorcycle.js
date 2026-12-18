@@ -32,16 +32,16 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 // Peak tyre grip (friction) on dry asphalt for each compound in the tuning shop. Sport-bike tyres
 // grip more than car tyres: about 46-55 degrees of lean before they let go.
 export const BIKE_TYRES = { drift: 0.95, stock: 1.05, street: 1.15, semi: 1.28, race: 1.42 };
-const PEAK_ANGLE = 0.07; // slip angle (rad) where a bike tyre grips hardest
+const PEAK_ANGLE = 0.09; // slip angle (rad) where a bike tyre grips hardest
 const PEAK_SLIP = 0.1; // slip ratio for peak drive / braking
-const SLIDE = 0.78; // grip left once fully sliding
+const SLIDE = 0.86; // grip left once fully sliding (it lets go gently: slides you can hold)
 
 // Normalised tyre curve: rises to 1 at x = 1, then falls toward SLIDE.
 function curve(x) {
   const a = Math.abs(x);
   if (a <= 1) return 2 * a - a * a;
   const e = a - 1;
-  return SLIDE + (1 - SLIDE) * Math.exp(-e * e * 0.6);
+  return SLIDE + (1 - SLIDE) * Math.exp(-e * e * 0.3);
 }
 
 // Quaternion helpers ({x,y,z,w} objects).
@@ -122,6 +122,10 @@ export class Motorcycle {
     this.r = 0; // yaw rate, + = turning right
     this.vy = 0;
     this.lean = 0; // + = leaning right
+    this.riderX = 0;
+    this.riderY = 0; // the rider's weight: + forward, - back
+    this.airPitch = 0; // nose-up angle in the air
+    this.airPitchRate = 0;
     this.leanRate = 0;
     this.pitch = 0; // the ground's slope under the bike (+ = nose down)
     this.dive = 0; // fork dive / squat (visual pitch)
@@ -271,7 +275,7 @@ export class Motorcycle {
     // Hit something solid (a rail, a wall, a car): a hard knock throws you off.
     if (this.lastVel && !this.crash) {
       const dv = Math.hypot(vel.x - this.lastVel[0], vel.z - this.lastVel[2]);
-      if (dv > 5.5) this.#startCrash('hit');
+      if (dv > 7) this.#startCrash('hit');
     }
     if (this.crash) {
       this.#stepCrash(dt, input);
@@ -310,8 +314,12 @@ export class Motorcycle {
     const wasAir = this.airborne;
     this.airborne = N <= 0 && pen < -rest;
     if (wasAir && !this.airborne) {
-      // Landing leaned over, nose or tail high, or very hard: you go down.
-      if (Math.abs(this.lean) > 0.75 || this.wheelie > 0.5 || relV < -9) {
+      // Landing leaned over, too far nose- or tail-first for the ground, or very hard: you go down.
+      // Matched to the landing's slope, the suspension soaks it up.
+      const gp = gF && gR ? -Math.atan2(gF.y - gR.y, L) : 0;
+      const off = this.pitch - gp; // + = nose down against the slope
+      this.dive = clamp(-relV * 0.012, -0.08, 0.08);
+      if (Math.abs(this.lean) > 0.8 || off > 0.5 || off < -0.7 || relV < -12) {
         this.contact = [c[0], groundY, c[2]];
         this.#startCrash('lowside');
         return;
@@ -324,7 +332,11 @@ export class Motorcycle {
       this.vy = Math.max(this.vy, vyGround);
     }
     this.load = N / (m * G); // 1 on a flat road; light over a crest, heavy in a dip
-    if (gF && gR && !this.airborne) this.pitch += (-Math.atan2(gF.y - gR.y, L) - this.pitch) * Math.min(1, dt * 25);
+    if (gF && gR && !this.airborne) {
+      const p0 = this.pitch;
+      this.pitch += (-Math.atan2(gF.y - gR.y, L) - this.pitch) * Math.min(1, dt * 25);
+      this.pitchRate = -(this.pitch - p0) / dt; // (nose-up rate: a kicker throws the nose up)
+    }
     const grounded = !this.airborne;
     const mu = this.#grip(surface);
     const h = s.cogHeight;
@@ -336,17 +348,24 @@ export class Motorcycle {
     this.throttlePedal += clamp((input.throttle ? 1 : 0) - this.throttlePedal, -10 * dt, 5 * dt);
     this.brakePedal += clamp((input.brake ? 1 : 0) - this.brakePedal, -10 * dt, 5 * dt);
 
-    // ---- Lean: the rider asks for a lean angle and rolls the bike there ----
+    // ---- The rider: the stick's left / right leans the bike, its up / down moves his weight ----
     const sp = Math.abs(this.u);
     const feel = this.steerFeel ?? 1;
     const steerIn = clamp(input.steer, -1, 1);
-    // At walking pace the bike stays nearly upright (feet down); the bars do the turning.
-    const leanTarget = steerIn * s.maxLean * clamp(sp / 9, 0.12, 1);
-    if (grounded) {
-      const maxRate = clamp(2.7 - 0.032 * sp, 1.05, 2.7) * Math.sqrt(feel);
-      const want = clamp((leanTarget - this.lean) * 7, -maxRate, maxRate);
-      this.leanRate += clamp(want - this.leanRate, -11 * feel * dt, 11 * feel * dt);
-    } else this.leanRate *= 1 - Math.min(1, dt * 2);
+    const wy = clamp(input.rider?.y ?? 0, -1, 1); // + = weight forward, over the bars
+    this.riderX = steerIn;
+    this.riderY += (wy - (this.riderY ?? 0)) * Math.min(1, dt * 8);
+    // His weight moves the centre of mass along the bike.
+    const shift = this.riderY * 0.2;
+    // The lean the stick asks for (at walking pace the bike stays nearly upright: feet down), and
+    // the bike rolling there with weight: it swings over and settles, quick at low speed, heavier
+    // at speed where the wheels act as gyroscopes.
+    const leanTarget = steerIn * s.maxLean * clamp(sp / 7, 0.15, 1);
+    {
+      const w = grounded ? clamp(9 - sp * 0.15, 3.6, 9) * Math.sqrt(feel) : 3;
+      const acc = w * w * (leanTarget - this.lean) - 2 * 0.75 * w * this.leanRate;
+      this.leanRate += acc * dt;
+    }
     this.lean += this.leanRate * dt;
 
     // ---- Drivetrain and tyres, sub-stepped ----
@@ -388,8 +407,8 @@ export class Motorcycle {
       const u = this.u;
       const uA = Math.max(Math.abs(u), 1);
       // Loads: weight moves back under drive, forward under braking; all of it on the rear in a wheelie.
-      let nF = m * ((G * bR) / L - (this.ax * h) / L);
-      let nR = m * ((G * a) / L + (this.ax * h) / L);
+      let nF = m * ((G * (bR + shift)) / L - (this.ax * h) / L);
+      let nR = m * ((G * (a - shift)) / L + (this.ax * h) / L);
       if (this.wheelie > 0.002) {
         nF = 0;
         nR = m * G;
@@ -401,7 +420,7 @@ export class Motorcycle {
       // The turn the lean balances, and the front angle that makes it (the rider's balance).
       const kappa = clamp((G * tanL) / Math.max(u * u, 0.25), -kMax, kMax);
       const ayNeed = kappa * u * u;
-      const fNeedF = (m * ayNeed * bR) / L;
+      const fNeedF = (m * ayNeed * (bR + shift)) / L;
       const xF = capF > 1 ? Math.min(1, Math.abs(fNeedF) / capF) : 1;
       const alphaFNeed = Math.sign(fNeedF) * PEAK_ANGLE * (1 - Math.sqrt(1 - xF));
       // Asking more of the front than it has: the lean can't be held, the front washes out.
@@ -490,8 +509,9 @@ export class Motorcycle {
     // ---- Wheelie: the drive lifting the front about the rear contact ----
     {
       const th = this.wheelie;
-      const ycog = bR * Math.sin(th) + h * Math.cos(th);
-      const xcog = bR * Math.cos(th) - h * Math.sin(th);
+      const bW = bR + this.riderY * 0.2; // (weight back: up it comes; forward: it stays down)
+      const ycog = bW * Math.sin(th) + h * Math.cos(th);
+      const xcog = bW * Math.cos(th) - h * Math.sin(th);
       const Ip = s.pitchInertia + m * (bR * bR + h * h);
       const tq = grounded ? fxR * ycog - m * G * xcog : 0;
       if (th > 0 || tq > 0) {
@@ -508,23 +528,41 @@ export class Motorcycle {
       }
     }
 
+    // ---- In the air: the rider's weight pitches the bike, and so do the wheels: gas spins the
+    // rear up and lifts the nose, the brake stops it and drops the nose ----
+    if (this.airborne) {
+      if (!this.wasAirborne) {
+        this.airPitch = -this.pitch + this.wheelie;
+        this.airPitchRate = this.wheelieRate + (this.pitchRate ?? 0);
+        this.wheelie = 0;
+        this.wheelieRate = 0;
+      }
+      const spin = clamp((this.rear.omega - (this.lastRearOmega ?? this.rear.omega)) / dt / 60, -1, 1);
+      this.airPitchRate += (-this.riderY * 2.6 + spin * 1.6 - brake * (Math.abs(this.rear.omega) > 2 ? 2.2 : 0)) * dt;
+      this.airPitchRate *= 1 - Math.min(1, dt * 0.4);
+      this.airPitch += this.airPitchRate * dt;
+      this.pitch = -this.airPitch;
+    }
+    this.wasAirborne = this.airborne;
+    this.lastRearOmega = this.rear.omega;
+
     // ---- Over the limit: crashes ----
     const ayWant = G * tanL;
     if (grounded && frontOver > 1.02 && sp > 3) {
-      const leaned = Math.abs(this.lean) > 0.18;
-      if (brake > 0.25 && leaned) {
-        // On the brakes, leaned over: the front tucks and you're down in a moment.
-        this.tuck += dt * 1.2;
+      if (brake > 0.25 && Math.abs(this.lean) > 0.35) {
+        // Hard on the brakes, leaned well over: the front tucks; let off or stand it up in time
+        // and you save it.
+        this.tuck += dt * 0.9;
         this.lean += Math.sign(this.lean) * this.tuck * 1.5 * dt;
       } else {
         // Asking a light front (on the throttle, or just too much lean) for more than it has: you
         // run wide as the bike stands itself up a little; keep forcing it and the front goes.
         const can = Math.atan(Math.abs(tanL) / frontOver);
         if (Math.abs(this.lean) > can) this.lean -= Math.sign(this.lean) * Math.min(Math.abs(this.lean) - can, 2.5 * dt);
-        if (frontOver > 1.2) this.tuck += dt * Math.min(1, (frontOver - 1.2) * 2);
+        if (frontOver > 1.4) this.tuck += dt * Math.min(1, (frontOver - 1.4) * 1.5);
       }
     } else this.tuck = Math.max(0, this.tuck - dt * 1.5);
-    if (this.tuck > 0.3) {
+    if (this.tuck > 0.4) {
       this.#startCrash('lowside');
       return;
     }
@@ -536,17 +574,17 @@ export class Motorcycle {
       } else if (this.rearSlideT > 0) {
         this.rearSlideT -= dt;
         // A big slide snapping back to grip, off the throttle: the rear bites and flicks you off.
-        if (this.rearSlideMax > 0.24 && slideR < 0.05 && this.throttlePedal < 0.35 && sp > 11) {
+        if (this.rearSlideMax > 0.5 && slideR < 0.06 && this.throttlePedal < 0.2 && sp > 14) {
           this.#startCrash('highside');
           return;
         }
       } else this.rearSlideMax = 0;
-      if (slideR > 0.55) {
+      if (slideR > 1.0) {
         this.#startCrash('lowside');
         return;
       }
     }
-    if (Math.abs(this.lean) > s.maxLean + 0.2) {
+    if (Math.abs(this.lean) > s.maxLean + 0.35) {
       this.#startCrash('lowside');
       return;
     }

@@ -36,6 +36,18 @@ const deg = (r) => ((r * 180) / Math.PI).toFixed(1);
   });
   console.log(`launch: 0-100 km/h ${t100?.toFixed(2)} s, max wheelie ${deg(wh)} deg, after 25 s ${(e.bike.forwardSpeed * 3.6).toFixed(0)} km/h, gear ${e.bike.trans.gear}, crashed ${e.bike.crash?.kind ?? 'no'}`);
 }
+// 1b. Launch with the rider's weight back: a wheelie; then weight forward brings it down.
+{
+  const e = world();
+  let wh = 0;
+  run(e, 3, () => {
+    wh = Math.max(wh, e.bike.wheelie);
+    return { throttle: 1, rider: { y: -1 } };
+  });
+  const up = e.bike.wheelie;
+  run(e, 1.5, () => ({ throttle: 1, rider: { y: 1 } }));
+  console.log(`weight back: max wheelie ${deg(wh)} deg (at 3 s ${deg(up)}), weight forward after 1.5 s ${deg(e.bike.wheelie)} deg, crashed ${e.bike.crash?.kind ?? 'no'}`);
+}
 // 2. Braking from 100 km/h upright.
 {
   const e = world();

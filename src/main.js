@@ -406,7 +406,9 @@ function applySettings() {
   vhs.setSize(window.innerWidth, window.innerHeight);
   pausedFrameDrawn = false; // redraw the frozen picture with the new look
   $('vhs').classList.toggle('off', !settings.vhs);
-  $('controls').dataset.steering = settings.steering;
+  // A motorcycle steers with the stick (lean, and the rider's weight); cars with the setting.
+  $('controls').dataset.steering = CAR.bike ? 'stick' : settings.steering;
+  input.bike = !!CAR.bike;
   if (soloGhost) soloGhost.on = settings.ghost !== false;
   // How aggressive the steering is: how far and how fast the front wheels turn.
   if (vehicle) vehicle.steerFeel = settings.steerFeel ?? 1;
