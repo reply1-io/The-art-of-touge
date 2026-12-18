@@ -1567,7 +1567,7 @@ shop.onRev = () => {
 function shopEngine(dt) {
   if (!revCar) return;
   const e = revCar.engine;
-  const thr = shop.revHeld ? 1 : 0;
+  const thr = shop.revHeld || shop.pull ? 1 : 0;
   revCar.throttlePedal = thr;
   const n = Math.max(1, Math.ceil(dt * 240));
   for (let k = 0; k < n; k++) {
@@ -1576,6 +1576,11 @@ function shopEngine(dt) {
     e.integrate(e.torque(thr), h);
     e.checkStall(false);
   }
+  // On the dyno: the rollers hold the revs to the pull, climbing under full load.
+  if (shop.pull) {
+    e.omega = shop.pull.rpm / (60 / (2 * Math.PI));
+    revCar.speed = revCar.forwardSpeed = shop.pull.rpm / 120;
+  } else revCar.speed = revCar.forwardSpeed = 0;
   revCar.engine.revExtra = revExtra(tune);
   const ev = revExhaust.update(revCar, dt, tune.exhaust);
   audio.setExhaust(tune.exhaust || 'stock');

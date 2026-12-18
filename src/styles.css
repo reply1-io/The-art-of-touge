@@ -1054,6 +1054,27 @@ body.in-menu #vhs-play {
   color: var(--accent);
 }
 
+.dyno-run {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  font: 400 24px 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  color: #000;
+  background: var(--accent);
+  border: 3px solid var(--accent);
+}
+.dyno-run:disabled {
+  opacity: 0.5;
+}
+.dyno-result {
+  margin-top: 6px;
+  min-height: 1.2em;
+  font: 400 20px 'VT323', ui-monospace, monospace;
+  color: var(--accent);
+}
+
 .plate-input {
   font: 400 26px 'VT323', ui-monospace, monospace;
   letter-spacing: 0.2em;
