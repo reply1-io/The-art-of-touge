@@ -13,6 +13,7 @@ import { Engine, RAD_TO_RPM } from './engine.js';
 import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
 import { aeroOf } from '../render/aero.js';
 import { Transmission } from './transmission.js';
+import { Motorcycle } from './motorcycle.js';
 
 const G = 9.81;
 const SUBSTEPS = 8; // wheel / drivetrain integration steps per physics step
@@ -50,6 +51,8 @@ function tyreCurve(s, slide, falloff) {
 
 export class Vehicle {
   constructor(world, spec, tune, mode = 'manual') {
+    // A motorcycle has physics of its own (it keeps this class's interface).
+    if (spec.bike) return new Motorcycle(world, spec, tune, mode);
     this.world = world;
     this.spec = spec;
     this.tune = tune;

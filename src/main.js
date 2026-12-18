@@ -701,6 +701,11 @@ for (const b of document.querySelectorAll('#race-level button'))
   });
 
 function openRaceMenu() {
+  // The bike rides Solo Drive (with its ghost); the races are for cars.
+  if (CAR.bike) {
+    toast(`THE ${CAR.name.toUpperCase()} RIDES SOLO DRIVE`);
+    return;
+  }
   document.body.classList.add('in-menu');
   $('title').classList.add('hidden');
   setPaused(false);
@@ -736,6 +741,7 @@ $('btn-race-back').addEventListener('click', () => {
   if (!running) $('title').classList.remove('hidden');
 });
 function startRace() {
+  if (CAR.bike) return;
   document.body.classList.remove('in-menu');
   $('race').classList.add('hidden');
   $('results').classList.add('hidden');
@@ -751,7 +757,7 @@ function startRace() {
 $('btn-race-go').addEventListener('click', startRace);
 // Get close behind a street driver and it's a race to the bottom.
 function streetRace() {
-  if (!race.challenge()) return;
+  if (CAR.bike || !race.challenge()) return;
   audio.horn();
   run.phase = 'race';
   run.time = 0;
@@ -2436,7 +2442,7 @@ function frame(now) {
       barrier.apply(vehicle.body);
       race.step(DT, vehicle, run.hint);
       // Free driving: a rival may be cruising down the mountain ahead.
-      if (!race.active && onRoad.link < 0) race.stepCruise(DT, vehicle, run.hint);
+      if (!race.active && onRoad.link < 0 && !CAR.bike) race.stepCruise(DT, vehicle, run.hint);
       else if (!race.active && race.cruising) race.endCruise();
       world.step();
       race.afterStep();
@@ -2648,6 +2654,15 @@ async function boot() {
   vehicle = new Vehicle(world, CAR, tune, settings.mode);
   vehicle.surfaceOf = mountain.layout.surfaceOf;
   vehicle.steerFeel = settings.steerFeel ?? 1;
+  if (vehicle.isBike) {
+    // Off the bike: a crash plays out, then you're back on the road.
+    vehicle.onCrash = (kind) => {
+      audio.crash?.('metal', 1);
+      audio.crash?.('plastic', 0.8);
+      toast(kind === 'highside' ? 'HIGHSIDE!' : kind === 'loop' ? 'LOOPED IT!' : kind === 'hit' ? 'CRASHED!' : 'LOWSIDE!');
+    };
+    vehicle.onCrashDone = () => recoverCar();
+  }
   // Guardrails are a cushion, not a wall: see physics/barrier.js.
   const railQ = {};
   barrier = new SoftBarrier((x, z, out) => {
