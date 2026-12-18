@@ -57,3 +57,19 @@ for (const thr of [0.4, 0.8]) {
   run(env, 1.5, () => { maxSlide = Math.max(maxSlide, Math.abs(env.car.slideAngle) * 57.3); return { steer: 0.5, throttle: 0 }; });
   console.log('lift-off', { before: +before.toFixed(1), maxSlide: +maxSlide.toFixed(1) });
 }
+// Catching a slide with a short countersteer tap (a button press): how far does it snap back the
+// other way?
+for (const tap of [0.15, 0.3, 0.6]) {
+  const env = world(); run(env, 1, () => ({}));
+  run(env, 12, () => ({ throttle: env.car.forwardSpeed < 20 ? 1 : 0, brake: env.car.forwardSpeed > 22 ? 0.3 : 0 }));
+  let phase = 0, tTap = 0, peak = 0, back = 0, sideSign = 0, tEnd = 0, maxSteer = 0, yawBack = 0, yawSign = 0;
+  run(env, 7, (t) => {
+    const sa = env.car.slideAngle * 57.3;
+    if (phase === 0) { if (t > 1.2 && Math.abs(sa) > 18) { phase = 1; tTap = t; sideSign = Math.sign(sa); yawSign = Math.sign(env.car.body.angvel().y); } return { steer: 0.6, throttle: t > 1 ? 1 : 0.4 }; }
+    peak = Math.max(peak, sa * sideSign); maxSteer = Math.max(maxSteer, Math.abs(env.car.steer) * 57.3); yawBack = Math.max(yawBack, -env.car.body.angvel().y * yawSign * 57.3);
+    if (phase === 1 && t - tTap < tap) return { steer: -1, throttle: 0.3 }; // countersteer (the turn was steer +0.6)
+    back = Math.min(back, sa * sideSign);
+    return { steer: 0, throttle: 0.3 };
+  });
+  console.log('catch tap', tap, { slidePeak: +peak.toFixed(1), snapBack: +(-back).toFixed(1), yawBackDegS: Math.round(yawBack), wheelDeg: +maxSteer.toFixed(1), speed: +env.car.forwardSpeed.toFixed(1) });
+}

@@ -219,6 +219,22 @@ export class Vehicle {
       const yawRate = dot(angvel, axisY);
       const frontLateral = dot(linvel, axisX) + yawRate * s.frontAxleZ;
       const travel = clamp(Math.atan2(frontLateral, Math.abs(fwdSpeed)), -s.maxSteer, s.maxSteer);
+      // Countersteering a slide: the wheels point down the road the front is actually travelling
+      // (the slide angle) plus a little, not to full lock. A real driver dials in about as much
+      // countersteer as the slide; full lock on a small slide whips the car back the other way.
+      // For a moment after the slide is caught that still holds, so a countersteer held a beat
+      // too long eases the car straight instead of flicking it the other way.
+      if (sliding > 0.3 && Math.abs(travel) > 0.02) {
+        this.counterSign = Math.sign(travel);
+        this.slideMemory = 1;
+      } else this.slideMemory = Math.max(0, (this.slideMemory ?? 0) - dt / 0.7);
+      if (this.slideMemory > 0 && Math.sign(target) === this.counterSign) {
+        const tyreNow = TIRES[t.tire] || TIRES.street;
+        const recovering = Math.max(0, yawRate * this.counterSign); // (the car already swinging back straight: ease off, as a driver would)
+        const enough = Math.max(0, travel * this.counterSign - recovering * 0.3) + tyreNow.peakAngle * 0.6;
+        const capped = Math.min(Math.abs(target), enough);
+        target = this.counterSign * (capped + (Math.abs(target) - capped) * (1 - this.slideMemory));
+      }
       target += (1 - Math.abs(wheelInput)) * travel * 0.55;
     }
     const rate = 5 * feel * dt;
