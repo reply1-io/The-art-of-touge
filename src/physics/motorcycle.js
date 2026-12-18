@@ -130,6 +130,10 @@ export class Motorcycle {
     this.pitch = 0; // the ground's slope under the bike (+ = nose down)
     this.dive = 0; // fork dive / squat (visual pitch)
     this.wheelie = 0; // nose-up angle about the rear contact
+    this.stoppie = 0; // nose-down angle about the front contact (the rear in the air)
+    this.stoppieRate = 0;
+    this.hang = 0; // how far the rider hangs off (as lean it takes off the bike)
+    this.axV = 0;
     this.wheelieRate = 0;
     this.ax = 0;
     this.airborne = false;
@@ -167,21 +171,27 @@ export class Motorcycle {
   }
 
   // The body's rotation: heading, then the ground's slope and the wheelie, then the lean.
-  #rotation(yaw = this.yaw, pitch = this.pitch + this.dive - this.wheelie, lean = this.lean) {
+  // The bike leans less than the bike-and-rider together: the rider hangs off the inside.
+  #rotation(yaw = this.yaw, pitch = this.pitch + this.dive - this.wheelie + this.stoppie, lean = this.lean - this.hang) {
     return qMul(qMul(qAxis(0, 1, 0, yaw), qAxis(1, 0, 0, pitch)), qAxis(0, 0, 1, lean));
   }
 
   // Where the body's origin goes for a contact point (the middle of the wheelbase on the ground):
   // pivoting about the rear contact for a wheelie.
+  // (a stoppie pivots about the front contact instead)
+  #pivot() {
+    return this.stoppie > 0 ? -this.spec.frontAxleZ : -this.spec.rearAxleZ;
+  }
+
   #bodyPos(c, q) {
-    const b = -this.spec.rearAxleZ;
+    const b = this.#pivot();
     const slope = rot(this.#rotation(this.yaw, this.pitch, 0), [0, 0, 1]);
     const o = rot(q, [0, H, b]);
     return [c[0] - slope[0] * b + o[0], c[1] - slope[1] * b + o[1], c[2] - slope[2] * b + o[2]];
   }
 
   #contactOf(p, q) {
-    const b = -this.spec.rearAxleZ;
+    const b = this.#pivot();
     const slope = rot(this.#rotation(this.yaw, this.pitch, 0), [0, 0, 1]);
     const o = rot(q, [0, H, b]);
     return [p.x + slope[0] * b - o[0], p.y + slope[1] * b - o[1], p.z + slope[2] * b - o[2]];
@@ -357,16 +367,17 @@ export class Motorcycle {
     this.riderY += (wy - (this.riderY ?? 0)) * Math.min(1, dt * 8);
     // His weight moves the centre of mass along the bike.
     const shift = this.riderY * 0.2;
-    // The lean the stick asks for (at walking pace the bike stays nearly upright: feet down), and
-    // the bike rolling there with weight: it swings over and settles, quick at low speed, heavier
-    // at speed where the wheels act as gyroscopes.
-    const leanTarget = steerIn * s.maxLean * clamp(sp / 7, 0.15, 1);
-    {
-      const w = grounded ? clamp(9 - sp * 0.15, 3.6, 9) * Math.sqrt(feel) : 3;
-      const acc = w * w * (leanTarget - this.lean) - 2 * 0.75 * w * this.leanRate;
-      this.leanRate += acc * dt;
-    }
-    this.lean += this.leanRate * dt;
+    // The lean the stick asks for. The rider gets there by countersteering (below): a push on
+    // the bars steers the front the other way for a moment, the tyres run out from under the bike
+    // and it falls into the lean; then the front turns into the corner.
+    let leanTarget = steerIn * s.maxLean;
+    // Asking a light front for more than it has, he stands it up a little and runs wide.
+    // (a rider feels the front getting light and keeps a little in hand)
+    const over = this.gripOverPrev ?? 0;
+    if (over > 0.85) leanTarget = Math.sign(leanTarget) * Math.min(Math.abs(leanTarget), Math.atan((Math.abs(Math.tan(this.lean)) * 0.85) / over));
+    const ctlRate = clamp(2.4 - 0.03 * sp, 1.0, 2.4) * Math.sqrt(feel);
+    // He hangs off the inside as the bike leans: the bike stays more upright for the same turn.
+    this.hang += (clamp(this.lean / 0.6, -1, 1) * s.hangOff - this.hang) * Math.min(1, dt * 4);
 
     // ---- Drivetrain and tyres, sub-stepped ----
     const tr = this.trans;
@@ -401,6 +412,7 @@ export class Motorcycle {
     let aR = 0;
     let srR = 0;
     let frontOver = 0;
+    let rearOver = 0;
     let ayAvg = 0;
     let axAvg = 0;
     for (let k = 0; k < SUBSTEPS; k++) {
@@ -413,22 +425,61 @@ export class Motorcycle {
         nF = 0;
         nR = m * G;
       }
+      if (this.stoppie > 0.002) {
+        nF = m * G;
+        nR = 0;
+      }
       nF = grounded ? Math.max(0, nF) * loadK : 0;
       nR = grounded ? Math.max(0, nR) * loadK : 0;
       const capF = mu * nF;
       const capR = mu * nR;
-      // The turn the lean balances, and the front angle that makes it (the rider's balance).
-      const kappa = clamp((G * tanL) / Math.max(u * u, 0.25), -kMax, kMax);
+      // The turn this lean balances (tan(lean) = v^2 / (r g)).
+      // (the front steers into a fall as it starts, not only once it has happened: it leads the
+      // roll a little)
+      const tanNow = Math.tan(clamp(this.lean + this.leanRate * 0.14, -1.3, 1.3));
+      const kappa = clamp((G * tanNow) / Math.max(u * u, 0.25), -kMax, kMax);
       const ayNeed = kappa * u * u;
       const fNeedF = (m * ayNeed * (bR + shift)) / L;
       const xF = capF > 1 ? Math.min(1, Math.abs(fNeedF) / capF) : 1;
       const alphaFNeed = Math.sign(fNeedF) * PEAK_ANGLE * (1 - Math.sqrt(1 - xF));
       // Asking more of the front than it has: the lean can't be held, the front washes out.
-      if (capF > 1 && u > 3) frontOver = Math.max(frontOver, Math.hypot(fNeedF, brake * s.frontBrakeForce) / capF);
+      if (capF > 1 && u > 3) {
+        const holdF = (m * G * Math.abs(Math.tan(this.lean)) * (bR + shift)) / L; // (to hold this lean)
+        frontOver = Math.max(frontOver, Math.hypot(holdF, brake * s.frontBrakeForce) / capF);
+        if (capR > 1) {
+          const holdR = (m * G * Math.abs(Math.tan(this.lean)) * (a - shift)) / L;
+          // (cornering only: on the gas the rear may slide, and that's his to play with)
+          rearOver = Math.max(rearOver, holdR / capR);
+        }
+      }
       aR = -Math.atan2(this.v - bR * this.r, uA);
-      const delta = clamp(Math.atan(L * kappa) + alphaFNeed - clamp(aR, -0.5, 0.5), -s.maxSteer, s.maxSteer);
+      // The front: trail steers it into the lean (a bike falling left steers left, putting the
+      // tyres back under it, just a touch more than balance so it stands itself up), and the
+      // rider's push on the bars adds the countersteer. At speed that push is tiny.
+      // (and when the rear steps out further than the turn needs, the front follows the slide
+      // round: the countersteer that catches it)
+      const xR = capR > 1 ? Math.min(1, Math.abs((m * ayNeed * (a - shift)) / L) / capR) : 1;
+      const aRNeed = Math.sign(kappa) * PEAK_ANGLE * (1 - Math.sqrt(1 - xR));
+      const slideOut = clamp(aR - aRNeed, -0.6, 0.6);
+      const selfSteer = (Math.atan(L * kappa) + alphaFNeed - aRNeed) * 1.03 - slideOut * 1.6;
+      // (he rolls it at a pace the tyres can catch: quick at low speed, gentler at speed)
+      const err = leanTarget - this.lean;
+      // (rolling further in, near the front's limit, he goes gently: there's no grip left to stop
+      // a fast roll with)
+      const inward = Math.sign(err) === Math.sign(this.lean);
+      const margin = inward ? clamp((1 - (this.gripOverPrev ?? 0)) / 0.35, 0.12, 1) : 1;
+      const rateWant = Math.sign(err) * Math.min(ctlRate * margin, Math.sqrt(2 * 2 * margin * Math.abs(err)), Math.abs(err) * 6);
+      const want = (rateWant - this.leanRate) * 12;
+      const uC = Math.max(Math.abs(u), 3);
+      // (at a crawl there's no countersteering: he just turns the bars where he wants to go)
+      const bars = clamp((-1 * (s.rollInertia * L * want)) / (m * h * uC * uC), -0.3, 0.3) * clamp((Math.abs(u) - 2) / 3, 0, 1);
+      let delta = clamp(selfSteer + bars, -s.maxSteer, s.maxSteer);
+      // Steering the front past the angle where it grips hardest only makes it slide: the front
+      // goes light in the bars and won't turn further (the rider feels that and stops there).
+      const travelF = Math.atan2(this.v + a * this.r, uA);
+      if (Math.abs(u) > 3) delta = travelF + clamp(delta - travelF, -PEAK_ANGLE * 1.1, PEAK_ANGLE * 1.1);
       this.delta = delta;
-      aF = delta - Math.atan2(this.v + a * this.r, uA);
+      aF = delta - travelF;
       // Front: braking and cornering share its grip.
       const brakeF = brake * s.frontBrakeForce * (u > 0.3 ? 1 : 0);
       let fyPure = capF * curve(aF / PEAK_ANGLE) * Math.sign(aF);
@@ -499,9 +550,29 @@ export class Motorcycle {
         this.r = dyn * (this.r + dr * hs) + (1 - dyn) * rKin;
       } else this.r += dr * hs;
       ayAvg += fyB / m / SUBSTEPS;
+      // Roll: gravity tips the leaned bike further over, the tyres' sideways push stands it up.
+      // Moving, that balance (and the rider's countersteer) leans it; at a crawl the rider
+      // balances it himself (feet down), and in the air he can only twist it a little.
+      {
+        const dynR = grounded ? clamp((Math.abs(u) - 2) / 3, 0, 1) : 0;
+        let phys = (m * h * (G * Math.sin(this.lean) - (fyB / m) * Math.cos(this.lean))) / s.rollInertia - 0.6 * this.leanRate;
+        // A front that's pushing off the brakes (light on the gas, or asked for too much lean):
+        // the rider holds the bike up with his weight and lets it run wide, rather than it
+        // falling in. On the brakes there's no saving it: that's a tuck.
+        if (brake < 0.3 && frontOver > 0.97 && Math.abs(u) > 3 && Math.sign(phys) === Math.sign(this.lean)) phys = clamp(want, -6, 6);
+        const wl = grounded ? 7 : 3;
+        const slow = wl * wl * ((grounded ? 0.25 : 1) * leanTarget - this.lean) - 2 * 0.9 * wl * this.leanRate;
+        this.leanRate += (dynR * phys + (1 - dynR) * slow) * hs;
+        this.lean += this.leanRate * hs;
+      }
       axAvg += fxB / m / SUBSTEPS;
-      // Weight moves as quickly as the bike pitches on its suspension.
-      this.ax += (fxB / m - this.ax) * Math.min(1, hs * 40);
+      // Weight moves as the bike pitches on its suspension: it takes a moment (a grabbed brake
+      // asks the front for grip before the weight has got there; squeeze it on).
+      {
+        const wp = 16;
+        this.axV += (wp * wp * (fxB / m - this.ax) - 2 * 0.65 * wp * this.axV) * hs;
+        this.ax += this.axV * hs;
+      }
     }
     // Gravity along a slope (the ground's height carries the climb; this is its pull on speed).
     if (grounded) this.u -= G * Math.sin(-this.pitch) * dt;
@@ -546,6 +617,31 @@ export class Motorcycle {
     this.wasAirborne = this.airborne;
     this.lastRearOmega = this.rear.omega;
 
+    this.frontOverPrev = frontOver;
+    this.gripOverPrev = Math.max(frontOver, rearOver);
+
+    // ---- Stoppie: hard braking lifting the rear about the front contact (weight forward helps) ----
+    {
+      const th = this.stoppie;
+      const aW = a - this.riderY * 0.2;
+      const ycog = aW * Math.sin(th) + h * Math.cos(th);
+      const xcog = aW * Math.cos(th) - h * Math.sin(th);
+      const Ip = s.pitchInertia + m * (aW * aW + h * h);
+      const tq = grounded && this.wheelie === 0 ? -(fxF + fxR) * ycog - m * G * xcog : -m * G * xcog;
+      if (th > 0 || tq > 0) {
+        this.stoppieRate += (tq / Ip) * dt;
+        this.stoppie += this.stoppieRate * dt;
+        if (this.stoppie <= 0) {
+          this.stoppie = 0;
+          this.stoppieRate = 0;
+        }
+        if (this.stoppie > 0.9) {
+          this.#startCrash('endo');
+          return;
+        }
+      }
+    }
+
     // ---- Over the limit: crashes ----
     const ayWant = G * tanL;
     if (grounded && frontOver > 1.02 && sp > 3) {
@@ -557,8 +653,6 @@ export class Motorcycle {
       } else {
         // Asking a light front (on the throttle, or just too much lean) for more than it has: you
         // run wide as the bike stands itself up a little; keep forcing it and the front goes.
-        const can = Math.atan(Math.abs(tanL) / frontOver);
-        if (Math.abs(this.lean) > can) this.lean -= Math.sign(this.lean) * Math.min(Math.abs(this.lean) - can, 2.5 * dt);
         if (frontOver > 1.4) this.tuck += dt * Math.min(1, (frontOver - 1.4) * 1.5);
       }
     } else this.tuck = Math.max(0, this.tuck - dt * 1.5);
@@ -574,7 +668,7 @@ export class Motorcycle {
       } else if (this.rearSlideT > 0) {
         this.rearSlideT -= dt;
         // A big slide snapping back to grip, off the throttle: the rear bites and flicks you off.
-        if (this.rearSlideMax > 0.5 && slideR < 0.06 && this.throttlePedal < 0.2 && sp > 14) {
+        if (this.rearSlideMax > 0.7 && slideR < 0.06 && this.throttlePedal < 0.2 && sp > 16) {
           this.#startCrash('highside');
           return;
         }
@@ -667,6 +761,8 @@ export class Motorcycle {
       },
     };
     this.wheelie = Math.min(this.wheelie, 0.6);
+    this.stoppie = Math.min(this.stoppie, 0.6);
+    this.hang = 0;
     this.throttlePedal = 0;
     this.trans.coupling = 0;
     // Down on its side it no longer collides (it would fight the road); the rails still push it.

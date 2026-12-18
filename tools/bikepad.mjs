@@ -81,7 +81,7 @@ for (const [steer, speed] of [
       ay += Math.abs(a.x * v.z - a.z * v.x) / sp / 9.81;
       n++;
     }
-    return { steer: steer * Math.min(1, t / 0.4), throttle: Math.max(0, Math.min(1, 0.3 + (speed - e.bike.forwardSpeed) * 0.2)) };
+    return { steer: steer * Math.min(1, t / 0.4), throttle: Math.max(0, Math.min(1, 0.35 + (speed - e.bike.forwardSpeed) * 0.05)) };
   });
   console.log(`corner steer ${steer} @ ${speed} m/s: lean ${deg(e.bike.lean)} deg, lat ${(ay / Math.max(1, n)).toFixed(2)} g (tan lean ${Math.tan(Math.abs(e.bike.lean)).toFixed(2)}), slip F ${deg(e.bike.front.slipAngle)} R ${deg(e.bike.rear.slipAngle)}, speed ${e.bike.forwardSpeed.toFixed(1)}, crashed ${e.bike.crash?.kind ?? 'no'}`);
 }

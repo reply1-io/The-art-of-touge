@@ -2661,7 +2661,7 @@ async function boot() {
     vehicle.onCrash = (kind) => {
       audio.crash?.('metal', 1);
       audio.crash?.('plastic', 0.8);
-      toast(kind === 'highside' ? 'HIGHSIDE!' : kind === 'loop' ? 'LOOPED IT!' : kind === 'hit' ? 'CRASHED!' : 'LOWSIDE!');
+      toast(kind === 'highside' ? 'HIGHSIDE!' : kind === 'loop' ? 'LOOPED IT!' : kind === 'endo' ? 'OVER THE BARS!' : kind === 'hit' ? 'CRASHED!' : 'LOWSIDE!');
     };
     vehicle.onCrashDone = () => recoverCar();
   }

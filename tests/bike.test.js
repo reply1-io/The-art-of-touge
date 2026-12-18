@@ -51,7 +51,7 @@ test('leaning turns it: a steady corner balances the lean', async () => {
   run(4, (t) => ({ steer: 0.7 * Math.min(1, t / 0.4), throttle: Math.max(0, Math.min(1, 0.3 + (20 - bike.forwardSpeed) * 0.2)) }));
   assert.equal(bike.crash, null);
   assert.ok(bike.lean > 0.45 && bike.lean < 0.7, `lean ${bike.lean}`); // right
-  assert.ok(bike.yaw < yaw0 - 1, 'turned right');
+  assert.ok(bike.yaw < yaw0 - 0.7, 'turned right');
   // tan(lean) = a_lat / g
   const ay = bike.u * bike.r;
   assert.ok(Math.abs(ay / 9.81 - Math.tan(bike.lean)) < 0.08, `lat ${(ay / 9.81).toFixed(2)} g vs tan lean ${Math.tan(bike.lean).toFixed(2)}`);
@@ -71,4 +71,42 @@ test('full brake at full lean puts it down, and it comes back after the crash', 
   assert.ok(done, 'crash finished');
   bike.reset([0, 0.5, 0], 0);
   assert.equal(bike.crash, null);
+});
+
+test('balance: it stands itself up at speed, and countersteers into a lean', async () => {
+  const { bike, run } = await ride();
+  run(8, () => ({ throttle: bike.forwardSpeed < 20 }));
+  // A nudge with hands off: trail steers it back upright.
+  bike.leanRate = 0.5;
+  run(2, () => ({ throttle: bike.forwardSpeed < 20 }));
+  assert.ok(Math.abs(bike.lean) < 0.03, `lean after a nudge ${bike.lean}`);
+  // Asking for a right lean: the front first steers left (delta < 0), then into the turn.
+  let first = null;
+  let late = 0;
+  run(2, (t) => {
+    if (first === null && Math.abs(bike.delta) > 0.001) first = bike.delta;
+    if (t > 1.5) late += bike.delta;
+    return { steer: 0.6, throttle: bike.forwardSpeed < 20 };
+  });
+  assert.ok(first < 0, `countersteer ${first}`);
+  assert.ok(late > 0 && bike.lean > 0.3, `into the turn: delta ${late}, lean ${bike.lean}`);
+  assert.equal(bike.crash, null);
+});
+
+test('weight forward on the brakes lifts the rear (a stoppie); weight back on the gas lifts the front', async () => {
+  const a = await ride();
+  a.run(8, () => ({ throttle: a.bike.forwardSpeed < 25 }));
+  let stoppie = 0;
+  a.run(0.8, () => {
+    stoppie = Math.max(stoppie, a.bike.stoppie);
+    return { brake: 1, rider: { y: 1 } };
+  });
+  assert.ok(stoppie > 0.05, `stoppie ${stoppie}`);
+  const b = await ride();
+  let wheelie = 0;
+  b.run(2, () => {
+    wheelie = Math.max(wheelie, b.bike.wheelie);
+    return { throttle: 1, rider: { y: -1 } };
+  });
+  assert.ok(wheelie > 0.05, `wheelie ${wheelie}`);
 });

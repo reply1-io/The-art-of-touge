@@ -435,7 +435,9 @@ const RC30 = {
   wheelRadius: 0.32,
   rearWheelInertia: 1.0, // the rear wheel and tyre, the chain and sprockets
   maxSteer: (30 * Math.PI) / 180,
-  maxLean: (47 * Math.PI) / 180, // full lean on the buttons: inside street tyres' grip, past stock ones'
+  maxLean: (45 * Math.PI) / 180, // full lean (bike and rider together) on the stick: inside street tyres' grip, past stock ones'
+  hangOff: 0.13, // rad: the rider hanging off the inside keeps the bike that much more upright
+  rollInertia: 165, // kg m^2: bike and rider, about the tyres' contact line
   frontBrakeForce: 2250, // N: twin discs, about 0.8 g on their own
   rearBrakeTorque: 210, // N m at the rear wheel
   clutchTorque: 170,
