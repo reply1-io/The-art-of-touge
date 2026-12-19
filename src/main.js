@@ -53,7 +53,7 @@ import { puddlesFor, puddleAt, onPaint } from './world/wet.js';
 import { Spray } from './render/spray.js';
 import { buildPuddles } from './render/puddles.js';
 import { TownLights } from './render/townLights.js';
-import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens } from './game/replay.js';
+import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens, placeOther } from './game/replay.js';
 import { medalTimes, medalFor } from './game/medals.js';
 import { withWeather } from './world/timeOfDay.js';
 import { loadSettings, saveSettings, loadTuning, saveTuning, CAM_DEFAULTS } from './settings.js';
@@ -983,7 +983,7 @@ shop.onCar = (id) => {
 const recorder = new Recorder();
 const freeCam = new FreeCam();
 let director = null;
-const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'vhs', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false, photo: false, blur: 0.4, look: 'tape', snap: false, saved: null };
+const rp = { active: false, t: 0, playing: true, speed: 1, mode: 'drive', view: 'free', lookAtCar: false, idle: 0, from: null, uiOff: false, fish: false, photo: false, blur: 0.4, look: 'tape', snap: false, saved: null };
 const rcar = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rprev = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wheels: [{}, {}, {}, {}] };
 const rvel = new THREE.Vector3();
@@ -991,6 +991,78 @@ const noWheels = { body: { linvel: () => rvel }, wheels: [] };
 const rWheels = { wheels: [] };
 const rVehicle = { engine: { rpm: 0, running: true, throttleApplied: 0, boost: 0, limiterCut: false, spec: CAR.engine }, trans: { gear: 0, grindTimer: 0, coupling: 1 }, throttlePedal: 0, brakePedal: 0, speed: 0, forwardSpeed: 0, wheels: [{ grounded: true, slipAngle: 0, slipRatio: 0, load: 2800 }] };
 const rExhaust = new ExhaustEvents();
+// Drive view: the driving camera, behind the car. Drag to swing it round (it keeps that angle
+// as it follows), pinch or scroll to zoom, double-tap to put it back behind.
+const replayRig = new CameraRig(camera);
+rp.orbit = { yaw: 0, pitch: 0, zoom: 1 };
+// The other cars on the road (the rival, other drivers online, traffic, ghosts), for the tape.
+function otherCars() {
+  const out = [];
+  for (const o of scene.children) {
+    const m = o.userData?.carModel;
+    if (m && m !== carModel && o.visible) out.push(m);
+  }
+  return out;
+}
+// In a replay: the other cars as they were (and afterwards, back as they are now).
+function placeOthers() {
+  rp.others ??= new Map();
+  for (const m of rp.others.keys()) m.root.visible = false;
+  for (const { model, a } of recorder.othersAt(rp.t)) {
+    if (!rp.others.has(model)) {
+      const r = model.root;
+      rp.others.set(model, { visible: r.visible, parent: r.parent, pos: r.position.clone(), quat: r.quaternion.clone() });
+    }
+    if (model.root.parent !== scene) scene.add(model.root);
+    placeOther(model, a);
+    model.root.visible = true;
+    model.setLights?.(timePreset.lights, false);
+    model.updateFx?.(0);
+  }
+}
+function restoreOthers() {
+  for (const [m, st] of rp.others || []) {
+    const r = m.root;
+    r.position.copy(st.pos);
+    r.quaternion.copy(st.quat);
+    r.visible = st.visible;
+    if (st.parent !== r.parent) {
+      if (st.parent) st.parent.add(r);
+      else r.parent?.remove(r);
+    }
+  }
+  rp.others = null;
+}
+// The drive view's camera: the chase camera as you drive with it, then swung round by your drag.
+const pivotTmp = new THREE.Vector3();
+function driveCamera(dt) {
+  if (!rp.driveReady || (rp.lastCarPos && rp.lastCarPos.distanceTo(rcar.pos) > 15)) replayRig.snap();
+  rp.driveReady = true;
+  rp.lastCarPos = (rp.lastCarPos || new THREE.Vector3()).copy(rcar.pos);
+  replayRig.mode = rig.mode === 'locked' ? 'locked' : 'chase';
+  replayRig.adjust = rig.adjust;
+  replayRig.userFov = rig.mode === 'chase' || rig.mode === 'locked' ? rig.userFov : 60;
+  replayRig.update(rp.playing ? dt * rp.speed : 0, carModel.root, rvel);
+  const o = rp.orbit;
+  if (!o.yaw && !o.pitch && o.zoom === 1) return;
+  const pivot = pivotTmp.copy(carModel.root.position).add(new THREE.Vector3(0, 0.6, 0));
+  const off = camera.position.clone().sub(pivot);
+  const dist = off.length();
+  // where it was looking, kept relative to the car, so the view turns with the camera
+  const look = camera.position.clone().add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(dist)).sub(pivot);
+  const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw);
+  off.applyQuaternion(yawQ);
+  look.applyQuaternion(yawQ);
+  const h = Math.hypot(off.x, off.z) || 1e-3;
+  const elev = Math.max(-0.08, Math.min(1.45, Math.atan2(off.y, h) + o.pitch));
+  const r = dist * o.zoom;
+  camera.position.set(pivot.x + (off.x / h) * Math.cos(elev) * r, pivot.y + Math.sin(elev) * r, pivot.z + (off.z / h) * Math.cos(elev) * r);
+  // (never under the ground)
+  const ground = mountain.terrain.heightAt(camera.position.x, camera.position.z) + 0.35;
+  if (camera.position.y < ground) camera.position.y = ground;
+  camera.up.set(0, 1, 0);
+  camera.lookAt(pivot.add(look.multiplyScalar(Math.min(1, 0.4 + 0.6 * Math.cos(o.yaw / 2) ** 2))));
+}
 const tapeTime = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(Math.floor(t) % 60).padStart(2, '0')}`;
 
 function openReplay(from) {
@@ -1023,6 +1095,8 @@ function openReplay(from) {
   director.current = -1;
   recorder.sample(0, rcar);
   freeCam.placeBehind(rcar.pos, rcar.quat);
+  rp.driveReady = false;
+  rp.others = null;
   // Full picture for the replay, no shift for the touch controls.
   setMenuQuality(false);
   camera.clearViewOffset();
@@ -1201,6 +1275,7 @@ function closeReplay() {
   rp.active = false;
   rp.uiOff = false;
   rp.lastCam = null;
+  restoreOthers();
   audio.setSpatial();
   vhs.barrel = 0;
   Object.assign(vhs.lens, { fish: 0, hood: 0, circle: 0, cy: 0.5 });
@@ -1261,6 +1336,7 @@ function replayFrame(dt, now) {
   carModel.syncWheels(rWheels);
   carModel.setLights(timePreset.lights, rcar.brake > 0.1);
   carModel.updateFx(dt);
+  placeOthers();
   moon.target.position.copy(rcar.pos);
   moon.position.copy(rcar.pos).addScaledVector(sunDir, 80);
   headlight.position.copy(new THREE.Vector3(0, -0.05, 2.1).applyQuaternion(rcar.quat).add(rcar.pos));
@@ -1279,6 +1355,8 @@ function replayFrame(dt, now) {
       camera.fov = 104;
       camera.updateProjectionMatrix();
     }
+  } else if (rp.mode === 'drive') {
+    driveCamera(dt);
   } else {
     const f = director.frame(dt, camera, rcar, rp.t);
     cam = f.k + 1;
@@ -1336,7 +1414,7 @@ function replayFrame(dt, now) {
   const el = $('replay');
   el.querySelector('.osd-play').innerHTML = rp.playing ? '&#9654; PLAY' : '&#10074;&#10074; PAUSE';
   el.querySelector('.osd-counter').textContent = tapeTime(rp.t);
-  el.querySelector('.osd-cam').textContent = rp.mode === 'edit' ? (cam > 0 ? `CAM ${cam}` : 'FREE') : `CAM ${cam}`;
+  el.querySelector('.osd-cam').textContent = rp.mode === 'edit' ? (cam > 0 ? `CAM ${cam}` : 'FREE') : rp.mode === 'drive' ? 'CHASE' : `CAM ${cam}`;
   const slider = $('rp-time');
   if (document.activeElement !== slider) slider.value = String(length ? rp.t / length : 0);
   $('rp-clock').textContent = `${Math.floor(rp.t / 60)}:${String(Math.floor(rp.t) % 60).padStart(2, '0')}`;
@@ -1347,7 +1425,8 @@ function replayFrame(dt, now) {
   mountain.update(camera.position, timePreset.detailRange, timePreset.groundRange, dt);
   wildlife.update(dt, camera, Math.round(rcar.index));
   updateWeatherFx(dt);
-  vhs.strength = settings.vhs || rp.mode !== 'edit' ? 1 : 0;
+  // (the drive view looks as driving does: the tape effect only if it is on in the settings)
+  vhs.strength = rp.mode === 'drive' ? (settings.vhs ? 0.85 : 0) : settings.vhs || rp.mode !== 'edit' ? 1 : 0;
   screenFeel(dt);
   if (rp.photo) {
     vhs.strength = rp.look === 'tape' ? 1 : 0;
@@ -1398,6 +1477,7 @@ for (const b of document.querySelectorAll('#rp-mode button'))
   b.addEventListener('click', () => {
     rp.mode = b.dataset.mode;
     if (rp.mode === 'edit') freeCam.placeBehind(rcar.pos, rcar.quat);
+    rp.driveReady = false;
     director.current = -1;
     renderReplayUi();
   });
@@ -1469,7 +1549,43 @@ for (const b of document.querySelectorAll('.replay-pad button')) {
     }
     downAt = null;
   });
+  // Drive view: one finger swings the camera round the car, two pinch to zoom.
+  const touches = new Map();
+  let pinch = 0;
+  let lastTap = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    if (rp.mode === 'drive' && touches.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 320) rp.orbit = { yaw: 0, pitch: 0, zoom: 1 }; // double tap: back behind the car
+      lastTap = now;
+    }
+  });
+  const lift = (e) => { touches.delete(e.pointerId); pinch = 0; };
+  stage.addEventListener('pointerup', lift);
+  stage.addEventListener('pointercancel', lift);
+  stage.addEventListener('wheel', (e) => {
+    if (rp.mode !== 'drive') return;
+    e.preventDefault();
+    rp.orbit.zoom = Math.max(0.45, Math.min(3, rp.orbit.zoom * Math.exp(e.deltaY * 0.0012)));
+  }, { passive: false });
   stage.addEventListener('pointermove', (e) => {
+    if (rp.mode === 'drive' && touches.has(e.pointerId)) {
+      const prev = touches.get(e.pointerId);
+      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touches.size >= 2) {
+        const [a, b] = [...touches.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch > 0) rp.orbit.zoom = Math.max(0.45, Math.min(3, rp.orbit.zoom * (pinch / Math.max(1, d))));
+        pinch = d;
+      } else {
+        rp.orbit.yaw -= (e.clientX - prev[0]) * 0.007;
+        rp.orbit.pitch = Math.max(-0.5, Math.min(1.3, rp.orbit.pitch + (e.clientY - prev[1]) * 0.005));
+      }
+      rp.idle = 0;
+      return;
+    }
     if (!last || rp.mode !== 'edit') return;
     freeCam.yaw -= (e.clientX - last[0]) * 0.005;
     freeCam.pitch = Math.max(-1.4, Math.min(1.4, freeCam.pitch - (e.clientY - last[1]) * 0.005));
@@ -2446,7 +2562,7 @@ function frame(now) {
     }
     if (steps === MAX_STEPS) accumulator = 0;
     locate();
-    recorder.record(dt, vehicle, run.hint);
+    recorder.record(dt, vehicle, run.hint, otherCars());
     if (race.active) {
       if (onRoad.link < 0) roadBanner(roadQ.s);
     } else updateRun(dt);

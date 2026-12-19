@@ -778,6 +778,7 @@ export class CarModel {
     this.shape = shape;
     this.fromDesign = !!design;
     this.root = new THREE.Group();
+    this.root.userData.carModel = this; // (so the replay can find every car on the road)
     const body = new THREE.Group();
     // bodyLift: how much higher a car's body sits over its wheels at stock ride height (the
     // S13's built body is drawn from the ground up, so it is lifted to its factory stance).

@@ -20,6 +20,9 @@ const F = 14 + 12 + 4;
 export class Recorder {
   constructor() {
     this.data = new Float32Array(N * F);
+    // The other cars on the road in each frame (the rival, other drivers online, traffic, ghosts):
+    // [{ model, a: Float32Array(OF) }], or null when there were none.
+    this.others = new Array(N).fill(null);
     this.head = 0; // where the next frame goes
     this.count = 0;
     this.acc = 0;
@@ -28,6 +31,7 @@ export class Recorder {
   clear() {
     this.head = 0;
     this.count = 0;
+    this.others.fill(null);
   }
 
   get seconds() {
@@ -36,12 +40,14 @@ export class Recorder {
 
   // Called every rendered frame while you drive.
   // On a slow frame the same snapshot is stored more than once, so the tape keeps real time.
-  record(dt, vehicle, roadIndex) {
+  // others: the other cars' models (CarModel) on the road right now.
+  record(dt, vehicle, roadIndex, others = null) {
     this.acc += dt;
     let n = 0;
     while (this.acc >= 1 / HZ && n < 6) {
       this.acc -= 1 / HZ;
       this.#store(vehicle, roadIndex);
+      this.others[(this.head - 1 + N) % N] = others?.length ? others.map(snapOther) : null;
       n++;
     }
     this.acc = Math.min(this.acc, 1 / HZ);
@@ -107,6 +113,56 @@ export class Recorder {
     }
     return out;
   }
+
+  // The other cars at time t, blended between frames like your own: [{ model, a }] (a: position,
+  // rotation, then each wheel's height, steer and spin; see snapOther).
+  othersAt(t) {
+    const f = Math.max(0, Math.min(this.count - 1.001, t * HZ));
+    const k = Math.floor(f);
+    const u = f - k;
+    const first = (this.head - this.count + N) % N;
+    const A = this.others[(first + k) % N];
+    if (!A) return [];
+    const B = this.others[(first + Math.min(this.count - 1, k + 1)) % N] || [];
+    return A.map(({ model, a }) => {
+      const b = B.find((o) => o.model === model)?.a;
+      if (!b || u === 0 || Math.hypot(b[0] - a[0], b[2] - a[2]) > 6) return { model, a };
+      const out = new Float32Array(OF);
+      for (let i = 0; i < OF; i++) out[i] = a[i] + (b[i] - a[i]) * u;
+      const q = new THREE.Quaternion(a[3], a[4], a[5], a[6]).slerp(new THREE.Quaternion(b[3], b[4], b[5], b[6]), u);
+      out[3] = q.x; out[4] = q.y; out[5] = q.z; out[6] = q.w;
+      return { model, a: out };
+    });
+  }
+}
+
+// One other car: where it was and how its wheels sat.
+const OF = 7 + 12;
+function snapOther(model) {
+  const r = model.root;
+  const a = new Float32Array(OF);
+  a[0] = r.position.x; a[1] = r.position.y; a[2] = r.position.z;
+  a[3] = r.quaternion.x; a[4] = r.quaternion.y; a[5] = r.quaternion.z; a[6] = r.quaternion.w;
+  model.wheels.forEach((w, k) => {
+    if (k > 3) return;
+    a[7 + k * 3] = w.steer.position.y;
+    a[8 + k * 3] = w.steer.rotation.y;
+    a[9 + k * 3] = w.spin ? w.spin.rotation.x : 0;
+  });
+  return { model, a };
+}
+
+// Put another car where the tape says it was.
+export function placeOther(model, a) {
+  const r = model.root;
+  r.position.set(a[0], a[1], a[2]);
+  r.quaternion.set(a[3], a[4], a[5], a[6]);
+  model.wheels.forEach((w, k) => {
+    if (k > 3) return;
+    w.steer.position.y = a[7 + k * 3];
+    w.steer.rotation.y = a[8 + k * 3];
+    if (w.spin) w.spin.rotation.x = a[9 + k * 3];
+  });
 }
 
 // The edit-mode lens dial (10..150). From about 20 degrees up the lens bends, more and more the
