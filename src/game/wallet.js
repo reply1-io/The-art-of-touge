@@ -7,7 +7,7 @@ const KEY = 'touge.wallet.v2';
 export const START_MONEY = 0;
 // What each car costs. You pick one to start with for free; the rest you buy. (Cars you build
 // in the Car Builder are yours already.)
-export const CAR_PRICES = { civic: 2500, e30: 3500, s13: 6000, rx7: 8000, e30m3: 65000, f355: 100000, rc30: 45000 };
+export const CAR_PRICES = { civic: 2500, e30: 3500, s13: 6000, rx7: 8000, e30m3: 65000, f355: 100000 };
 // The cars you can pick from to start.
 export const STARTERS = ['e30', 'civic', 's13'];
 
@@ -68,6 +68,11 @@ export class Wallet {
       this.money = saved.money;
       this.owned = new Set(saved.owned || []);
       this.cars = new Set(saved.cars || []);
+      // The Honda RC30 motorcycle was taken out of the game: its $45,000 comes back.
+      if (this.cars.delete('rc30')) {
+        this.money += 45000;
+        this.save();
+      }
     } else {
       // A fresh start: no money, no parts and no car yet (you pick one).
       this.money = START_MONEY;

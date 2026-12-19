@@ -46,7 +46,7 @@ export class Traffic {
   }
 
   #make() {
-    const specs = Object.values(CARS).filter((c) => !c.bike);
+    const specs = Object.values(CARS);
     const spec = specs[Math.floor(Math.random() * specs.length)];
     const model = new CarModel(spec);
     model.applySetup({ ...TUNABLE_DEFAULTS, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], plateText: '' });

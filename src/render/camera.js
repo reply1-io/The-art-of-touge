@@ -43,10 +43,9 @@ export class CameraRig {
     // The fisheye swells the middle of the picture, where the car is: back off by as much.
     // Relative to a plain 60-degree lens at 5.8 m back: the car stays the same size on screen.
     const k = this.#sizeFor(this.userFov) * Math.tan((30 * Math.PI) / 180);
-    const c = this.chaseScale ?? 1; // a motorcycle: closer in and lower
     return {
-      back: c * Math.max(2.6, 5.8 * k * (1 - (this.adjust.closer || 0) * 0.004)),
-      up: c * Math.max(1.45, (2.3 - fast * 0.35) * Math.sqrt(k)),
+      back: Math.max(2.6, 5.8 * k * (1 - (this.adjust.closer || 0) * 0.004)),
+      up: Math.max(1.45, (2.3 - fast * 0.35) * Math.sqrt(k)),
     };
   }
 
@@ -116,7 +115,6 @@ export class CameraRig {
   #place(dt, carObject, velocity) {
     const cam = this.camera;
     const q = carObject.quaternion;
-    this.chaseScale = carObject.userData.chase ?? 1;
     const fwd = tmp.set(0, 0, 1).applyQuaternion(q).setY(0).normalize().clone();
     // Acceleration in the car's frame (x left, z forward), smoothed.
     const vel = new THREE.Vector3(velocity.x, velocity.y, velocity.z);
@@ -139,8 +137,7 @@ export class CameraRig {
       // Closer: forward toward the windscreen (up to 0.2 m), or back (up to 0.4 m).
       const c = this.adjust.closer || 0;
       const dz = c > 0 ? c * 0.002 : c * 0.004;
-      const eye = carObject.userData.eye || CAM; // (a bike: the rider's helmet)
-      const p = new THREE.Vector3(eye.x + this.head.x * 0.3, eye.y + GROUND + this.head.y * 0.3, eye.z + dz + this.head.z * 0.3).applyQuaternion(q).add(carObject.position);
+      const p = new THREE.Vector3(CAM.x + this.head.x * 0.3, CAM.y + GROUND + this.head.y * 0.3, CAM.z + dz + this.head.z * 0.3).applyQuaternion(q).add(carObject.position);
       cam.position.copy(p);
       // The head tilts a little with the lean.
       cam.up.set(0, 1, 0).applyQuaternion(q);
