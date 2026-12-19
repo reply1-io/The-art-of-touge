@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./builder-C0lZMwPW.js","./carModel-DA8-KXJ6.js","./preload-helper-C0Qp4vGH.js"])))=>i.map(i=>d[i]);
+import{n as e,o as t,r as n,t as r}from"./preload-helper-C0Qp4vGH.js";Promise.race([t(),new Promise(e=>setTimeout(e,8e3))]).catch(()=>{}).then(()=>r(()=>import(`./builder-C0lZMwPW.js`),__vite__mapDeps([0,1,2]),import.meta.url)).catch(t=>e(t)||n(t));
