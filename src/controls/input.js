@@ -25,6 +25,48 @@ export class Input {
     this.steerEl.addEventListener('pointerup', (e) => this.#steerUp(e));
     this.steerEl.addEventListener('pointercancel', (e) => this.#steerUp(e));
 
+    // The motorcycle's stick: a circle; x leans the bike, y moves the rider's weight.
+    this.stick = { x: 0, y: 0, pointer: null };
+    this.riderY = 0;
+    this.stickEl = root.querySelector('#stick');
+    this.stickKnob = root.querySelector('#stick-knob');
+    if (this.stickEl) {
+      const move = (e) => {
+        const ring = root.querySelector('#stick-ring').getBoundingClientRect();
+        const r = ring.width / 2;
+        let x = (e.clientX - (ring.left + r)) / r;
+        let y = -(e.clientY - (ring.top + r)) / r;
+        const m = Math.hypot(x, y);
+        if (m > 1) {
+          x /= m;
+          y /= m;
+        }
+        this.stick.x = x;
+        this.stick.y = y;
+      };
+      this.stickEl.addEventListener('pointerdown', (e) => {
+        if (this.stick.pointer !== null) return;
+        e.preventDefault();
+        this.stick.pointer = e.pointerId;
+        try {
+          this.stickEl.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic pointers cannot be captured.
+        }
+        move(e);
+      });
+      this.stickEl.addEventListener('pointermove', (e) => {
+        if (e.pointerId === this.stick.pointer) move(e);
+      });
+      const up = (e) => {
+        if (e.pointerId !== this.stick.pointer) return;
+        this.stick.pointer = null;
+        this.stick.x = this.stick.y = 0;
+      };
+      this.stickEl.addEventListener('pointerup', up);
+      this.stickEl.addEventListener('pointercancel', up);
+    }
+
     for (const id of ['gas', 'brake', 'handbrake', 'clutch', 'left', 'right']) {
       const el = root.querySelector(`#${id}`);
       el.addEventListener('pointerdown', (e) => {
@@ -73,6 +115,10 @@ export class Input {
     this.held.clear();
     this.steerPointer = null;
     this.steerTarget = 0;
+    if (this.stick) {
+      this.stick.pointer = null;
+      this.stick.x = this.stick.y = 0;
+    }
     for (const el of this.root.querySelectorAll('.btn.on')) el.classList.remove('on');
   }
 
@@ -142,7 +188,10 @@ export class Input {
     if (tapped(3)) this.events.push({ type: 'start' });
     if (tapped(9)) this.events.push({ type: 'pause' });
     if (tapped(8)) this.events.push({ type: 'camera' });
-    return { steer, throttle, brake, handbrake: btn(0) ? 1 : 0, clutch: btn(1), active: Math.abs(raw) > dz || throttle > 0.05 || brake > 0.05 };
+    // The right stick: the rider's weight on a motorcycle (forward / back).
+    const ry = pad.mapping === 'standard' ? -(pad.axes[3] || 0) : 0;
+    const rider = Math.abs(ry) > dz ? Math.sign(ry) * (Math.abs(ry) - dz) / (1 - dz) : 0;
+    return { steer, rider, throttle, brake, handbrake: btn(0) ? 1 : 0, clutch: btn(1), active: Math.abs(raw) > dz || throttle > 0.05 || brake > 0.05 };
   }
 
   // Returns this frame's driver inputs. steer: -1 full left .. +1 full right.
@@ -152,15 +201,24 @@ export class Input {
     // Steering buttons behave like keys: the wheel eases in while held and returns when let go.
     const keyLeft = k.has('ArrowLeft') || k.has('KeyA') || this.#isHeld('left');
     const keyRight = k.has('ArrowRight') || k.has('KeyD') || this.#isHeld('right');
-    let target = this.steerTarget;
+    let target = this.bike ? this.stick.x : this.steerTarget;
     if (keyLeft || keyRight) target = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
     // Smoothing: thumb steering follows quickly, keys ramp in; both return to centre when let go.
     const keyboard = keyLeft || keyRight;
-    const rate = (this.steerPointer !== null ? 9 : keyboard ? 3.2 : 6) * (this.steerFeel ?? 1) * dt;
+    const rate = (this.bike && this.stick.pointer !== null ? 14 : this.steerPointer !== null ? 9 : keyboard ? 3.2 : 6) * (this.steerFeel ?? 1) * dt;
     this.steerValue += clamp(target - this.steerValue, -rate, rate);
     if (this.knobEl) {
       const half = this.steerEl.clientWidth / 2 - 26;
       this.knobEl.style.transform = `translateX(${this.steerValue * half}px)`;
+    }
+    // The rider's weight: the stick's up / down (or I / K, or a controller's right stick).
+    let wy = this.stick ? this.stick.y : 0;
+    if (k.has('KeyI') || k.has('KeyK')) wy = (k.has('KeyI') ? 1 : 0) - (k.has('KeyK') ? 1 : 0);
+    if (pad && Math.abs(pad.rider) > 0.001) wy = pad.rider;
+    this.riderY += clamp(wy - this.riderY, -10 * dt, 10 * dt);
+    if (this.stickKnob && this.bike) {
+      const r = this.stickEl.querySelector('#stick-ring').clientWidth / 2;
+      this.stickKnob.style.transform = `translate(${this.steerValue * r}px, ${-this.riderY * r}px)`;
     }
     const events = this.events;
     this.events = [];
@@ -172,6 +230,7 @@ export class Input {
       handbrake: Math.max(this.#isHeld('handbrake') || k.has('Space') ? 1 : 0, pad?.handbrake ?? 0),
       clutch: this.#isHeld('clutch') || k.has('ShiftLeft') || k.has('ShiftRight') || !!pad?.clutch,
       steer: padSteer ? pad.steer : this.steerValue,
+      rider: { x: padSteer ? pad.steer : this.steerValue, y: this.riderY },
       pad: !!pad,
       events,
     };

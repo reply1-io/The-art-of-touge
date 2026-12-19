@@ -71,6 +71,9 @@ const TABS = [
   ['builds', 'Builds'],
 ];
 
+// A motorcycle: its garage, tyres and the dyno (the car parts don't fit a bike).
+const tabs = () => (CAR.bike ? TABS.filter(([id]) => id === 'car' || id === 'wheels' || id === 'dyno') : TABS);
+
 function stiffness(v) {
   const word = v < 26000 ? 'Soft' : v < 38000 ? 'Stock' : v < 52000 ? 'Firm' : 'Race';
   return `${word} · ${Math.round(v / 1000)} N/mm`;
@@ -458,7 +461,7 @@ export class Shop {
   }
 
   #tabContent() {
-    if (!TABS.some(([id]) => id === this.tab)) this.tab = 'car';
+    if (!tabs().some(([id]) => id === this.tab)) this.tab = 'car';
     const t = this.tune;
     const label = { soft: 'Soft', stock: 'Stock', sport: 'Sport', race: 'Race', off: 'None' };
     if (this.tab === 'body') {
@@ -546,6 +549,7 @@ export class Shop {
       }
       return [this.#section('Your cars', row, this.#hint('Tap a car you own to drive it, or buy one. Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
     }
+    if (this.tab === 'wheels' && CAR.bike) return [this.#section('Tyres', this.#cards(TIRES, 'tire'), this.#hint('Grippier tyres let you lean further and brake later. Stock tyres let go before the bike is fully leaned over.'))];
     if (this.tab === 'wheels') {
       return [
         this.#section('Rims', this.#cards(wheelsFor(CAR.id), 'wheel'), ...this.#wheelColorChips()),
@@ -1283,7 +1287,7 @@ export class Shop {
     // Left: a column of category icons, and Exit at the bottom.
     const rail = document.createElement('div');
     rail.className = 'shop-rail';
-    for (const [id, name] of TABS) {
+    for (const [id, name] of tabs()) {
       const b = document.createElement('button');
       b.type = 'button';
       b.title = name;
@@ -1314,7 +1318,7 @@ export class Shop {
     const head = document.createElement('div');
     head.className = 'shop-head';
     head.innerHTML = '<h2></h2><span class="shop-money"></span>';
-    head.querySelector('h2').textContent = (TABS.find(([id]) => id === this.tab) || TABS[0])[1] + (this.page?.tab === this.tab ? ` › ${this.page.title}` : '');
+    head.querySelector('h2').textContent = (tabs().find(([id]) => id === this.tab) || TABS[0])[1] + (this.page?.tab === this.tab ? ` › ${this.page.title}` : '');
     if (this.wallet) head.querySelector('.shop-money').textContent = money(this.wallet.balance);
     const body = document.createElement('div');
     body.className = 'shop-body';

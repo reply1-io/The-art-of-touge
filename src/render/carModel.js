@@ -11,6 +11,7 @@ import { MY_F355 } from '../builder/myF355.js';
 const TRACK_TIPS = { [MY_RX7.id]: [0.553, 0.238, -1.9], [MY_F355.id]: [0.004, 0.473, -1.72] };
 import { softTexture } from './softTexture.js';
 import { Cockpit } from './cockpit.js';
+import { BikeModel } from './bikeModel.js';
 import { RX7_SHAPE } from './shapes/rx7.js';
 import { CIVIC_SHAPE } from './shapes/civic.js';
 import { S13_SHAPE } from './shapes/s13.js';
@@ -771,6 +772,8 @@ function glowSpriteTexture() {
 export class CarModel {
   // spec: the car's physics spec; its `shape` picks the body ('e30' or 'rx7').
   constructor(spec, shapeId = spec.shape) {
+    // A motorcycle draws a model of its own (with the same interface).
+    if (spec.bike) return new BikeModel(spec);
     this.spec = spec;
     // A car from the Car Builder: its shapes, or the E30 if the design has gone.
     const design = !SHAPES[shapeId] && String(shapeId).startsWith('custom') ? (spec.design || loadDesigns().find((d) => d.id === shapeId)) : null;

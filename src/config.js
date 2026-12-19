@@ -404,7 +404,81 @@ const F355 = {
   sound: 'f129',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355 };
+// Honda VFR750R "RC30" (1988): the homologation superbike. A 748 cc 90-degree V4 with gear-driven
+// cams and a 360-degree crank (its uneven 90-270 firing is the RC30's growl), about 112 hp at
+// 11,000 rpm, a 12,500 rpm redline, a close six-speed and 185 kg dry. A motorcycle: it steers by
+// leaning (physics/motorcycle.js) and draws its own model (render/bikeModel.js).
+const RC30 = {
+  ...E30,
+  id: 'rc30',
+  bike: true,
+  shape: 'rc30',
+  name: '1988 Honda RC30',
+  blurb: 'A motorcycle. The VFR750R homologation superbike: a 748 cc gear-driven-cam V4, 112 hp at 11,000 rpm, a 12,500 rpm redline and 185 kg dry. Lean it into the corners; push the tyres too far and you go down.',
+  tuneDefaults: { tire: 'street' },
+  mass: 280, // with rider and fuel
+  cogHeight: 0.66, // bike and rider together, above the road
+  pitchInertia: 32, // about the centre of mass, for wheelies
+  inertia: { x: 40, y: 58, z: 30 },
+  suspK: 70000, // N/m: the forks, shock and tyres together (about 2.5 Hz)
+  suspC: 6200, // N s/m
+  halfExtents: { x: 0.2, y: 0.3, z: 1.0 },
+  dragArea: 0.38, // rider tucked in
+  rollingResistance: 0.015,
+  wheelbase: 1.41,
+  trackFront: 0,
+  trackRear: 0,
+  frontAxleZ: 0.7,
+  rearAxleZ: -0.71,
+  frontRadius: 0.3, // 120/70-17
+  rearRadius: 0.33, // 170/60-18
+  wheelRadius: 0.32,
+  rearWheelInertia: 1.0, // the rear wheel and tyre, the chain and sprockets
+  maxSteer: (30 * Math.PI) / 180,
+  maxLean: (43 * Math.PI) / 180, // full lean (bike and rider together) on the stick: inside street tyres' grip, past stock ones'
+  hangOff: 0.13, // rad: the rider hanging off the inside keeps the bike that much more upright
+  rollInertia: 165, // kg m^2: bike and rider, about the tyres' contact line
+  frontBrakeForce: 2250, // N: twin discs, about 0.8 g on their own
+  rearBrakeTorque: 210, // N m at the rear wheel
+  clutchTorque: 170,
+  engine: {
+    idleRpm: 1300,
+    idleMaxThrottle: 0.25,
+    redline: 12500,
+    limiterRpm: 12600,
+    limiterResumeRpm: 12200,
+    stallRpm: 700,
+    inertia: 0.02, // a small V4 with a light crank and clutch: it spins up in a blink
+    torqueCurve: [
+      [0, 28],
+      [1500, 36],
+      [3000, 44],
+      [5000, 53],
+      [7000, 61],
+      [9000, 67],
+      [10500, 71.5],
+      [11000, 72.5],
+      [12000, 68],
+      [12500, 64],
+      [13500, 52],
+    ],
+    frictionTorque: 3,
+    frictionPerRpm: 0.0012,
+  },
+  // Primary 1.939 (64/33) times the 43/16 sprockets in the final drive.
+  gears: [2.846, 2.0625, 1.6315, 1.3333, 1.1538, 1.0357],
+  reverse: 0,
+  finalDrive: 1.939 * 2.6875,
+  brakeTorqueFront: 0,
+  brakeTorqueRear: 0,
+  handbrakeTorque: 0,
+  paint: 0xf2f0ea, // Ross White
+  engineName: 'RC30E V4',
+  engineKg: 70,
+  sound: 'rc30',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355, rc30: RC30 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
