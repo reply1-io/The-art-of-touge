@@ -360,7 +360,7 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
   rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
   flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
-  itb: { mix: 0.1 },                         // with ITBs fitted, only a light touch of the trumpets (10% of the overlay) on its own sound
+  itb: { mix: 0.6 },                         // with ITBs fitted, 30% of the full trumpet sound (0.6 x ITB_LEVEL 0.5) on its own sound
   room: 0.3, diffuse: 0.5,                   // less of the outdoor room: its fixed comb rang like a whistle behind the engine
   level: 0.6 };
 

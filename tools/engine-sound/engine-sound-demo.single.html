@@ -577,9 +577,30 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   rpmEq: [[1500, 0.8, 7, 4500, 8000], [120, 0.9, -3, 3000, 7000]], // the top opens, the deepest lows thin
   rasp: [1900, 0.12, 0.12], rumble: [320, 0.05, 0.25], intake: [700, 0.1, 0.03],
   flowRoar: 0.25, intakeRoar: 0.1,          // clean: very little rush of air through the pipes or intake
-  itb: { mix: 0.1 },                         // with ITBs fitted, only a light touch of the trumpets (10% of the overlay) on its own sound
+  itb: { mix: 0.6 },                         // with ITBs fitted, 30% of the full trumpet sound (0.6 x ITB_LEVEL 0.5) on its own sound
   room: 0.3, diffuse: 0.5,                   // less of the outdoor room: its fixed comb rang like a whistle behind the engine
   level: 0.6 };
+
+// Honda RC30 (VFR750R) 748 cc 90-degree V4 with a 360-degree crank: the cylinders fire 90 then 270
+// degrees apart (twice a turn), an uneven, gravelly beat that rises to a hard-edged howl at 12,500
+// rpm; gear-driven cams add a whine up top. Short 4-into-2-into-1 pipes into one silencer.
+ENGINES.rc30 = { ...ENGINES.m20, label: 'Honda RC30 750 V4 (360-degree crank)',
+  firing: [1, 2, 3, 4],
+  angles: [0, 90, 360, 450],
+  bank: [0, 1, 0, 1],
+  cylGain: [1.12, 0.9, 1.08, 0.94],
+  cylTiming: [0, 1.2, -0.6, 0.9],
+  idleRpm: 1300, redline: 12500, crankFlare: 2600, starterRatio: 9,
+  dual: false,
+  header: [0.0009, 0.0011], pipe: [1.6, 1.6], pipeRefl: 0.4,
+  width: [22, 6], pump: 0.1, jitter: 0.08, idleJitter: 0.07, lope: [0.004, 0.002],
+  chop: [1.15, 0.85, 1.1, 0.9, 1.1, 0.85, 1.15, 0.9],
+  sizzle: 0.6, idleNoise: 1.2, subMin: 50,
+  muff: [600, 1600, 0.12, 2200, 2600], muffRpm: 0.5, muffRpm2: 0.04,
+  body: [180, 5], drone: [520, 3], mid: [1300, 2.5],
+  zing: { harmonics: [[2, 0.7], [3, 0.4], [4, 0.3]], level: 0.12, from: 5000, to: 12500 }, // the cam gears' whine
+  rasp: [2200, 0.16, 0.5], rumble: [300, 0.05, 0.4], intake: [900, 0.1, 0.06],
+  level: 0.62 };
 
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
