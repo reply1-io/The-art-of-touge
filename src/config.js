@@ -18,7 +18,7 @@ const E30 = {
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
   // Centre of mass relative to the body origin (low, slightly forward).
-  centerOfMass: { x: 0, y: -0.18, z: 0.1 }, // a little more nose-heavy with the long six
+  centerOfMass: { x: 0, y: -0.18, z: 0.07 }, // 53:47 with driver: a little nose-heavy with the long six
   // Principal moments of inertia (pitch about x, yaw about y, roll about z).
   inertia: { x: 1650, y: 2350, z: 470 }, // (yaw: a real E30's, about 2,350 kg m2: it rotates, but not like a spinning top)
   dragArea: 0.66, // Cd 0.38 x 1.74 m2
@@ -239,7 +239,7 @@ const E30M3 = {
   mass: 1260,
   springs: [30000, 31500], // N/m per wheel, front / rear: Evo-spec sport suspension, about 1.6 / 1.7 Hz
   arbScale: [1.0, 0.95], // anti-roll bars against the base E30's, front / rear
-  centerOfMass: { x: 0, y: -0.19, z: 0.05 },
+  centerOfMass: { x: 0, y: -0.19, z: 0.02 }, // 51:49: the light S14 four, battery in the boot
   inertia: { x: 1600, y: 2300, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   engine: {
@@ -291,9 +291,9 @@ const RX7 = {
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1300, // with driver and fuel
   springs: [25000, 28000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
-  arbScale: [0.9, 0.85], // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.05, 0.6], // anti-roll bars against the base E30's, front / rear (a softer rear bar for traction off the slower corners)
   halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
-  centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
+  centerOfMass: { x: 0, y: -0.2, z: 0.15 }, // engine behind the front axle: 50.5:49.5 (Mazda's figure)
   inertia: { x: 1500, y: 2150, z: 440 },
   dragArea: 0.53, // Cd 0.31 x 1.7 m2
   wheelbase: 2.28,
@@ -354,9 +354,9 @@ const F355 = {
   tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
   springs: [36000, 41000], // N/m per wheel, front / rear: about 1.8 Hz: firm, it stays flat
-  arbScale: [1.1, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.3, 0.35], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
-  centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
+  centerOfMass: { x: 0, y: -0.22, z: -0.04 }, // engine behind you: 42:58
   inertia: { x: 1700, y: 2300, z: 480 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   wheelbase: 2.28,
