@@ -9,10 +9,10 @@ const BEST = { 'tunitas-up': 'tunitas-down', 'us276-up': 'us276-down' };
 
 // Each camera's adjustments as it comes.
 export const CAM_DEFAULTS = {
-  chase: { fov: 60, tilt: 0, x: 0, closer: 0 },
-  locked: { fov: 60, tilt: 0, x: 0, closer: 0 },
-  cockpit: { fov: 88, tilt: 0, x: 0, closer: 0 },
-  bumper: { fov: 70, tilt: 0, x: 0, closer: 0 },
+  chase: { fov: 60, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  locked: { fov: 60, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  cockpit: { fov: 88, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  bumper: { fov: 70, tilt: 0, x: 0, closer: 0, pitch: 0 },
 };
 
 const DEFAULTS = {
@@ -60,7 +60,8 @@ export function loadSettings() {
   if (!ROADS.includes(s.map)) s.map = 'dragon';
   s.map = BEST[s.map] ?? s.map;
   // Camera adjustments, one set per camera: field of view, tilt (deg, + looks up), centre (-100
-  // left .. 100 right) and closer (-100 further back .. 100 closer to the windscreen / car).
+  // left .. 100 right), closer (-100 further back .. 100 closer to the windscreen / car) and pitch
+  // (deg: the chase cameras swing up over the car, + higher).
   const old = (s.fov ?? 60) - 60; // an older single FOV setting carries over
   const def = { chase: 60 + old, locked: 60 + old, cockpit: 88 + old, bumper: 70 + old };
   s.cams = s.cams || {};

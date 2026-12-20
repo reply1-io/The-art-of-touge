@@ -816,6 +816,8 @@ const CAM_SLIDERS = [
   ['tilt', 'Tilt', -20, 20, 1, (v) => (v === 0 ? 'Level' : `${v > 0 ? 'Up' : 'Down'} ${Math.abs(v)}\u00b0`)],
   ['x', 'Centre', -100, 100, 5, (v) => (v === 0 ? 'Middle' : `${v > 0 ? 'Right' : 'Left'} ${Math.abs(v)}`)],
   ['closer', 'Closer', -100, 100, 5, (v) => (v === 0 ? 'As set' : v > 0 ? `Closer ${v}` : `Further ${-v}`)],
+  // (the chase cameras only: higher looks down on the car, lower sits nearer the road)
+  ['pitch', 'Pitch', -10, 45, 1, (v) => (v === 0 ? 'As set' : `${v > 0 ? 'Higher' : 'Lower'} ${Math.abs(v)}\u00b0`), ['chase', 'locked']],
 ];
 const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
 function renderCamAdjust() {
@@ -841,7 +843,8 @@ function renderCamAdjust() {
     }
     box.append(label, pick);
     const cur = settings.cams[settings.camera] || settings.cams.chase;
-    for (const [key, name, min, max, step, show] of CAM_SLIDERS) {
+    for (const [key, name, min, max, step, show, only] of CAM_SLIDERS) {
+      if (only && !only.includes(settings.camera)) continue;
       const row = document.createElement('label');
       row.className = 'cam-slider';
       const t = document.createElement('span');
