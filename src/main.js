@@ -819,7 +819,7 @@ const CAM_SLIDERS = [
   // (the chase cameras only: higher looks down on the car, lower sits nearer the road)
   ['pitch', 'Pitch', -10, 45, 1, (v) => (v === 0 ? 'As set' : `${v > 0 ? 'Higher' : 'Lower'} ${Math.abs(v)}\u00b0`), ['chase', 'locked']],
 ];
-const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
+const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['roof', 'Roof'], ['hood', 'Hood'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
 function renderCamAdjust() {
   for (const box of document.querySelectorAll('.cam-adjust')) {
     box.innerHTML = '';
@@ -886,7 +886,7 @@ $('btn-recover').addEventListener('click', () => {
   setPaused(false);
 });
 $('btn-cam').addEventListener('click', () => {
-  settings.camera = { chase: 'locked', locked: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
+  settings.camera = { chase: 'locked', locked: 'roof', roof: 'hood', hood: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
   saveSettings(settings);
   applySettings();
   renderChoices();
