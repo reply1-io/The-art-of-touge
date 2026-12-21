@@ -138,7 +138,7 @@ export class Transmission {
       return;
     }
 
-    if (this.mode === 'auto') this.#autoShift(inputs.throttle, drive.engineRpm, drive.inputRpm);
+    if (this.mode === 'auto') this.#autoShift(inputs.throttle, drive.engineRpm, drive.inputRpm, drive.roadRpm);
 
     let target = 1;
     if (this.gear === 0) target = 0;
@@ -154,7 +154,10 @@ export class Transmission {
     this.coupling += clamp(target - this.coupling, -r * 2, r);
   }
 
-  #autoShift(throttle, engineRpm, inputRpm) {
+  // roadRpm: the engine rpm the car's road speed gives in this gear (as if the driven wheels
+  // weren't spinning). Upshifts go by that: spinning the tyres shouldn't make the box change up,
+  // cut the power and hand the grip straight back.
+  #autoShift(throttle, engineRpm, inputRpm, roadRpm = engineRpm) {
     if (this.drive !== 'D' || this.shiftTimer > 0 || this.gear < 1) return;
     // Shift points scale with the engine's redline (set for the E30's 6,500 rpm six), so a
     // high-revving engine is held in its power band.
@@ -162,7 +165,7 @@ export class Transmission {
     const up = (2800 + 3400 * clamp(throttle, 0, 1)) * k;
     const down = (1500 + 2300 * clamp(throttle, 0, 1)) * k;
     const last = this.gears.length;
-    if (engineRpm > up && this.gear < last && this.coupling > 0.9) {
+    if (Math.min(engineRpm, Math.abs(roadRpm)) > up && this.gear < last && this.coupling > 0.9) {
       this.gear++;
       this.shiftTimer = 0.28;
     } else if (engineRpm < down && this.gear > 1) {

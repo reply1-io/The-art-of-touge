@@ -422,7 +422,8 @@ export class Vehicle {
     const fwd = s.drive === 'fwd';
     const [WL, WR] = fwd ? [this.wheels[0], this.wheels[1]] : [this.wheels[2], this.wheels[3]];
     const drivenOmega = (WL.omega + WR.omega) / 2;
-    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM });
+    const roadOmega = (WL.vx + WR.vx) / 2 / ws.radius; // (the driven wheels' speed over the road)
+    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM, roadRpm: roadOmega * ratio * RAD_TO_RPM });
     this.engine.torqueScale = t.torque;
     this.engine.updateBoost(dt, tr.throttleCut ? 0 : this.throttlePedal);
     const h = dt / SUBSTEPS;
