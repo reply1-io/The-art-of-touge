@@ -27,12 +27,31 @@ export const ROAD_WET = { value: 0 };
 // black; this adds that back-scatter, strongest when you look along the beam (from the car).
 // Wet, the road goes darker and shiny: lamps and headlights glint off it, and toward the
 // distance it mirrors the grey sky.
-function retroReflect(mat) {
+// The asphalt photo, tiled about a metre a tile (a touch larger than life, so the stones still
+// read at the game's resolution): stones and their glints.
+const ASPHALT_TILE = 1.0;
+let asphaltPhoto = null;
+function asphaltPhotoTexture() {
+  if (asphaltPhoto) return asphaltPhoto;
+  asphaltPhoto = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}textures/asphalt_photo.jpg`);
+  asphaltPhoto.wrapS = asphaltPhoto.wrapT = THREE.RepeatWrapping;
+  asphaltPhoto.colorSpace = THREE.NoColorSpace; // (its average is mid-grey: x2 keeps the road's brightness)
+  asphaltPhoto.anisotropy = 8;
+  return asphaltPhoto;
+}
+
+// detailRepeat: tiles of the asphalt photo across and along one texture repeat (u, v).
+function retroReflect(mat, detailRepeat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.roadWet = ROAD_WET;
+    sh.uniforms.roadDetail = { value: asphaltPhotoTexture() };
+    sh.uniforms.detailRepeat = { value: new THREE.Vector2(...detailRepeat) };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float roadWet;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);')
+      .replace('#include <common>', '#include <common>\nuniform float roadWet;\nuniform sampler2D roadDetail;\nuniform vec2 detailRepeat;')
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(roadDetail, vMapUv * detailRepeat).rgb * 2.0;\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);',
+      )
       .replace(
         '#include <lights_lambert_pars_fragment>',
         THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
@@ -50,11 +69,12 @@ function retroReflect(mat) {
         #include <fog_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'retro-asphalt-2';
+  mat.customProgramCacheKey = () => 'retro-asphalt-3';
 }
 
-// 80 m of road surface (u across, v along): worn asphalt with darker tyre tracks, the white edge
-// lines and a dashed centre line, repair patches, cracks, and tar seams across it.
+// 80 m of road surface (u across, v along): the road's colour and its paint: the white edge lines
+// and a dashed centre line, a little worn. The asphalt itself is a photo (asphalt_photo.jpg),
+// laid over it in the shader at its real size.
 function asphaltTexture({ HALF, PAVED }) {
   const W = 128;
   const H = 2048; // 25.6 pixels a metre along the road
@@ -65,78 +85,9 @@ function asphaltTexture({ HALF, PAVED }) {
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const X = (l) => (W * (PAVED - l)) / (2 * PAVED); // pixel column for a distance from the centre
-  g.fillStyle = '#3a3b3f';
+  g.fillStyle = '#58595b';
   g.fillRect(0, 0, W, H);
-  // Big soft blotches: older greyer stretches and newer darker ones.
-  for (let i = 0; i < 26; i++) {
-    const y = rnd() * H;
-    const r = 30 + rnd() * 120;
-    const v = rnd() < 0.5 ? 'rgba(78,78,80,0.18)' : 'rgba(30,30,34,0.2)';
-    const grad = g.createRadialGradient(rnd() * W, y, 0, W / 2, y, r);
-    grad.addColorStop(0, v);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, y - r, W, r * 2);
-  }
-  // Grain.
-  for (let i = 0; i < 26000; i++) {
-    const v = 40 + rnd() * 36;
-    g.fillStyle = `rgba(${v},${v},${v + 3},0.7)`;
-    g.fillRect(rnd() * W, rnd() * H, 1, 1);
-  }
-  // Repair patches: newer, darker asphalt over one lane or right across, crisp edged.
-  for (let i = 0; i < 5; i++) {
-    const y = rnd() * (H - 200);
-    const len = 40 + rnd() * 140;
-    const lane = rnd();
-    const [a, b] = lane < 0.4 ? [X(HALF), X(0) + 2] : lane < 0.8 ? [X(0) - 2, X(-HALF)] : [X(HALF), X(-HALF)];
-    g.fillStyle = 'rgba(28,28,31,0.85)';
-    g.fillRect(a, y, b - a, len);
-    g.strokeStyle = 'rgba(14,14,16,0.8)';
-    g.lineWidth = 1;
-    g.strokeRect(a + 0.5, y + 0.5, b - a - 1, len - 1);
-  }
-  // The paved shoulders outside the white lines: a touch lighter and dustier, never polished.
   const line = Math.round(X(HALF));
-  g.fillStyle = 'rgba(120,118,112,0.18)';
-  g.fillRect(0, 0, line, H);
-  g.fillRect(W - line, 0, line, H);
-  // Tyre-polished lines in each lane.
-  g.fillStyle = 'rgba(20,20,22,0.25)';
-  for (const l of [0.75 * HALF, 0.25 * HALF, -0.25 * HALF, -0.75 * HALF]) g.fillRect(X(l) - 4, 0, 8, H);
-  // Cracks: thin dark lines wandering along and across.
-  g.strokeStyle = 'rgba(16,16,18,0.75)';
-  g.lineWidth = 1;
-  for (let i = 0; i < 18; i++) {
-    let x = X((rnd() * 2 - 1) * HALF);
-    let y = rnd() * H;
-    const along = rnd() < 0.7;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 8; k++) {
-      x += along ? (rnd() - 0.5) * 4 : 3 + rnd() * 5;
-      y += along ? 6 + rnd() * 10 : (rnd() - 0.5) * 4;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  // Tar seams right across the road every 40 m, and a few black tar snakes sealing cracks.
-  g.fillStyle = 'rgba(12,12,14,0.85)';
-  for (const y of [0, H / 2]) g.fillRect(line, y, W - 2 * line, 2);
-  g.strokeStyle = 'rgba(10,10,12,0.9)';
-  g.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    let x = X((rnd() * 2 - 1) * HALF * 0.8);
-    let y = rnd() * (H - 300);
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 14; k++) {
-      x += (rnd() - 0.5) * 6;
-      y += 10 + rnd() * 8;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
   // White edge lines, a little worn.
   g.fillStyle = '#d9d9d2';
   g.fillRect(line - 2, 0, 3, H);
@@ -1561,7 +1512,7 @@ export class Mountain {
   #buildRoad(road = this.road, lift = false) {
     const over = lift ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {};
     const asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(road.w), ...over });
-    retroReflect(asphaltMat);
+    retroReflect(asphaltMat, [(2 * road.w.PAVED) / ASPHALT_TILE, 80 / ASPHALT_TILE]);
     const edgeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...over });
     const xs = crossSection(road, 0);
     const asphaltCols = xs.map((c, k) => (c[2] === 'asphalt' ? k : -1)).filter((k) => k >= 0);
