@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { STEP } from './road.js';
+import { addPhotoDetail } from './photoDetail.js';
 
 const WALL_H = 3.7; // the walls' height before the roof curves over
 const ROOF_H = 5.6; // the top of the arch
@@ -82,7 +83,7 @@ export class Tunnels {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.lamps = []; // [x, y, z, s]
-    const concrete = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const concrete = addPhotoDetail(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'concrete_photo.jpg', { size: 1.2, contrast: 1.5 });
     const earth = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     for (const sp of spans) {
       this.#tube(sp, concrete);

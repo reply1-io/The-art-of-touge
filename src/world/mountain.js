@@ -8,6 +8,7 @@ import { Terrain, noise2 } from './terrain.js';
 import { buildMountainPhysics, addCrowdColliders } from './mountainPhysics.js';
 import { crowdsFor, SHIRTS, PANTS, SKIN } from './crowds.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addPhotoDetail, photoTexture } from './photoDetail.js';
 import { Ranges, CloudSea, buildWaterfalls, sunAzimuth } from './wilds.js';
 import { planTunnels, Tunnels } from './tunnels.js';
 import { ZONE_INNER, zoneAt, zonePoint, stationLayout, showLayout, homeLayout, lotLayout } from './stops.js';
@@ -30,6 +31,7 @@ export const ROAD_WET = { value: 0 };
 // The asphalt photo, tiled about a metre a tile (a touch larger than life, so the stones still
 // read at the game's resolution): stones and their glints.
 const ASPHALT_TILE = 1.0;
+const ASPHALT_CONTRAST = 2.2; // the photo's stones and glints, made punchier
 let asphaltPhoto = null;
 function asphaltPhotoTexture() {
   if (asphaltPhoto) return asphaltPhoto;
@@ -47,10 +49,10 @@ function retroReflect(mat, detailRepeat) {
     sh.uniforms.roadDetail = { value: asphaltPhotoTexture() };
     sh.uniforms.detailRepeat = { value: new THREE.Vector2(...detailRepeat) };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float roadWet;\nuniform sampler2D roadDetail;\nuniform vec2 detailRepeat;')
+      .replace('#include <common>', `#include <common>\nuniform float roadWet;\nuniform sampler2D roadDetail;\nuniform vec2 detailRepeat;\n#define DETAIL_CONTRAST ${ASPHALT_CONTRAST.toFixed(2)}`)
       .replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(roadDetail, vMapUv * detailRepeat).rgb * 2.0;\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);',
+        '#include <map_fragment>\ndiffuseColor.rgb *= max(vec3(0.0), (texture2D(roadDetail, vMapUv * detailRepeat).rgb * 2.0 - 1.0) * DETAIL_CONTRAST + 1.0);\ndiffuseColor.rgb *= mix(1.0, 0.5, roadWet);',
       )
       .replace(
         '#include <lights_lambert_pars_fragment>',
@@ -69,7 +71,7 @@ function retroReflect(mat, detailRepeat) {
         #include <fog_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'retro-asphalt-3';
+  mat.customProgramCacheKey = () => 'retro-asphalt-4';
 }
 
 // 80 m of road surface (u across, v along): the road's colour and its paint: the white edge lines
@@ -238,6 +240,9 @@ function textTex(text, bg, fg) {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+// The concrete photo on concrete: about 1.2 m a tile, its grain a little stronger than life.
+const CONCRETE = { size: 1.2, contrast: 1.5, greyOnly: true };
 
 const COLORS = {
   verge: [0.2, 0.22, 0.14],
@@ -1514,6 +1519,7 @@ export class Mountain {
     const asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(road.w), ...over });
     retroReflect(asphaltMat, [(2 * road.w.PAVED) / ASPHALT_TILE, 80 / ASPHALT_TILE]);
     const edgeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...over });
+    addPhotoDetail(edgeMat, 'concrete_photo.jpg', CONCRETE); // (the grey gutter and shoulder, not the verge)
     const xs = crossSection(road, 0);
     const asphaltCols = xs.map((c, k) => (c[2] === 'asphalt' ? k : -1)).filter((k) => k >= 0);
     for (let i0 = 0; i0 < road.count - 1; i0 += ROAD_CHUNK) {
@@ -1682,7 +1688,7 @@ export class Mountain {
   // Bridges: a concrete deck under the road with its edges showing, and piers down into the gorge.
   #buildBridges() {
     const road = this.road;
-    const concrete = new THREE.MeshLambertMaterial({ color: 0x9a968c, flatShading: true, side: THREE.DoubleSide });
+    const concrete = addPhotoDetail(new THREE.MeshLambertMaterial({ color: 0x9a968c, flatShading: true, side: THREE.DoubleSide }), 'concrete_photo.jpg', CONCRETE);
     const steel = new THREE.MeshLambertMaterial({ color: 0x5f6f78, flatShading: true });
     for (const b of this.bridges) {
       const group = new THREE.Group();
@@ -1759,7 +1765,7 @@ export class Mountain {
     // Built in its own frame, the arm reaching toward +z.
     const steelMat = new THREE.MeshLambertMaterial({ color: 0x8a8f96, emissive: 0x1a1c20 }); // a faint sheen so it reads at night
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x3c4046 });
-    const concreteMat = new THREE.MeshLambertMaterial({ color: 0x9a968c, flatShading: true });
+    const concreteMat = addPhotoDetail(new THREE.MeshLambertMaterial({ color: 0x9a968c, flatShading: true }), 'concrete_photo.jpg', CONCRETE);
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
     // A small soft halo round the lens: bright in the middle, falling away quickly, no hard rim.
     const glow = new THREE.SpriteMaterial({ map: softTexture([255, 214, 150], [[0, 0.7], [0.2, 0.25], [0.55, 0.05], [1, 0]]), blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
@@ -1959,7 +1965,10 @@ export class Mountain {
     const needleMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: needleTexture(), alphaTest: 0.45, side: THREE.DoubleSide });
     const leafMat = foliageMaterial(leafTexture());
     const sprayMat = foliageMaterial(sprayTexture());
-    const bushMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    // Bushes: the bush photo wrapped round them (each kind of shrub still tinted its own colour).
+    const bushPhoto = photoTexture('bush_photo.jpg', true);
+    bushPhoto.repeat.set(3, 1.5);
+    const bushMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: bushPhoto });
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const col = new THREE.Color();
@@ -2091,8 +2100,12 @@ export class Mountain {
         g.bushes.forEach(([x, y, z, r, tint = 0, sh = 1], n) => {
           bushes.setMatrixAt(n, m.compose(v.set(x, y + r * 0.4, z), q.setFromAxisAngle(Y_AXIS, x), sc.set(r, r * 0.75, r)));
           const b = (0.7 + noise2(z * 2, x * 2) * 0.6) * sh;
+          // (relative to the green undergrowth, which shows the photo as it is: a brightness to
+          // match the old bushes, and the other shrubs' tints on top)
           const [rr, gg, bb] = shrub[tint];
-          bushes.setColorAt(n, col.setRGB(rr * b, gg * b, bb * b));
+          const [r0, g0, b0] = shrub[0];
+          const k = 2.4 * b;
+          bushes.setColorAt(n, col.setRGB(k * (rr / r0) ** 0.6, k * (gg / g0) ** 0.6, k * (bb / b0) ** 0.6));
         });
         q.identity();
         group.add(bushes);
@@ -2393,6 +2406,7 @@ export class Mountain {
       return tx;
     })();
     const wallMat = new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide, flatShading: rocky });
+    if (!rocky) addPhotoDetail(wallMat, 'concrete_photo.jpg', CONCRETE); // (concrete walls: the concrete photo)
     // Real roads: red-tan rock in Wyoming, pale granite up high, mossy banks in the redwoods.
     const tinted = {};
     const wallFor = (i) => {
@@ -2860,7 +2874,7 @@ export class Mountain {
     const road = this.road;
     const t = this.terrain;
     const lam = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-    const concrete = lam(0x8d8b85);
+    const concrete = addPhotoDetail(lam(0x8d8b85), 'concrete_photo.jpg', CONCRETE);
     const tin = lam(0x6f7b80);
     const rust = lam(0x7a4a2c);
     const wood = lam(0x6b5236);
