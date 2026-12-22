@@ -88,6 +88,7 @@
         <div class="choices home-time" data-setting="time" aria-label="Time of day"></div>
         <div class="choices home-weather" data-setting="weather" aria-label="Rain"></div>
         <div class="choices home-weather home-traffic" data-setting="traffic" aria-label="Traffic"></div>
+        <button type="button" id="btn-story" class="big home-btn">STORY</button>
         <button type="button" id="btn-drive" class="big home-btn">SOLO DRIVE</button>
         <button type="button" id="btn-race" class="big home-btn">TANDEM CHASE</button>
         <div class="row home-row">
@@ -191,6 +192,7 @@
         <div class="row">
           <button type="button" id="btn-restart" class="big ghost">BACK TO THE START</button>
           <button type="button" id="btn-race2" class="big">TANDEM</button>
+          <button type="button" id="btn-story2" class="big">STORY</button>
           <button type="button" id="btn-shop2" class="big ghost">TUNING SHOP</button>
         </div>
         <div class="field online">
@@ -405,6 +407,11 @@
         </div>
       </div>
     </section>
+
+    <!-- The story: phone and garage, face-to-face talk, and lines during a race. -->
+    <section id="story" class="screen hidden"></section>
+    <section id="talk" class="hidden"></section>
+    <div id="race-talk" aria-live="polite"></div>
 
     <section id="tuning" class="hidden"></section>
     <section id="shop" class="screen hidden"></section>

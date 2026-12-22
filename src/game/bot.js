@@ -206,10 +206,15 @@ export class BotDriver {
       if (d) return d;
     }
     // Traction control of a sort: ease off if the tail is stepping out on its own.
-    const tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
+    let tc = Math.abs(vehicle.slideAngle) > 0.22 ? 0.35 : 1;
+    // And feel the wheelspin: the more the driven tyres spin, the further off the gas.
+    let spin = 0;
+    for (const w of vehicle.wheels) if (w.grounded && w.front === (vehicle.spec.drive === 'fwd')) spin = Math.max(spin, w.slipRatio);
+    tc *= clamp(1 - (spin - 0.12) * 3, 0.15, 1);
     return {
       // Progressive near the target speed (a turbo's late boost would overshoot an on/off foot).
-      throttle: offLine ? 0 : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc,
+      // (stopped off its line: creep back onto it)
+      throttle: offLine ? (v < 4 ? 0.3 : 0) : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc,
       brake: v > target + 1.2 ? 1 : 0,
       handbrake: 0,
       clutch: false,

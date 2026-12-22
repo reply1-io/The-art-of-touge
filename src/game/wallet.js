@@ -2,8 +2,9 @@
 // plus fitting). Cosmetic tweaks (paint, plate, number boards, alignment, offset and coilover
 // settings) are free; buying the hardware is what costs.
 import { TUNABLE_DEFAULTS } from '../config.js';
+import { storyOn, saveKey } from './profile.js';
 
-const KEY = 'touge.wallet.v2';
+const KEY = saveKey('touge.wallet.v2');
 export const START_MONEY = 0;
 // What each car costs. You pick one to start with for free; the rest you buy. (Cars you build
 // in the Car Builder are yours already.)
@@ -123,7 +124,7 @@ export class Wallet {
     return this.cars.size > 0;
   }
   ownsCar(id) {
-    return this.cars.has(id) || !(id in CAR_PRICES);
+    return this.cars.has(id) || (!storyOn && !(id in CAR_PRICES)); // (in the story, only what you've bought or won)
   }
   carPrice(id) {
     return CAR_PRICES[id] ?? 0;

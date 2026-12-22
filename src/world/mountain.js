@@ -1485,6 +1485,20 @@ export class Mountain {
     }
   }
 
+  // Race just one stretch of the road: [start, finish] samples (null puts the lines back).
+  setRun(run) {
+    this.setStage(this.stage);
+    this.shortRun = !!run;
+    if (!run) return;
+    const r = this.road;
+    r.startIndex = Math.max(this.full.start, run[0]);
+    r.finishIndex = Math.min(this.full.finish, run[1]);
+    this.lineMeshes?.forEach((m, k) => {
+      m.geometry.dispose();
+      m.geometry = this.#lineGeo(k ? r.finishIndex : r.startIndex);
+    });
+  }
+
   // Start and finish line samples for a road of the route (-1: the whole route).
   stageRange(stage) {
     const st = this.track.stages?.[stage];
