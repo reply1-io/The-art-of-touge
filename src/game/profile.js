@@ -39,7 +39,7 @@ export function storyWorld() {
   } catch {
     w = null;
   }
-  return { car: 'e30', map: 'dragon', time: 'night', weather: 'clear', traffic: 'off', ...(w || {}), money: 'career', driveMode: 'free' };
+  return { car: 'e30', map: 'dragon', time: 'night', weather: 'clear', traffic: 'off', money: 'career', ...(w || {}), driveMode: 'free' };
 }
 // Saving settings while in the story: free play's own car, road and so on stay as they were.
 export function splitSettings(s, free) {

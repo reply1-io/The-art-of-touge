@@ -85,6 +85,14 @@ export const EPILOGUE = { name: 'Unknown number', texts: ['That was my mountain 
 
 const KEY = 'touge.v1';
 
+// Take the price out of the wallet (unlimited money pays for anything and stays as it was).
+function pay(wallet, price) {
+  if (wallet.unlimited) return true;
+  if (wallet.money < price) return false;
+  wallet.money -= price;
+  return true;
+}
+
 export class Story {
   constructor() {
     let s = null;
@@ -119,8 +127,7 @@ export class Story {
   }
   buy(listing, wallet) {
     const price = haggled(listing, this.foundOn(listing.id));
-    if (this.s.bought || wallet.money < price) return false;
-    wallet.money -= price;
+    if (this.s.bought || !pay(wallet, price)) return false;
     wallet.cars.add(listing.car);
     wallet.save();
     this.s.bought = true;
@@ -146,8 +153,7 @@ export class Story {
   }
   repair(car, fault, wallet) {
     const cost = FAULTS[fault].fix;
-    if (!this.faultsOf(car).includes(fault) || wallet.money < cost) return false;
-    wallet.money -= cost;
+    if (!this.faultsOf(car).includes(fault) || !pay(wallet, cost)) return false;
     wallet.save();
     this.s.faults[car] = this.faultsOf(car).filter((f) => f !== fault);
     this.save();

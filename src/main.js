@@ -33,6 +33,7 @@ import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money, STARTERS } from './game/wallet.js';
 import { storyOn, setProfile, clearStory } from './game/profile.js';
+import { isOwner, unlockOwner } from './game/owner.js';
 import { Story, RaceTalk, RARE, START_CASH } from './game/story.js';
 import { StoryScreen, rivalById } from './ui/storyScreen.js';
 import { setDynoCondition } from './physics/dyno.js';
@@ -386,7 +387,10 @@ function renderChoices() {
         if (key === 'time' && online?.hosting) online.setRoom({ time: value });
         settings[key] = value;
         saveSettings(settings);
-        if (key === 'money') wallet.setUnlimited(value === 'unlimited');
+        if (key === 'money') {
+          wallet.setUnlimited(isOwner() && value === 'unlimited');
+          if (storyOn) storyUi.render();
+        }
         applySettings();
         renderChoices();
       });
@@ -922,7 +926,39 @@ const shop = new Shop($('shop'), tune, () => {
 wallet.onChange = () => {
   for (const el of document.querySelectorAll('.title-money')) el.textContent = money(wallet.balance);
 };
-wallet.setUnlimited(settings.money === 'unlimited');
+// Unlimited money only ever works on the owner's device; everyone else earns it.
+wallet.setUnlimited(isOwner() && settings.money === 'unlimited');
+document.body.classList.toggle('owner', isOwner());
+async function tryOwner(code) {
+  if (!(await unlockOwner(code))) return false;
+  settings.money = 'unlimited';
+  saveSettings(settings);
+  location.reload();
+  return true;
+}
+{
+  const url = new URL(location.href);
+  const code = url.searchParams.get('owner');
+  if (code) {
+    url.searchParams.delete('owner');
+    history.replaceState(null, '', url);
+    tryOwner(code);
+  }
+  // The home screen app keeps its own save, and links don't open in it: hold the money to type the code.
+  for (const el of document.querySelectorAll('.title-money')) {
+    let held = 0;
+    const stop = () => clearTimeout(held);
+    el.addEventListener('pointerdown', () => {
+      stop();
+      held = setTimeout(async () => {
+        const typed = isOwner() ? null : window.prompt('Code');
+        if (typed && !(await tryOwner(typed))) toast('WRONG CODE');
+      }, 1500);
+    });
+    for (const e of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(e, stop);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+}
 // ---------- Your first car: pick one for free (the rest you buy) ----------
 function pickStarter() {
   const box = document.createElement('div');

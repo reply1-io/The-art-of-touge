@@ -127,7 +127,7 @@ export function loadTuning() {
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
-  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : [];
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing'] : [];
   // The time attack parts are gone from the shop (each car gets its own kit instead).
   if (out.frontLip === 'splitter') out.frontLip = 'none';
   if (out.sideSkirts === true) out.sideSkirts = false;
@@ -141,7 +141,7 @@ export function loadTuning() {
   if (out.mirrors === 'custom' && !kit.includes('mirrors')) out.mirrors = 'stock';
   // The EF Civic's track kit (bumper, skirts, wing, racing mirrors) and over fenders.
   if (!kit.includes('track')) {
-    if (out.frontLip === 'track') out.frontLip = 'none';
+    if (out.frontLip === 'track' && !kit.includes('splitter')) out.frontLip = 'none';
     if (out.sideSkirts === 'track') out.sideSkirts = false;
     if (out.wing === 'track') out.wing = 'none';
     if (out.mirrors === 'racing') out.mirrors = 'stock';

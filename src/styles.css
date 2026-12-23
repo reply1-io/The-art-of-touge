@@ -1225,6 +1225,10 @@ body.in-menu #vhs-play {
 
 .shop-money,
 .title-money {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   font: 400 26px 'VT323', ui-monospace, monospace;
   letter-spacing: 0.06em;
   color: #7fe08a;
@@ -2793,7 +2797,7 @@ body.pad #steer {
 #btn-story2,
 .story-mode #btn-race,
 .story-mode #btn-race2,
-.story-mode .field:has([data-setting='money']),
+body:not(.owner) .field:has([data-setting='money']),
 .story-mode .field:has([data-setting='driveMode']) {
   display: none;
 }
