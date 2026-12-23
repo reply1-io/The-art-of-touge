@@ -256,7 +256,7 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
-// The M20's voice as it was before it lost its air (2026-12): the engines built on it keep it.
+// The M20's voice as it was before it lost its air (2026-12): the M52, built on it, keeps it.
 const M20_AIR = { width: [36, 10], sizzle: 1.4, idleNoise: 1, rasp: [1200, 0.15, 1.0], rumble: [260, 0.06, 1.0],
   flowRoar: 1, intakeRoar: 1, room: 1, diffuse: 1 };
 
@@ -303,7 +303,7 @@ ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50 straight-six (E36 M3)',
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
 // a little differently: the hard-edged, once-a-turn bark of a big four. A short-stroke race engine,
 // it idles at 900 and revs to 7,250.
-ENGINES.s14 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
+ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
   firing: [1, 3, 4, 2],
   angles: [0, 180, 360, 540],
   bank: [0, 1, 0, 1],                        // 1+4 and 3+2 share a header pair
@@ -311,7 +311,7 @@ ENGINES.s14 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW S14B23 2.3 inline-four (
   cylTiming: [0, 1.5, -1, 1],
   idleRpm: 900, redline: 7250, crankFlare: 1600, starterRatio: 12,
   header: [0.0013, 0.0016],                  // short, equal-ish primaries
-  width: [30, 8],                            // a little sharper than the six's pulses: a harder bark
+  width: [24, 6],                            // sharper than the six's pulses: a harder bark, and the top end is engine, not air
   chop: [1.1, 0.9, 1.2, 0.5, 1.05, 1, 1.15, 0.8], // its cammed idle over two cycles (8 firings)
   itb: null,                                 // the six's solo ITB trim doesn't fit a four: standard ITB voice
   rpmDb: [[900, -4.5], [3000, -1], [5000, 0.5], [6000, 1.5], [7250, 3]], // as loud as the six low down, then it climbs hard to the top
@@ -574,7 +574,7 @@ export class M20Dsp {
     this.vtecOn = false; this.vtecS = 0; this.vtecWas = false; this.vtecKick = 0; // i-VTEC high cam (engines that have it)
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
-    this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0;
+    this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
     this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
@@ -940,7 +940,10 @@ export class M20Dsp {
       // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
       // (in at once as it hits, back about 0.2 s after it comes off; the trumpets on their own keep going)
       const atLim = this.target.solo !== 'itb' && (this.target.limOn || this.target.cut || rpm >= E.redline - 60);
-      this.itbLim += ((atLim ? 1 : 0) - this.itbLim) * (atLim ? 1 / (0.01 * fs) : 1 / (0.2 * fs));
+      // (held for 0.35 s after each hit, so a bouncing limiter that dips under the redline between cuts stays clean)
+      this.itbLimHold = atLim ? 0.35 * fs : Math.max(0, this.itbLimHold - 1);
+      const limT = this.itbLimHold > 0 ? 1 : 0;
+      this.itbLim += (limT - this.itbLim) * (limT ? 1 / (0.01 * fs) : 1 / (0.2 * fs));
       const itbOnE = this.itbOn * (1 - this.itbLim);
       const itbAct = itbOnE > 0.001, I = this.I, sp = cyc / ncyl, solo = this.target.solo === 'itb' && itbAct, soloOut = solo;
       // mix: how much of the whole ITB effect an engine gets (note, rush, ducking, EQ, bark and hiss), 1 = all
