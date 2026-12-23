@@ -43,7 +43,7 @@ export class StoryScreen {
 
   render() {
     const top = el('header', 'st-head');
-    top.append(el('h2', '', this.story.s.bought ? 'STORY' : 'YOU NEED A CAR'), el('span', 'st-cash', money(this.wallet.money)), button('st-link', 'FREE PLAY', () => this.onLeave()));
+    top.append(el('h2', '', this.story.s.bought ? 'STORY' : 'YOU NEED A CAR'), el('span', 'st-cash', money(this.wallet.balance)), button('st-link', 'FREE PLAY', () => this.onLeave()));
     const body = el('div', 'st-body');
     body.append(...(this.story.s.bought ? [this.#phone(), this.#garage()] : this.#ads()));
     this.root.replaceChildren(top, body);
@@ -159,10 +159,10 @@ export class StoryScreen {
             if (s.repair(id, fid, this.wallet)) {
               this.note = `${f.job}: done.`;
               this.onRepair();
-            } else this.note = `That's ${money(f.fix)}. You have ${money(this.wallet.money)}. Drifting pays, and so does beating people on the road.`;
+            } else this.note = `That's ${money(f.fix)}. You have ${money(this.wallet.balance)}. Drifting pays, and so does beating people on the road.`;
             this.render();
           });
-          if (this.wallet.money < f.fix) b.classList.add('poor');
+          if (this.wallet.balance < f.fix) b.classList.add('poor');
           row.append(b);
         } else row.append(el('em', '', 'GOOD'));
         list.append(row);
