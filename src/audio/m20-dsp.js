@@ -47,13 +47,15 @@ export const ENGINES = {
     idleRpm: 900, redline: 6500, crankFlare: 1450, starterRatio: 11, // the game's E30 idles at 900
     dual: false,                               // both manifolds into one pipe
     header: [0.0016, 0.0023], pipe: [3.1, 3.1], pipeRefl: 0.5,
-    width: [36, 10], pump: 0.11, jitter: 0.07, idleJitter: 0.08, lope: [0.007, 0.004],
+    width: [26, 7], pump: 0.11, jitter: 0.07, idleJitter: 0.08, lope: [0.007, 0.004], // sharp pulses: the top end is engine, not air
     // cammed idle over two engine cycles (12 firings): mostly full hits, a short stumble of
     // one or two weak firings, then one hard "bwop"
     chop: [1.1, 1, 0.85, 0.3, 0.45, 1.5, 1.05, 1, 1.1, 1, 1, 1.05],
-    sizzle: 1.4, idleNoise: 1,
+    sizzle: 0.4, idleNoise: 0.3,
     muff: [420, 700, 0.09, 1500, 1200], body: [115, 4], drone: [240, 1],
-    rasp: [1200, 0.15, 1.0], rumble: [260, 0.06, 1.0], intake: [420, 0.08, 0.10],
+    rasp: [1200, 0.15, 0.3], rumble: [260, 0.06, 0.25], intake: [420, 0.08, 0.10],
+    // not airy: very little rush of air through the pipes and intake, hiss or outdoor-room wash
+    flowRoar: 0.15, intakeRoar: 0.1, room: 0.5, diffuse: 0.4,
     level: 1.0,
     // ITBs heard on their own, trimmed off the throttle to a mic over a real M20's trumpets (on the
     // throttle it is left as it was): per band [below 70, 70-400, 400-1000, 1000-2500, above 2500 Hz]
@@ -254,9 +256,13 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
+// The M20's voice as it was before it lost its air (2026-12): the engines built on it keep it.
+const M20_AIR = { width: [36, 10], sizzle: 1.4, idleNoise: 1, rasp: [1200, 0.15, 1.0], rumble: [260, 0.06, 1.0],
+  flowRoar: 1, intakeRoar: 1, room: 1, diffuse: 1 };
+
 // BMW M52B28 2.8 straight-six (E36 328i): the M20's voice, smoother: a twin-cam 24-valve six with
 // evenly matched cylinders, a steady 700 rpm idle, a deeper body and a cleaner, silkier top end.
-ENGINES.m52 = { ...ENGINES.m20, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
+ENGINES.m52 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
   cylGain: [1.0, 0.95, 1.04, 0.97, 1.02, 0.94], cylTiming: [0, 0.8, -0.5, 1, -0.3, 0.5],
   idleRpm: 700, redline: 6500, crankFlare: 1350,
   jitter: 0.05, idleJitter: 0.05, lope: [0.004, 0.002],
@@ -297,7 +303,7 @@ ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50 straight-six (E36 M3)',
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
 // a little differently: the hard-edged, once-a-turn bark of a big four. A short-stroke race engine,
 // it idles at 900 and revs to 7,250.
-ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
+ENGINES.s14 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
   firing: [1, 3, 4, 2],
   angles: [0, 180, 360, 540],
   bank: [0, 1, 0, 1],                        // 1+4 and 3+2 share a header pair
