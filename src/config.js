@@ -4,6 +4,7 @@ import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
 import { F355_BODY } from './builder/f355Popups.js';
+import { MY_E36 } from './builder/myE36.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -405,7 +406,70 @@ const F355 = {
   sound: 'f129',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355 };
+// BMW 328i (E36 coupe, 1995): M52B28 2.8 L twin-cam straight-six, 190 hp at 5,300 rpm and 280 N m
+// at 3,950, a 6,500 rpm redline; five-speed with a direct top gear and a long 2.93 final drive.
+const E36 = {
+  ...E30,
+  id: 'e36',
+  // The E36 body you built in the Car Builder.
+  shape: MY_E36.id,
+  design: MY_E36,
+  name: '1995 BMW 328i',
+  blurb: 'A 3,100 lb E36 coupe with the 2.8 L M52 straight-six: 190 hp, 207 lb-ft of torque low in the revs, a 6,500 rpm redline and near 50:50 balance.',
+  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // BMW's basket weave
+  mass: 1470, // with driver and fuel
+  springs: [28500, 30000], // N/m per wheel, front / rear: about 1.4 / 1.5 Hz
+  arbScale: [1.0, 0.45], // anti-roll bars against the base E30's, front / rear
+  halfExtents: { x: 0.85, y: 0.32, z: 2.1 },
+  centerOfMass: { x: 0, y: -0.19, z: 0.09 }, // (set from the axles below: 50:50)
+  inertia: { x: 1850, y: 2550, z: 520 },
+  dragArea: 0.63, // Cd 0.32 x 1.96 m2
+  wheelbase: 2.38,
+  trackFront: 1.467,
+  trackRear: 1.465,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.1,
+  wheelRadius: 0.3135, // 205/60 R15
+  wheelWidth: 0.205,
+  maxSteer: (36 * Math.PI) / 180,
+  engine: {
+    idleRpm: 745, // settles about 45 below: a 700 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 6500,
+    limiterRpm: 6600,
+    limiterResumeRpm: 6350,
+    stallRpm: 450,
+    inertia: 0.18,
+    torqueCurve: [
+      [0, 140],
+      [800, 185],
+      [1500, 225],
+      [2500, 256],
+      [3500, 276],
+      [3950, 280],
+      [4500, 273],
+      [5300, 255],
+      [6000, 218],
+      [6500, 190],
+      [7000, 155],
+    ],
+    frictionTorque: 22,
+    frictionPerRpm: 0.008,
+  },
+  gears: [4.21, 2.49, 1.66, 1.24, 1.0],
+  reverse: 3.85,
+  finalDrive: 2.93,
+  clutchTorque: 360,
+  brakeTorqueFront: 2050,
+  brakeTorqueRear: 1050,
+  handbrakeTorque: 1900,
+  paint: 0x4e7a27, // green, as built
+  engineName: 'M52B28',
+  engineKg: 170,
+  sound: 'm52',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, s13: S13, rx7: RX7, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -972,7 +1036,7 @@ export const WHEELS = {
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
-const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (the 328i gets the basket weave too)
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
@@ -982,7 +1046,7 @@ export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
 export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
-    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }

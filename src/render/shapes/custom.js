@@ -955,7 +955,7 @@ export function customShape(design) {
     section,
     nose,
     tail,
-    plate: { y: 0.45, z: tail - 0.012 },
+    plate: design.plate || { y: 0.45, z: tail - 0.012 }, // (design.plate: where the design has a spot for it)
     // The tailpipe: under the right of the tail, unless the design moves it (exhaust.x, game
     // coordinates) or asks for twin tips (exhaust.twin: the spacing between their centres).
     pipe: [design.exhaust?.x ?? -0.5, design.exhaust?.y ?? 0.27, tail + 0.1],

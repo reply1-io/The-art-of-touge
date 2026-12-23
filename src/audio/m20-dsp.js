@@ -254,6 +254,16 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
+// BMW M52B28 2.8 straight-six (E36 328i): the M20's voice, smoother: a twin-cam 24-valve six with
+// evenly matched cylinders, a steady 700 rpm idle, a deeper body and a cleaner, silkier top end.
+ENGINES.m52 = { ...ENGINES.m20, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
+  cylGain: [1.0, 0.95, 1.04, 0.97, 1.02, 0.94], cylTiming: [0, 0.8, -0.5, 1, -0.3, 0.5],
+  idleRpm: 700, redline: 6500, crankFlare: 1350,
+  jitter: 0.05, idleJitter: 0.05, lope: [0.004, 0.002],
+  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
+  sizzle: 0.9, body: [105, 4.5], drone: [220, 1.5], itb: null,
+  zing: { harmonics: [[1, 0.6], [2, 0.5], [3, 0.3]], level: 0.12, from: 3500, to: 6500 } };
+
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
