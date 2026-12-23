@@ -417,7 +417,7 @@ const E36 = {
   design: MY_E36,
   name: '1995 BMW 328i',
   blurb: 'A 3,100 lb E36 coupe with the 2.8 L M52 straight-six: 190 hp, 207 lb-ft of torque low in the revs, a 6,500 rpm redline and near 50:50 balance.',
-  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'mdouble' }, // BMW M double-spokes
+  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // Style 5s
   mass: 1470, // with driver and fuel
   springs: [28500, 30000], // N/m per wheel, front / rear: about 1.4 / 1.5 Hz
   arbScale: [1.0, 0.45], // anti-roll bars against the base E30's, front / rear
@@ -1083,12 +1083,16 @@ export const WHEELS = {
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   f355: { name: 'F355 five-spoke', blurb: "The F355's own 18-inch five-spoke alloys: wide, curving spokes round a flat centre. Silver from the factory, or white or black.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/f355.png', colors: { silver: 'wheels/f355_silver.png', white: 'wheels/f355_white.png', black: 'wheels/f355_black.png' } },
   mdouble: { name: 'M double-spoke', blurb: "The E36 M3's own Motorsport alloys: ten slim twin spokes round a wide flat centre with a roundel cap.", face: '#b9bbc0', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/mdouble_silver.png', colors: { silver: 'wheels/mdouble_silver.png' } },
+  mds2: { name: 'M double-spoke II', blurb: "Five split spokes from a wide, dished Motorsport centre: the later E36 M3 wheel.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mds2_silver.png', colors: { silver: 'wheels/mds2_silver.png' } },
+  mstar: { name: 'Throwing Stars', blurb: "Five hooked blades that look like they are spinning when parked, in a polished lip.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mstar_silver.png', colors: { silver: 'wheels/mstar_silver.png' } },
+  mcontour: { name: 'M Contour', blurb: "Five broad, smooth spokes with rounded windows between them.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mcontour_silver.png', colors: { silver: 'wheels/mcontour_silver.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
-const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (and the 328i comes on Style 5s)
+const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour'];
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
@@ -1099,8 +1103,8 @@ export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
 export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
-    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
-    if (id === 'mdouble' && !isE36(carId)) continue;
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
+    if (E36_ONLY_WHEELS.includes(id) && !isE36(carId)) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }

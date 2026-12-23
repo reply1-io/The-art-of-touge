@@ -104,6 +104,12 @@ export function loadTuning() {
     if (t.wheel === 'bbs') t.wheel = 'teardrop';
     t.teardropFitted = true;
   }
+  // The 328i's stock wheels are Style 5s: one still on the M double-spokes it briefly came on
+  // gets them, once.
+  if (t && BASE_CAR.id === 'e36' && !t.style5Fitted) {
+    if (t.wheel === 'mdouble') t.wheel = 'bbs';
+    t.style5Fitted = true;
+  }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
   const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
@@ -112,10 +118,11 @@ export function loadTuning() {
   // The custom bumpers moved into the Front and Rear rows.
   if (out.frontBumper === 'custom') out.frontLip = 'custom';
   if (out.rearBumper === 'custom') out.diffuser = 'custom';
+  if (BASE_CAR.id === 'e36') out.style5Fitted = true;
   delete out.frontBumper;
   delete out.rearBumper;
   // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
-  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && (out.wheel === 'bbs' || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && ((out.wheel === 'bbs' && BASE_CAR.id !== 'e36') || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
   // The track wing is for the E30s only.
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
