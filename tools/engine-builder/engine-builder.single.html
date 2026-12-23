@@ -444,6 +444,43 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
+// BMW M52B28 2.8 straight-six (E36 328i): the M20's voice, smoother: a twin-cam 24-valve six with
+// evenly matched cylinders, a steady 700 rpm idle, a deeper body and a cleaner, silkier top end.
+ENGINES.m52 = { ...ENGINES.m20, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
+  cylGain: [1.0, 0.95, 1.04, 0.97, 1.02, 0.94], cylTiming: [0, 0.8, -0.5, 1, -0.3, 0.5],
+  idleRpm: 700, redline: 6500, crankFlare: 1350,
+  jitter: 0.05, idleJitter: 0.05, lope: [0.004, 0.002],
+  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
+  sizzle: 0.9, body: [105, 4.5], drone: [220, 1.5], itb: null,
+  zing: { harmonics: [[1, 0.6], [2, 0.5], [3, 0.3]], level: 0.12, from: 3500, to: 6500 } };
+
+// BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
+// VANOS, a throttle body per cylinder and a 6-into-2-into-1 header: evenly matched cylinders, a steady
+// 850 rpm idle, and up top a hard, clean, metallic howl on the firing note and its 2nd harmonic, with
+// little of the M20's lumpy in-between growl. Revs to 7,600. Matched to a clip of a real E36 M3 pulling
+// at 3,500-7,500 rpm (used only for measurements).
+ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50B32 3.2 straight-six (E36 M3)',
+  cylGain: [1.0, 0.96, 1.03, 0.98, 1.02, 0.95], cylTiming: [0, 0.7, -0.4, 0.9, -0.3, 0.4],
+  idleRpm: 850, redline: 7600, crankFlare: 1500,
+  header: [0.0013, 0.0018], pipe: [2.9, 2.9], pipeRefl: 0.45,
+  width: [30, 8], jitter: 0.06, idleJitter: 0.05, lope: [0.004, 0.002],
+  chop: [1.04, 1, 0.96, 1, 0.98, 1.05, 1, 1, 1.02, 0.97, 1, 1],
+  sizzle: 0.8, muff: [460, 900, 0.12, 1700, 1800], muffRpm: 0.9,
+  body: [120, 4], drone: [260, 1.5], mid: [700, 2],
+  // the howl: the firing note and its 2nd harmonic ring out from 4,000
+  zing: { harmonics: [[1, 0.5], [2, 0.8], [3, 0.25]], level: 0.16, from: 4000, to: 7400, coast: 0.05 },
+  // on the gas, against the clip: the in-between orders (the M20's lumpy growl) well down, the 2nd
+  // harmonic of the firing note up [multiple of the firing note, dB, Q, in from, full at]
+  orderEq: [[0.333, 9, 4, 1500, 3000, 0, 0, 'load'], // the crank's own once-a-turn throb under it
+    [0.5, -4, 4, 1500, 3000, 0, 0, 'load'], [0.667, -8, 4, 1500, 3000, 0, 0, 'load'],
+    [0.833, -4, 5, 1500, 3000, 0, 0, 'load'], [1.167, -8, 5, 1500, 3000, 0, 0, 'load'],
+    [1.333, -6, 5, 1500, 3000, 0, 0, 'load'], [1.5, -10, 5, 1500, 3000, 0, 0, 'load'],
+    [2, 8, 4, 4000, 6000, 0, 0, 'load'], [2.333, -2, 6, 1500, 3000, 0, 0, 'load'], [2.5, -5, 5, 1500, 3000, 0, 0, 'load'],
+    [4, -8, 3, 2500, 4500, 0, 0, 'load']],
+  rpmEq: [[2800, 0.8, -7, 2500, 6000], [4500, 0.7, -4, 3000, 7000]], // far less fizz on top than the M20: a clean howl
+  rasp: [1400, 0.12, 0.35], intake: [480, 0.09, 0.12],
+  level: 1.3 };
+
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
