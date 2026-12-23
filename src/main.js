@@ -32,7 +32,11 @@ import { gallery } from './game/gallery.js';
 import { STEP } from './world/road.js';
 import { lookOf } from './net/online.js';
 import { Wallet, money, STARTERS } from './game/wallet.js';
-import { CARS } from './config.js';
+import { storyOn, setProfile, clearStory } from './game/profile.js';
+import { Story, RaceTalk, RARE, START_CASH } from './game/story.js';
+import { StoryScreen, rivalById } from './ui/storyScreen.js';
+import { setDynoCondition } from './physics/dyno.js';
+import { CARS, carKey } from './config.js';
 import { Sparks } from './render/sparks.js';
 import { Glints } from './render/glints.js';
 import { TyreSmoke } from './render/smoke.js';
@@ -507,6 +511,8 @@ function enterGame() {
 }
 
 $('btn-drive').addEventListener('click', () => {
+  if (storyOn && !story.s.bought) return openStory(); // (nothing to drive yet)
+  document.body.classList.remove('in-menu');
   // Solo drive: free roam on the road you have picked.
   settings.driveMode = 'free';
   saveSettings(settings);
@@ -774,6 +780,10 @@ $('btn-res-free').addEventListener('click', () => {
   resetCar();
 });
 function showResults(r) {
+  if (r.career?.story) {
+    storyFinish(r);
+    return;
+  }
   // Career: beating a rival unlocks the next.
   let careerNote = '';
   if (r.mode === 'tandem' && r.career) {
@@ -816,8 +826,10 @@ const CAM_SLIDERS = [
   ['tilt', 'Tilt', -20, 20, 1, (v) => (v === 0 ? 'Level' : `${v > 0 ? 'Up' : 'Down'} ${Math.abs(v)}\u00b0`)],
   ['x', 'Centre', -100, 100, 5, (v) => (v === 0 ? 'Middle' : `${v > 0 ? 'Right' : 'Left'} ${Math.abs(v)}`)],
   ['closer', 'Closer', -100, 100, 5, (v) => (v === 0 ? 'As set' : v > 0 ? `Closer ${v}` : `Further ${-v}`)],
+  // (the chase cameras only: higher looks down on the car, lower sits nearer the road)
+  ['pitch', 'Pitch', -10, 45, 1, (v) => (v === 0 ? 'As set' : `${v > 0 ? 'Higher' : 'Lower'} ${Math.abs(v)}\u00b0`), ['chase', 'locked']],
 ];
-const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
+const CAM_NAMES = [['chase', 'Chase'], ['locked', 'Locked'], ['roof', 'Roof'], ['hood', 'Hood'], ['cockpit', 'In car'], ['bumper', 'Bumper']];
 function renderCamAdjust() {
   for (const box of document.querySelectorAll('.cam-adjust')) {
     box.innerHTML = '';
@@ -841,7 +853,8 @@ function renderCamAdjust() {
     }
     box.append(label, pick);
     const cur = settings.cams[settings.camera] || settings.cams.chase;
-    for (const [key, name, min, max, step, show] of CAM_SLIDERS) {
+    for (const [key, name, min, max, step, show, only] of CAM_SLIDERS) {
+      if (only && !only.includes(settings.camera)) continue;
       const row = document.createElement('label');
       row.className = 'cam-slider';
       const t = document.createElement('span');
@@ -883,7 +896,7 @@ $('btn-recover').addEventListener('click', () => {
   setPaused(false);
 });
 $('btn-cam').addEventListener('click', () => {
-  settings.camera = { chase: 'locked', locked: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
+  settings.camera = { chase: 'locked', locked: 'roof', roof: 'hood', hood: 'cockpit', cockpit: 'bumper', bumper: 'chase' }[settings.camera] || 'chase';
   saveSettings(settings);
   applySettings();
   renderChoices();
@@ -943,6 +956,7 @@ function pickStarter() {
 // (Only the code's fingerprint is kept here.)
 (async () => {
   const code = new URLSearchParams(location.search).get('gift');
+  if (storyOn) return; // (a gift is for free play: the link still works back there)
   if (!code || !crypto?.subtle) return;
   const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const url = new URL(location.href);
@@ -958,7 +972,8 @@ function pickStarter() {
   wallet.earn(100000000);
   toast('A GIFT: $100,000,000', 3);
 })();
-if (!wallet.unlimited && !wallet.picked) pickStarter();
+if (storyOn) setupStorySave();
+else if (!wallet.unlimited && !wallet.picked) pickStarter();
 else if (!wallet.unlimited && !wallet.ownsCar(CAR.id)) {
   // Driving a car you don't own (from before money): back to one you do.
   const mine = Object.keys(CARS).find((id) => wallet.ownsCar(id) && id in CARS);
@@ -967,6 +982,164 @@ else if (!wallet.unlimited && !wallet.ownsCar(CAR.id)) {
     saveSettings(settings);
     location.reload();
   }
+}
+
+// ---------- The story ----------
+const story = new Story();
+const storyUi = new StoryScreen({
+  root: $('story'),
+  talk: $('talk'),
+  bubble: $('race-talk'),
+  story,
+  wallet,
+  car: CAR,
+  onBuy: (l) => {
+    if (!story.buy(l, wallet)) {
+      storyUi.openAd = null;
+      storyUi.render();
+      return;
+    }
+    // It comes in the seller's paint, on whatever tires it had.
+    writeStoryCar(l.car, { paint: l.paint, tire: 'stock' });
+    reloadStory(l.car);
+  },
+  onRace: (r) => meetRival(r),
+  onDrive: () => {
+    storyUi.close();
+    $('btn-drive').click();
+  },
+  onShop: () => {
+    storyUi.close();
+    shopFromStory = true;
+    shop.open();
+  },
+  onLeave: () => {
+    setProfile(false);
+    location.reload();
+  },
+  onRestart: () => {
+    clearStory();
+    openStoryNext();
+    location.reload();
+  },
+  onRepair: () => applyWear(),
+});
+let raceTalk = null;
+let shopFromStory = false; // (closing the shop goes back to the story)
+// A new story: its own cash, no car. (Free play's money and cars are another save.)
+function setupStorySave() {
+  let started = null;
+  try {
+    started = localStorage.getItem('touge.story.started');
+    if (!started) localStorage.setItem('touge.story.started', '1');
+  } catch {
+    // Lasts for this visit.
+  }
+  if (!started) {
+    wallet.money = START_CASH;
+    wallet.save();
+  }
+  document.body.classList.add('story-mode');
+}
+function writeStoryCar(id, parts) {
+  try {
+    localStorage.setItem(carKey('tuning', id), JSON.stringify(parts));
+  } catch {
+    // It'll be in its stock colour.
+  }
+}
+function openStoryNext(rival = '') {
+  try {
+    sessionStorage.setItem('touge.openStory', rival || '1');
+  } catch {
+    // The title screen shows; STORY opens it from there.
+  }
+}
+function reloadStory(carId, rival) {
+  if (carId) settings.car = carId;
+  saveSettings(settings);
+  openStoryNext(rival);
+  location.reload();
+}
+// The car's condition and your rare parts, on the road and on the dyno.
+function applyWear() {
+  if (!storyOn) return;
+  const w = story.wearFor(CAR.id);
+  vehicle?.setWear(w);
+  setDynoCondition(w.torque);
+}
+function openStory(note) {
+  document.body.classList.add('in-menu');
+  $('title').classList.add('hidden');
+  storyUi.open(note);
+}
+$('btn-story').addEventListener('click', () => {
+  if (storyOn) return openStory();
+  setProfile(true);
+  openStoryNext();
+  location.reload();
+});
+$('btn-story2').addEventListener('click', () => {
+  race?.abort();
+  resetCar();
+  running = false;
+  setPaused(false);
+  $('controls').classList.add('hidden');
+  $('topbar').classList.add('hidden');
+  audio.suspend();
+  openStory();
+});
+// Up to their road at night, a few words, then the race.
+function meetRival(r) {
+  settings.time = 'night';
+  settings.weather = 'clear';
+  if (settings.map !== r.road) {
+    settings.map = r.road;
+    settings.stage = -1;
+    reloadStory(null, r.id);
+    return;
+  }
+  saveSettings(settings);
+  applySettings();
+  renderChoices();
+  storyUi.close();
+  document.body.classList.add('in-menu');
+  $('title').classList.add('hidden');
+  storyUi.talkTo(r, r.meet, () => startStoryRace(r), 'RACE');
+}
+function startStoryRace(r) {
+  document.body.classList.remove('in-menu');
+  enterGame();
+  run.phase = 'race';
+  run.time = 0;
+  drift.reset();
+  race.level = r.level;
+  race.career = r;
+  race.start(r.event, false, (pose) => placeCar(pose));
+  raceTalk = new RaceTalk(r, (who, line) => storyUi.say(who, line));
+}
+function storyFinish(res) {
+  const r = res.career;
+  raceTalk = null;
+  const got = story.finish(r, res.won, wallet);
+  if (got.car) writeStoryCar(got.car, { ...r.look });
+  toast(res.won ? `YOU BEAT ${r.name.toUpperCase()}` : `${r.name.toUpperCase()} WINS`, 2.4);
+  setTimeout(() => {
+    if (!race.active) return; // (left the race meanwhile)
+    storyUi.talkTo(r, res.won ? r.win : r.lose, () => {
+      race.abort();
+      race.career = null;
+      resetCar();
+      running = false;
+      input.releaseAll();
+      $('controls').classList.add('hidden');
+      $('topbar').classList.add('hidden');
+      audio.suspend();
+      applyWear();
+      const won = [`You got ${money(res.earned)}`, got.part ? RARE[got.part].name : null, got.car ? `the keys to his ${r.carName}. It's in the tuning shop under Car` : null].filter(Boolean);
+      openStory(res.won ? `${won.join(', and ')}.` : `${money(res.earned)} for gas. You keep your car, always.`);
+    });
+  }, 1800);
 }
 shopRef = shop;
 shop.onCar = (id) => {
@@ -1721,6 +1894,10 @@ function shopEngine(dt) {
   exhaustFlames(shop.car, ev, dt, shopFlames);
 }
 shop.onClose = () => {
+  if (shopFromStory) {
+    shopFromStory = false;
+    openStory();
+  }
   // Leaving the workshop: the engine you were revving falls quiet.
   revCar = null;
   shop.revHeld = false;
@@ -2449,7 +2626,7 @@ $('btn-roads-back').addEventListener('click', closeRoads);
 // ---------- Lighter rendering behind the menus ----------
 function isMenuOpen() {
   if (!running || paused) return true;
-  for (const id of ['race', 'teleport', 'results']) if (!$(id).classList.contains('hidden')) return true;
+  for (const id of ['race', 'teleport', 'results', 'story', 'talk']) if (!$(id).classList.contains('hidden')) return true;
   return false;
 }
 function setMenuQuality(on) {
@@ -2584,6 +2761,15 @@ function frame(now) {
       tr.message = '';
     }
   }
+  if (raceTalk) {
+    if (!race.active) raceTalk = null;
+    else if (active && race.phase === 'running') {
+      const a = mountain.road.startIndex * 2;
+      const b = mountain.road.finishIndex * 2;
+      raceTalk.step(dt, (race.q.s ?? 0) - (race.botQ.s ?? 0), ((race.q.s ?? a) - a) / Math.max(1, b - a));
+    }
+  }
+  storyUi.update(dt);
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) $('toast').classList.remove('show');
@@ -2764,6 +2950,7 @@ async function boot() {
   vehicle = new Vehicle(world, CAR, tune, settings.mode);
   vehicle.surfaceOf = mountain.layout.surfaceOf;
   vehicle.steerFeel = settings.steerFeel ?? 1;
+  applyWear();
   // Guardrails are a cushion, not a wall: see physics/barrier.js.
   const railQ = {};
   barrier = new SoftBarrier((x, z, out) => {
@@ -2833,6 +3020,13 @@ async function boot() {
   miniMap = new MiniMap($('minimap'), mountain);
   $('loading').textContent = '';
   try {
+    const go = sessionStorage.getItem('touge.openStory');
+    sessionStorage.removeItem('touge.openStory');
+    if (storyOn && (go || !story.s.bought) && !sessionStorage.getItem('touge.openShop')) {
+      const r = rivalById(go);
+      if (r && story.s.bought) meetRival(r);
+      else openStory();
+    }
     const careerId = sessionStorage.getItem('touge.openCareer');
     if (careerId) {
       sessionStorage.removeItem('touge.openCareer');
@@ -2855,11 +3049,13 @@ async function boot() {
     // Fine: the title screen shows instead.
   }
   $('btn-drive').disabled = false;
+  $('btn-story').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get soloGhost() { return soloGhost; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { story, storyUi, get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get soloGhost() { return soloGhost; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;
+$('btn-story').disabled = true;
 renderChoices();
 boot().catch((err) => {
   console.error(err);

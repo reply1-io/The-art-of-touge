@@ -8,8 +8,9 @@ import { CarModel } from '../render/carModel.js';
 import { CAR, TUNABLE_DEFAULTS } from '../config.js';
 import { rivalFor, streetRival } from './rivals.js';
 import { BotDriver } from './bot.js';
+import { saveKey } from './profile.js';
 
-const RECORDS_KEY = 'touge.records.v1';
+const RECORDS_KEY = saveKey('touge.records.v1');
 // Who you meet on the mountain.
 const STREET_NAMES = ['Kenji', 'Mika', 'Hiro', 'Sora', 'Daichi', 'Yuna', 'Ren', 'Aoi', 'Taro', 'Nao'];
 const GHOST_DT = 0.1; // seconds between ghost samples
@@ -111,6 +112,8 @@ export class Race {
     this.sampleTimer = 0;
     this.botTime = null;
     this.botStuck = 0;
+    // A story race runs one stretch of the road: the start and finish lines move there.
+    if (this.career?.run) this.mountain.setRun(this.career.run);
     const road = this.road;
     const i = road.startIndex - 6;
     const pose = (lat, di = 0) => {
@@ -237,7 +240,7 @@ export class Race {
 
   #spawnBot(pose) {
     // The rival brings its own car and build for the level (easy / medium / hard).
-    const rv = this.cruising || this.streetSpawn ? this.streetRival : rivalFor(this.level, this.career?.car);
+    const rv = this.cruising || this.streetSpawn ? this.streetRival : rivalFor(this.level, this.career?.car, this.career);
     const setup = rv.setup;
     const key = JSON.stringify([rv.car.id, setup, this.career?.id, rv.look]);
     if (this.bot && this.botKey !== key) {
@@ -250,7 +253,7 @@ export class Race {
       this.bot = new Vehicle(this.world, rv.car, setup, 'auto');
       this.bot.surfaceOf = this.mountain.layout.surfaceOf;
       this.botModel = new CarModel(rv.car);
-      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), ...(rv.look ? {} : { numbers: true, plateStyle: 'yellow', plateText: (this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() }) });
+      this.botModel.applySetup({ ...setup, ...rv.rival.look, ...(this.career?.look || {}), ...(rv.look ? {} : { numbers: !this.career?.story, plateStyle: 'yellow', plateText: (this.career?.plate || this.career?.name || 'RIVAL').slice(0, 7).toUpperCase() }) });
       this.scene.add(this.botModel.root);
       const layout = this.mountain.layout;
       const road = this.road;
@@ -294,6 +297,7 @@ export class Race {
   }
 
   abort() {
+    if (this.mountain.shortRun) this.mountain.setRun(null);
     this.active = false;
     this.phase = 'off';
     this.cruising = false;
@@ -528,7 +532,9 @@ export class Race {
       // A battle off the street: for the part of the road you ran, against that rival.
       if (this.street) earned = Math.round((earned * this.streetShare * (this.rivalPrize ?? 1)) / 10) * 10;
     }
-    if (pb && !this.street && this.mode !== 'drift') {
+    // Story races pay what the rival put up.
+    if (this.career?.story) earned = won ? this.career.purse : this.career.consolation;
+    if (pb && !this.street && this.mode !== 'drift' && !this.career?.story) {
       this.records[this.roadId] = { best: time, ghost: this.samples, look: this.look?.() || {} };
       saveRecords(this.records);
     }

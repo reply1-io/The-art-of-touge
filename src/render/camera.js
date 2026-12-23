@@ -1,4 +1,5 @@
-// Chase camera (smoothed, swings toward the direction of travel in a slide) and bumper camera.
+// Chase camera (smoothed, swings toward the direction of travel in a slide), and the cameras
+// fixed to the car: bumper, bonnet (hood) and roof.
 import * as THREE from 'three';
 import { CAM } from './cockpit.js';
 import { drivingLens } from '../game/replay.js';
@@ -8,7 +9,8 @@ const GROUND = -0.62; // body space: the car model's body group sits this far be
 
 const tmp = new THREE.Vector3();
 // Field of view at a standstill for each camera.
-const BASE_FOV = { chase: 60, locked: 60, cockpit: 88, bumper: 70 };
+const BASE_FOV = { chase: 60, locked: 60, cockpit: 88, bumper: 70, hood: 70, roof: 70 };
+const ray = new THREE.Raycaster();
 
 export class CameraRig {
   constructor(camera) {
@@ -29,8 +31,8 @@ export class CameraRig {
     this.t = 0;
     this.react = new THREE.Vector2(); // x: pitch, y: height
     this.lag = 0; // chase camera: metres it has dropped back (throttle) or come in (braking)
-    // This camera's adjustments from the settings: { fov, tilt (deg), x (-100..100), closer (-100..100) }.
-    this.adjust = { fov: 60, tilt: 0, x: 0, closer: 0 };
+    // This camera's adjustments from the settings: { fov, tilt (deg), x (-100..100), closer (-100..100), pitch (deg) }.
+    this.adjust = { fov: 60, tilt: 0, x: 0, closer: 0, pitch: 0 };
   }
 
   snap() {
@@ -43,10 +45,64 @@ export class CameraRig {
     // The fisheye swells the middle of the picture, where the car is: back off by as much.
     // Relative to a plain 60-degree lens at 5.8 m back: the car stays the same size on screen.
     const k = this.#sizeFor(this.userFov) * Math.tan((30 * Math.PI) / 180);
-    return {
-      back: Math.max(2.6, 5.8 * k * (1 - (this.adjust.closer || 0) * 0.004)),
-      up: Math.max(1.45, (2.3 - fast * 0.35) * Math.sqrt(k)),
+    // Closer / further: in to about a metre and a half behind the car, or out to five times as far.
+    const c = this.adjust.closer || 0;
+    const back = c >= 0 ? Math.max(1.5, 5.8 * k * (1 - c * 0.0075)) : Math.max(2.6, 5.8 * k) * (1 - c * 0.04);
+    const up = Math.max(1.45, (2.3 - fast * 0.35) * Math.sqrt(k));
+    // Pitch: swing the camera up over the car (looking down on it) or down toward the road,
+    // keeping its distance.
+    const pitch = ((this.adjust.pitch || 0) * Math.PI) / 180;
+    if (!pitch) return { back, up, look: 9 };
+    const d = Math.hypot(back, up);
+    const a = Math.max(0.04, Math.atan2(up, back) + pitch);
+    // (looking down from higher up, it aims nearer the car so the car stays in the picture)
+    return { back: d * Math.cos(a), up: d * Math.sin(a), look: 9 * Math.max(0.12, 1 - Math.max(0, this.adjust.pitch) / 32) };
+  }
+
+  // The bonnet and roof camera mounts, in the car's own space: rays dropped onto the car's
+  // model along its centre line. Found again every few seconds (a new kit, the pop-ups).
+  #mounts(carObject) {
+    const now = performance.now();
+    const c = this.mountCache;
+    if (c && c.obj === carObject && now - c.t < 3000) return c;
+    carObject.updateMatrixWorld(true);
+    const meshes = [];
+    carObject.traverseVisible((o) => {
+      // (the body itself: not the light beams and glows, the pop-ups or see-through bits)
+      const mat = o.material;
+      if (o.isMesh && !o.userData.popup && mat && !mat.isMeshBasicMaterial && !(mat.transparent && mat.opacity < 0.5)) meshes.push(o);
+    });
+    const down = new THREE.Vector3(0, -1, 0).transformDirection(carObject.matrixWorld);
+    const top = 3;
+    const surface = (z) => {
+      ray.set(carObject.localToWorld(new THREE.Vector3(0, top, z)), down);
+      ray.far = 6;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      return hit ? carObject.worldToLocal(hit.point.clone()).y : null;
     };
+    // Roof: the highest point between the windscreen and the back window.
+    let roof = { y: GROUND + 1.4, z: -0.3 };
+    for (let z = -0.9; z <= 0.5; z += 0.1) {
+      const y = surface(z);
+      if (y !== null && y > roof.y - 1 && (roof.found ? y > roof.y : true)) roof = { y, z, found: true };
+    }
+    // Bonnet: about 0.9 m behind the nose, or just ahead of the windscreen if that's nearer.
+    // The nose: the furthest point forward where the rays still land on the car's body.
+    let nose = 1.8;
+    for (let z = 3; z > 1; z -= 0.05) {
+      const y = surface(z);
+      if (y !== null && y > GROUND + 0.3) {
+        nose = z;
+        break;
+      }
+    }
+    let hz = nose - 0.95;
+    let hy = surface(hz);
+    // (a steep rise ahead of the camera means we're at the screen already: step forward)
+    for (let i = 0; i < 4 && hy !== null && hy > roof.y - 0.25; i++) hy = surface((hz += 0.15));
+    const hood = { y: (hy ?? GROUND + 0.95) + 0.22, z: hz };
+    this.mountCache = { obj: carObject, t: now, hood, roof: { y: roof.y + 0.28, z: roof.z } };
+    return this.mountCache;
   }
 
   // How far back the camera has to be (relative) for the car to look the same size on screen.
@@ -134,9 +190,10 @@ export class CameraRig {
       );
       this.head.lerp(target, 1 - Math.exp(-dt * 8));
       // An action camera bolted to the car: it moves with the cabin, only a little with the head.
-      // Closer: forward toward the windscreen (up to 0.2 m), or back (up to 0.4 m).
+      // Closer: forward toward the windscreen and on out over the bonnet (up to 2 m), or back
+      // (up to 4 m, out through the back of the car).
       const c = this.adjust.closer || 0;
-      const dz = c > 0 ? c * 0.002 : c * 0.004;
+      const dz = c > 0 ? c * 0.02 : c * 0.04;
       const p = new THREE.Vector3(CAM.x + this.head.x * 0.3, CAM.y + GROUND + this.head.y * 0.3, CAM.z + dz + this.head.z * 0.3).applyQuaternion(q).add(carObject.position);
       cam.position.copy(p);
       // The head tilts a little with the lean.
@@ -145,8 +202,20 @@ export class CameraRig {
       this.ready = false;
       return;
     }
+    if (this.mode === 'hood' || this.mode === 'roof') {
+      // On the bonnet, just ahead of the windscreen; or up on the roof. Where those are comes
+      // from the car's own model (found by looking down onto it), so it fits every car and kit.
+      const m = this.#mounts(carObject);
+      const at = this.mode === 'hood' ? m.hood : m.roof;
+      const p = new THREE.Vector3(0, at.y, at.z + (this.adjust.closer || 0) * 0.06).applyQuaternion(q).add(carObject.position);
+      cam.position.copy(p);
+      cam.up.set(0, 1, 0).applyQuaternion(q);
+      cam.lookAt(p.clone().add(new THREE.Vector3(0, this.mode === 'hood' ? -0.1 : -0.7, 10).applyQuaternion(q)));
+      this.ready = false;
+      return;
+    }
     if (this.mode === 'bumper') {
-      const p = new THREE.Vector3(0, -0.08, 2.15 + (this.adjust.closer || 0) * 0.006).applyQuaternion(q).add(carObject.position);
+      const p = new THREE.Vector3(0, -0.08, 2.15 + (this.adjust.closer || 0) * 0.06).applyQuaternion(q).add(carObject.position);
       cam.position.copy(p);
       cam.up.set(0, 1, 0).applyQuaternion(q);
       cam.lookAt(p.clone().add(new THREE.Vector3(0, -0.02, 10).applyQuaternion(q)));
@@ -158,9 +227,9 @@ export class CameraRig {
     // swing toward the slide, so the car never moves on screen.
     if (this.mode === 'locked') {
       const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(fwd.x, fwd.z));
-      const { back, up } = this.#chaseOffset(0);
+      const { back, up, look } = this.#chaseOffset(0);
       cam.position.copy(new THREE.Vector3(0, up, -back).applyQuaternion(yawQ).add(carObject.position));
-      cam.lookAt(new THREE.Vector3(0, 0.6, 9).applyQuaternion(yawQ).add(carObject.position));
+      cam.lookAt(new THREE.Vector3(0, 0.6, look).applyQuaternion(yawQ).add(carObject.position));
       this.pos.copy(cam.position);
       this.look.copy(carObject.position);
       this.ready = false;
@@ -173,14 +242,14 @@ export class CameraRig {
     if (speed > 3 && v.dot(fwd) > 0) dir.lerp(v.normalize(), 0.35).normalize();
     // At speed the camera drops a little lower and trails a little further back.
     const fast = Math.min(1, speed / 45);
-    const { back: back0, up } = this.#chaseOffset(fast);
+    const { back: back0, up, look: lookAhead } = this.#chaseOffset(fast);
     // The camera can't quite keep up: on hard throttle it eases back a little, braking hard it
     // comes in a touch, then settles. Slow and small, so you feel it more than see it.
     const lagTo = Math.max(-0.35, Math.min(0.4, this.acc.z * 0.045));
     this.lag += (lagTo - this.lag) * (1 - Math.exp(-dt * 2.2));
     const back = back0 + this.lag;
     const target = carObject.position.clone().addScaledVector(dir, -back).add(new THREE.Vector3(0, up, 0));
-    const look = carObject.position.clone().addScaledVector(fwd, 9).add(new THREE.Vector3(0, 0.6, 0));
+    const look = carObject.position.clone().addScaledVector(fwd, lookAhead).add(new THREE.Vector3(0, 0.6, 0));
     if (!this.ready) {
       this.pos.copy(target);
       this.look.copy(look);

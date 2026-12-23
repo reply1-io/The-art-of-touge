@@ -110,11 +110,7 @@ export function stopsFor(road, opts = {}) {
     const st = quietStretch(road, at - 60, at + 120, 20, 34);
     if (st) zones.push(new Zone('station', st.i, st.i + 20, st.side, 24, 3, road));
   } else {
-    // Gas station: on the right-hand side where you start, just before the start line.
-    const s0 = 2;
-    const s1 = Math.max(s0 + 14, road.startIndex - 8);
-    const sSide = room(s0, s1, -1, 34) ? -1 : 1;
-    zones.push(new Zone('station', s0, s1, sSide, 24, 3, road));
+    // (No gas station at the start any more: you start on the open road.)
 
     // Car-show lot halfway down: the quietest 80 m near the middle with room beside it.
     const mid = Math.floor(road.count / 2);

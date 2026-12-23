@@ -1,5 +1,6 @@
 // Player settings and tuning values, saved on the device.
 import { TUNABLE_DEFAULTS, BASE_CAR, carKey, carSave } from './config.js';
+import { storyOn, storyWorld, splitSettings } from './game/profile.js';
 
 const KEY = 'touge.settings.v4';
 // The roads there are (kept here so settings need not load the road code).
@@ -9,15 +10,17 @@ const BEST = { 'tunitas-up': 'tunitas-down', 'us276-up': 'us276-down' };
 
 // Each camera's adjustments as it comes.
 export const CAM_DEFAULTS = {
-  chase: { fov: 60, tilt: 0, x: 0, closer: 0 },
-  locked: { fov: 60, tilt: 0, x: 0, closer: 0 },
-  cockpit: { fov: 88, tilt: 0, x: 0, closer: 0 },
-  bumper: { fov: 70, tilt: 0, x: 0, closer: 0 },
+  chase: { fov: 60, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  locked: { fov: 60, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  cockpit: { fov: 88, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  bumper: { fov: 70, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  hood: { fov: 70, tilt: 0, x: 0, closer: 0, pitch: 0 },
+  roof: { fov: 70, tilt: 0, x: 0, closer: 0, pitch: 0 },
 };
 
 const DEFAULTS = {
   mode: 'manual', // 'manual' | 'autoClutch' | 'auto'
-  camera: 'chase', // 'chase' | 'locked' | 'cockpit' | 'bumper'
+  camera: 'chase', // 'chase' | 'locked' | 'roof' | 'hood' | 'cockpit' | 'bumper'
   sound: true,
   steering: 'buttons', // 'buttons' | 'slider'
   steerFeel: 1, // how aggressive the steering is: 0.6 gentle .. 1.7 very sharp
@@ -56,25 +59,27 @@ function write(key, value) {
 
 export function loadSettings() {
   // Older saves may name a road that is gone (Akina, Kaido Mountain): back to the Dragon's Tail.
-  const s = { ...DEFAULTS, ...read(KEY), stage: -1 };
+  const s = { ...DEFAULTS, ...read(KEY), ...(storyOn ? storyWorld() : {}), stage: -1 };
   if (!ROADS.includes(s.map)) s.map = 'dragon';
   s.map = BEST[s.map] ?? s.map;
   // Camera adjustments, one set per camera: field of view, tilt (deg, + looks up), centre (-100
-  // left .. 100 right) and closer (-100 further back .. 100 closer to the windscreen / car).
+  // left .. 100 right), closer (-100 further back .. 100 closer to the windscreen / car) and pitch
+  // (deg: the chase cameras swing up over the car, + higher).
   const old = (s.fov ?? 60) - 60; // an older single FOV setting carries over
-  const def = { chase: 60 + old, locked: 60 + old, cockpit: 88 + old, bumper: 70 + old };
+  const def = { chase: 60 + old, locked: 60 + old, cockpit: 88 + old, bumper: 70 + old, hood: 70 + old, roof: 70 + old };
   s.cams = s.cams || {};
   for (const m of Object.keys(CAM_DEFAULTS)) s.cams[m] = { ...CAM_DEFAULTS[m], fov: Math.max(40, Math.min(150, def[m])), ...(s.cams[m] || {}) };
   return s;
 }
 
 export function saveSettings(s) {
-  write(KEY, s);
+  write(KEY, storyOn ? splitSettings(s, read(KEY)) : s);
 }
 
 // Tuning and builds are kept per car. The first car to load claims any old shared save
 // (see carSave), so another car never picks up the same setup.
 function claim(kind) {
+  if (storyOn) return;
   const c = read('touge.legacyClaim');
   if (!c[kind]) write('touge.legacyClaim', { ...c, [kind]: BASE_CAR.id });
 }
@@ -110,7 +115,7 @@ export function loadTuning() {
   delete out.frontBumper;
   delete out.rearBumper;
   // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
-  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && (out.wheel === 'bbs' || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && ((out.wheel === 'bbs' && BASE_CAR.id !== 'e36') || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
   // The track wing is for the E30s only.
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's

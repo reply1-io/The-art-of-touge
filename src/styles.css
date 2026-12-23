@@ -2787,3 +2787,386 @@ body.pad #steer {
 
 #btn-popups.hidden { display: none; }
 #btn-popups.off svg { opacity: 0.45; }
+
+/* ---------- The story ---------- */
+/* In the story: rivals come from the phone, money is earned, and there is no touge mode switch. */
+#btn-story2,
+.story-mode #btn-race,
+.story-mode #btn-race2,
+.story-mode .field:has([data-setting='money']),
+.story-mode .field:has([data-setting='driveMode']) {
+  display: none;
+}
+.story-mode #btn-story2 {
+  display: block;
+}
+#story {
+  z-index: 6;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px calc(16px + var(--sr)) calc(10px + var(--sb)) calc(16px + var(--sl));
+  background: rgba(5, 7, 14, 0.9);
+  font: 400 18px/1.15 'VT323', ui-monospace, monospace;
+}
+.st-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.st-head h2 {
+  margin: 0;
+  flex: 1;
+  font: 400 28px 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+.st-cash,
+.st-price {
+  color: #7fe08a;
+  font-size: 24px;
+}
+.st-price.st-now {
+  margin: 0;
+  font-size: 34px;
+}
+.st-price s {
+  margin-left: 10px;
+  font-size: 20px;
+  color: var(--dim);
+}
+.st-link {
+  min-height: 40px;
+  padding: 4px 10px;
+  font: inherit;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+.st-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+  overflow: hidden;
+}
+.st-body:has(.st-ads) {
+  flex-direction: column;
+  gap: 8px;
+}
+.st-lead,
+.st-dim {
+  margin: 0;
+  color: var(--dim);
+}
+.st-lead {
+  font-size: 20px;
+  color: var(--ink);
+}
+.st-ads {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.st-ad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 0 10px 10px;
+  text-align: left;
+  font: inherit;
+  color: #1c1a16;
+  background: #d9d2bf;
+  border: 0;
+}
+.st-paint {
+  align-self: stretch;
+  height: 34px;
+  margin: 0 -10px 4px;
+}
+.st-ad strong {
+  font-weight: 400;
+  font-size: 22px;
+}
+.st-ad .st-price {
+  color: #1d5c2a;
+}
+.st-ad p {
+  margin: 0;
+  flex: 1;
+}
+.st-ad small {
+  font-size: 16px;
+  color: #5b5545;
+}
+.st-inspect {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+}
+.st-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.st-col > * {
+  flex-shrink: 0;
+}
+.st-col h3 {
+  margin: 0;
+  font: 400 24px 'VT323', ui-monospace, monospace;
+}
+.st-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+}
+.st-check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 56px;
+  padding: 7px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 176, 0, 0.6);
+}
+.st-check strong,
+.st-part strong {
+  font-weight: 400;
+  font-size: 19px;
+}
+.st-check span {
+  font-size: 16px;
+  color: var(--dim);
+}
+.st-check:disabled {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.st-check.bad {
+  border-color: #ff6a5a;
+}
+.st-check.bad span {
+  color: #ffb3aa;
+}
+.st-check.good {
+  border-color: #4f9a5b;
+}
+.st-phone {
+  flex: 0 1 44%;
+  padding: 10px;
+  background: #11151f;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+}
+.st-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-who strong {
+  display: block;
+  font-weight: 400;
+  font-size: 22px;
+}
+.st-who small {
+  font-size: 16px;
+  color: var(--dim);
+}
+.st-face,
+.talk-face,
+#race-talk img {
+  image-rendering: pixelated;
+}
+.st-face {
+  width: 48px;
+  height: 48px;
+}
+.st-log {
+  flex: 1 1 60px !important;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.st-msg {
+  align-self: flex-start;
+  max-width: 88%;
+  margin: 0;
+  padding: 5px 9px;
+  background: #262d3d;
+}
+.st-msg.me {
+  align-self: flex-end;
+  color: #1a1200;
+  background: var(--accent);
+}
+.st-prize {
+  margin: 0;
+  color: #7fe08a;
+}
+.st-note {
+  margin: 0;
+  padding: 5px 9px;
+  color: #1a1200;
+  background: #ffcf6a;
+}
+.st-parts {
+  display: grid;
+  gap: 5px;
+}
+.st-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 3px 6px 3px 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.st-part > div {
+  flex: 1;
+  min-width: 0;
+}
+.st-part strong,
+.st-part small {
+  display: block;
+}
+.st-part small {
+  font-size: 16px;
+  color: var(--dim);
+}
+.st-part.bad {
+  background: rgba(255, 90, 70, 0.17);
+}
+.st-part.rare {
+  background: rgba(150, 110, 255, 0.2);
+}
+.st-part em {
+  font-style: normal;
+  padding-right: 6px;
+  color: #7fe08a;
+}
+.st-part.rare em {
+  color: #c9b3ff;
+}
+.st-part button {
+  min-width: 92px;
+  min-height: 40px;
+  font: inherit;
+  color: #1a1200;
+  background: var(--accent);
+  border: 0;
+}
+.st-part button.poor {
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.1);
+}
+#talk {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 calc(20px + var(--sr)) calc(16px + var(--sb)) calc(20px + var(--sl));
+  background: linear-gradient(rgba(3, 4, 9, 0.15), rgba(3, 4, 9, 0.8));
+}
+#talk.hidden {
+  display: none;
+}
+.talk-card {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+}
+.talk-face {
+  width: min(144px, 38vh);
+  height: min(144px, 38vh);
+  border: 3px solid #0a0c12;
+  outline: 2px solid var(--accent);
+}
+.talk-card.me .talk-face {
+  filter: brightness(0.4);
+}
+.talk-words {
+  flex: 1;
+  min-height: 112px;
+  margin-left: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  font: 400 22px/1.15 'VT323', ui-monospace, monospace;
+  background: rgba(8, 10, 18, 0.95);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+.talk-words strong {
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+.talk-card.me .talk-words strong {
+  color: #8fc7ff;
+}
+.talk-words p {
+  flex: 1;
+  margin: 3px 0;
+}
+.talk-next {
+  align-self: flex-end;
+  font-size: 18px;
+  color: var(--dim);
+}
+#race-talk {
+  position: fixed;
+  left: 50%;
+  top: 58px;
+  z-index: 4;
+  max-width: min(400px, 56vw);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  font: 400 20px/1.1 'VT323', ui-monospace, monospace;
+  color: #fff;
+  background: rgba(8, 10, 18, 0.85);
+  transform: translate(-50%, -8px);
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+#race-talk.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#race-talk img {
+  width: 44px;
+  height: 44px;
+}
+#race-talk p {
+  margin: 0;
+}
+.st-go {
+  margin: 0;
+  justify-content: flex-start;
+}
+.st-go .big {
+  min-height: 42px;
+  padding: 4px 14px;
+  font-size: 20px;
+}

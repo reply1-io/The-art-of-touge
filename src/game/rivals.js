@@ -118,12 +118,13 @@ export function streetRival(tune) {
   };
 }
 
-export function rivalFor(level, carId = null) {
+// story: a story rival's own additions to the build, and the pace they drive at.
+export function rivalFor(level, carId = null, story = null) {
   const r = RIVALS[level] || RIVALS.medium;
   const car = CARS[carId] || CARS[r.cars[Math.floor(Math.random() * r.cars.length)]];
-  const setup = { ...r.build(car), grip: r.skill };
+  const setup = { ...r.build(car), ...(story?.build || {}), grip: r.skill };
   // The bot plans its corners for its tyres, at the level's pace (against the street-tyre plan
   // it was tuned on).
-  const gripScale = ((TIRES[setup.tire]?.mu ?? 1.13) / TIRES.street.mu) * r.plan;
+  const gripScale = ((TIRES[setup.tire]?.mu ?? 1.13) / TIRES.street.mu) * (story?.pace ?? r.plan);
   return { car, setup, gripScale, rival: r, drift: r.drift !== false };
 }

@@ -1,8 +1,10 @@
+import { storyOn, storyWorld, saveKey } from './game/profile.js';
 import { loadDesigns } from './builder/customStore.js';
 import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
 import { F355_BODY } from './builder/f355Popups.js';
+import { MY_E36 } from './builder/myE36.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -18,7 +20,7 @@ const E30 = {
   // Body box used for the collider (half extents, metres): width, height, length.
   halfExtents: { x: 0.8, y: 0.32, z: 2.12 },
   // Centre of mass relative to the body origin (low, slightly forward).
-  centerOfMass: { x: 0, y: -0.18, z: 0.1 }, // a little more nose-heavy with the long six
+  centerOfMass: { x: 0, y: -0.18, z: 0.07 }, // 53:47 with driver: a little nose-heavy with the long six
   // Principal moments of inertia (pitch about x, yaw about y, roll about z).
   inertia: { x: 1650, y: 2350, z: 470 }, // (yaw: a real E30's, about 2,350 kg m2: it rotates, but not like a spinning top)
   dragArea: 0.66, // Cd 0.38 x 1.74 m2
@@ -239,7 +241,7 @@ const E30M3 = {
   mass: 1260,
   springs: [30000, 31500], // N/m per wheel, front / rear: Evo-spec sport suspension, about 1.6 / 1.7 Hz
   arbScale: [1.0, 0.95], // anti-roll bars against the base E30's, front / rear
-  centerOfMass: { x: 0, y: -0.19, z: 0.05 },
+  centerOfMass: { x: 0, y: -0.19, z: 0.02 }, // 51:49: the light S14 four, battery in the boot
   inertia: { x: 1600, y: 2300, z: 470 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   engine: {
@@ -291,9 +293,9 @@ const RX7 = {
   tuneDefaults: { diff: 'lsd', rim: 15, profile: 60 },
   mass: 1300, // with driver and fuel
   springs: [25000, 28000], // N/m per wheel, front / rear: about 1.5 / 1.6 Hz
-  arbScale: [0.9, 0.85], // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.05, 0.6], // anti-roll bars against the base E30's, front / rear (a softer rear bar for traction off the slower corners)
   halfExtents: { x: 0.83, y: 0.3, z: 2.14 },
-  centerOfMass: { x: 0, y: -0.2, z: 0.02 }, // engine behind the front axle: about 51:49
+  centerOfMass: { x: 0, y: -0.2, z: 0.15 }, // engine behind the front axle: 50.5:49.5 (Mazda's figure)
   inertia: { x: 1500, y: 2150, z: 440 },
   dragArea: 0.53, // Cd 0.31 x 1.7 m2
   wheelbase: 2.28,
@@ -354,9 +356,9 @@ const F355 = {
   tuneDefaults: { diff: 'lsd', rim: 18, profile: 40, wheel: 'f355' }, // its own five-spokes
   mass: 1470, // with driver and fuel
   springs: [36000, 41000], // N/m per wheel, front / rear: about 1.8 Hz: firm, it stays flat
-  arbScale: [1.1, 0.5], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
+  arbScale: [1.3, 0.35], // (stiff at the front, soft at the back: the mid-engined car stays planted) // anti-roll bars against the base E30's, front / rear
   halfExtents: { x: 0.9, y: 0.3, z: 2.1 },
-  centerOfMass: { x: 0, y: -0.22, z: -0.12 }, // engine behind you: about 42:58
+  centerOfMass: { x: 0, y: -0.22, z: -0.04 }, // engine behind you: 42:58
   inertia: { x: 1700, y: 2300, z: 480 },
   dragArea: 0.62, // Cd 0.33 x 1.88 m2
   wheelbase: 2.28,
@@ -404,7 +406,70 @@ const F355 = {
   sound: 'f129',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, s13: S13, rx7: RX7, f355: F355 };
+// BMW 328i (E36 coupe, 1995): M52B28 2.8 L twin-cam straight-six, 190 hp at 5,300 rpm and 280 N m
+// at 3,950, a 6,500 rpm redline; five-speed with a direct top gear and a long 2.93 final drive.
+const E36 = {
+  ...E30,
+  id: 'e36',
+  // The E36 body you built in the Car Builder.
+  shape: MY_E36.id,
+  design: MY_E36,
+  name: '1995 BMW 328i',
+  blurb: 'A 3,100 lb E36 coupe with the 2.8 L M52 straight-six: 190 hp, 207 lb-ft of torque low in the revs, a 6,500 rpm redline and near 50:50 balance.',
+  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // BMW's basket weave
+  mass: 1470, // with driver and fuel
+  springs: [28500, 30000], // N/m per wheel, front / rear: about 1.4 / 1.5 Hz
+  arbScale: [1.0, 0.45], // anti-roll bars against the base E30's, front / rear
+  halfExtents: { x: 0.85, y: 0.32, z: 2.1 },
+  centerOfMass: { x: 0, y: -0.19, z: 0.09 }, // (set from the axles below: 50:50)
+  inertia: { x: 1850, y: 2550, z: 520 },
+  dragArea: 0.63, // Cd 0.32 x 1.96 m2
+  wheelbase: 2.38,
+  trackFront: 1.467,
+  trackRear: 1.465,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.1,
+  wheelRadius: 0.3135, // 205/60 R15
+  wheelWidth: 0.205,
+  maxSteer: (36 * Math.PI) / 180,
+  engine: {
+    idleRpm: 745, // settles about 45 below: a 700 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 6500,
+    limiterRpm: 6600,
+    limiterResumeRpm: 6350,
+    stallRpm: 450,
+    inertia: 0.18,
+    torqueCurve: [
+      [0, 140],
+      [800, 185],
+      [1500, 225],
+      [2500, 256],
+      [3500, 276],
+      [3950, 280],
+      [4500, 273],
+      [5300, 255],
+      [6000, 218],
+      [6500, 190],
+      [7000, 155],
+    ],
+    frictionTorque: 22,
+    frictionPerRpm: 0.008,
+  },
+  gears: [4.21, 2.49, 1.66, 1.24, 1.0],
+  reverse: 3.85,
+  finalDrive: 2.93,
+  clutchTorque: 360,
+  brakeTorqueFront: 2050,
+  brakeTorqueRear: 1050,
+  handbrakeTorque: 1900,
+  paint: 0x4e7a27, // green, as built
+  engineName: 'M52B28',
+  engineKg: 170,
+  sound: 'm52',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, s13: S13, rx7: RX7, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -665,18 +730,19 @@ function stored(key) {
   }
 }
 // The car you drive, picked in the tuning shop, as it left the factory.
-export const BASE_CAR = CARS[stored('touge.settings.v4')?.car] || E30;
+export const BASE_CAR = CARS[storyOn ? storyWorld().car : stored('touge.settings.v4')?.car] || E30;
 
 // Each car keeps its own tuning and builds. Saves from before that (one setup shared by every car)
 // go to whichever car is loaded first, and the other cars start from stock.
 const LEGACY = { tuning: 'touge.tuning.v3', builds: 'touge.builds.v1' };
 export function carKey(kind, id = BASE_CAR.id) {
-  return `touge.${kind}.v4.${id}`;
+  return saveKey(`touge.${kind}.v4.${id}`);
 }
 // The saved data of `kind` for this car, falling back to the old shared save if this car may claim it.
 export function carSave(kind, id = BASE_CAR.id) {
   const own = stored(carKey(kind, id));
   if (own) return own;
+  if (storyOn) return null; // (the story starts from stock: the old shared saves are free play's)
   const claim = stored('touge.legacyClaim') || {};
   if (claim[kind] && claim[kind] !== id) return null;
   return stored(LEGACY[kind]);
@@ -970,7 +1036,7 @@ export const WHEELS = {
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
-const E30_ONLY_WHEELS = ['bbs', 'bottlecap'];
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (the 328i gets the basket weave too)
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
@@ -980,7 +1046,7 @@ export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
 export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
-    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId)) continue;
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }

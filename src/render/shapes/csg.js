@@ -1,7 +1,5 @@
-// Cutting one solid out of another (REVERSE BUILD): constructive solid geometry with BSP trees.
-// Each solid is a list of flat polygons wound to face out. To cut B out of A, each is split by the
-// other's faces: the bits of A inside B are dropped, and the bits of B's surface inside A are kept,
-// turned inside out, as the walls of the hole.
+// Clipping faces against a closed solid (for REVERSE BUILD, see carve.js), with a BSP tree of the
+// solid's own faces.
 // A polygon: { pts: [[x, y, z], ...], tag } (tag rides along so each face keeps what it was).
 
 const EPS = 1e-5;
@@ -39,10 +37,6 @@ function poly(pts, tag, plane) {
   const p = plane || planeOf(pts);
   return p ? { pts, tag, plane: p } : null;
 }
-function flip(p) {
-  return { pts: [...p.pts].reverse(), tag: p.tag, plane: { n: p.plane.n.map((x) => -x), w: -p.plane.w } };
-}
-
 // Split polygon p by plane into the four lists.
 function split(plane, p, coFront, coBack, front, back) {
   let type = 0;
@@ -83,18 +77,6 @@ class Node {
     this.polys = [];
     if (polys) this.build(polys);
   }
-  invert() {
-    // Iteratively, so deep trees don't overflow the stack.
-    const stack = [this];
-    while (stack.length) {
-      const n = stack.pop();
-      n.polys = n.polys.map(flip);
-      if (n.plane) n.plane = { n: n.plane.n.map((x) => -x), w: -n.plane.w };
-      [n.front, n.back] = [n.back, n.front];
-      if (n.front) stack.push(n.front);
-      if (n.back) stack.push(n.back);
-    }
-  }
   clipPolygons(polys) {
     if (!this.plane) return [...polys];
     let front = [], back = [];
@@ -102,26 +84,6 @@ class Node {
     if (this.front) front = this.front.clipPolygons(front);
     back = this.back ? this.back.clipPolygons(back) : [];
     return front.concat(back);
-  }
-  clipTo(bsp) {
-    const stack = [this];
-    while (stack.length) {
-      const n = stack.pop();
-      n.polys = bsp.clipPolygons(n.polys);
-      if (n.front) stack.push(n.front);
-      if (n.back) stack.push(n.back);
-    }
-  }
-  allPolygons() {
-    const out = [];
-    const stack = [this];
-    while (stack.length) {
-      const n = stack.pop();
-      out.push(...n.polys);
-      if (n.front) stack.push(n.front);
-      if (n.back) stack.push(n.back);
-    }
-    return out;
   }
   build(polys) {
     const work = [[this, polys]];
@@ -147,30 +109,14 @@ export function solid(tris, tags) {
   return out;
 }
 
-// A with B cut out of it. Faces of the hole get the tag 'cut'.
-export function subtract(a, b) {
-  const A = new Node(a);
-  const B = new Node(b.map((p) => ({ ...p, tag: 'cut' })));
-  A.invert();
-  A.clipTo(B);
-  B.clipTo(A);
-  B.invert();
-  B.clipTo(A);
-  B.invert();
-  A.build(B.allPolygons());
-  A.invert();
-  return A.allPolygons();
-}
-
-// Polygons back to triangles (fans), each with its tag.
-export function triangles(polys) {
-  const tris = [], tags = [];
-  for (const p of polys)
-    for (let i = 1; i + 1 < p.pts.length; i++) {
-      tris.push([p.pts[0], p.pts[i], p.pts[i + 1]]);
-      tags.push(p.tag);
-    }
-  return { tris, tags };
+// What's left of a triangle outside a closed solid (its polygons, from solid()): a list of flat
+// convex polygons.
+export function clipOutside(hole) {
+  const bsp = new Node(hole);
+  return (tri) => {
+    const p = poly(tri, 0);
+    return p ? bsp.clipPolygons([p]).map((q) => q.pts) : [];
+  };
 }
 
 export const _test = { planeOf, cross };

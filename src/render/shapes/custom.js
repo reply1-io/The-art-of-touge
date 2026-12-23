@@ -3,7 +3,7 @@
 // RX-7 bodies use, so the game drives it exactly like them.
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
-import { solid, subtract, triangles } from './csg.js';
+import { carve, cutterTris } from './carve.js';
 import { GLASS, BLACK, TRIM, CHROME } from './poly.js';
 
 // The game's own car bodies (the E30 and the RX-7), so a build can start from one: a 'stock'
@@ -228,13 +228,19 @@ function unitGeometry(part) {
   return g;
 }
 
-// A part's matrix: size, then turn (pitch, yaw, roll), then move into place.
+// A part's matrix: size, then slant (part.k, only on shapes stretched while tilted, as part of a
+// group), then turn (pitch, yaw, roll), then move into place.
 export function partMatrix(part, mirrored = false) {
   const m = new THREE.Matrix4().compose(
     new THREE.Vector3(...part.p),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(part.r[0] * DEG, part.r[1] * DEG, part.r[2] * DEG, 'YXZ')),
     new THREE.Vector3(...part.s),
   );
+  if (part.k) {
+    const [a, b, c] = part.k;
+    const size = new THREE.Matrix4().makeScale(...part.s);
+    m.multiply(size.clone().invert()).multiply(new THREE.Matrix4().set(1, a, b, 0, 0, 1, c, 0, 0, 0, 1, 0, 0, 0, 0, 1)).multiply(size);
+  }
   if (mirrored) m.premultiply(new THREE.Matrix4().makeScale(-1, 1, 1));
   return m;
 }
@@ -427,7 +433,7 @@ export function splitStock(part) {
   const whole = baseMesh(part);
   const index = new Map(whole.verts.map((v, i) => [KEY(v), i]));
   return stockPieces(part.model).map((pc, k) => {
-    const piece = { type: 'stock', model: part.model, piece: k, p: [...part.p], s: [...part.s], r: [...part.r], mat: 'paint' };
+    const piece = { type: 'stock', model: part.model, piece: k, p: [...part.p], s: [...part.s], r: [...part.r], ...(part.k ? { k: [...part.k] } : {}), mat: 'paint' };
     if (part.edits) {
       const edits = {};
       baseMesh(piece).verts.forEach((v, i) => {
@@ -600,11 +606,14 @@ export function cutters(design) {
     if (q.cut)
       for (const m of copies(q)) {
         const mesh = shownMesh(q, m);
-        out.push({ key: JSON.stringify([q.type, q.p, q.s, q.r, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
+        out.push({ key: JSON.stringify([q.type, q.m?.id, q.p, q.s, q.r, q.k, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
       }
   return out;
 }
 const cutCache = new Map();
+// A part's faces as triangles of points, before any cut: dragging a hole about cuts the same part
+// again and again.
+const triLists = new Map();
 // The part as it ends up: its own mesh with every overlapping cutter taken out of it.
 export function finalMesh(part, mirrored, cuts) {
   const mesh = shownMesh(part, mirrored);
@@ -612,17 +621,38 @@ export function finalMesh(part, mirrored, cuts) {
   const box = meshBox(mesh);
   const hit = cuts.filter((c) => c.box.intersectsBox(box));
   if (!hit.length) return mesh;
-  const key = JSON.stringify([part.type, part.model, part.piece, part.p, part.s, part.r, part.edits, part.bevel, part.bevelEdges, part.d, part.t, part.o, part.h, mirrored]) + hit.map((c) => c.key).join('|');
+  // (m.id: two sculpted parts can sit at the same spot and size)
+  const own = JSON.stringify([part.type, part.m?.id, part.model, part.piece, part.p, part.s, part.r, part.k, part.edits, part.bevel, part.bevelEdges, part.d, part.t, part.o, part.h, mirrored]);
+  const key = own + hit.map((c) => c.key).join('|');
   if (cutCache.has(key)) return cutCache.get(key);
   // Decals (photo textures on stock bodies) aren't cut: one inside a hole is just dropped.
   const isDecal = (k) => mesh.meta[k]?.tex === 'decal';
   const solidFaces = mesh.faces.map((_, k) => k).filter((k) => !isDecal(k));
-  let polys = solid(
-    solidFaces.map((k) => mesh.faces[k].map((i) => mesh.verts[i])),
-    solidFaces,
-  );
-  for (const c of hit) polys = subtract(polys, solid(c.mesh.faces.map((f) => f.map((i) => c.mesh.verts[i]))));
-  const { tris, tags } = triangles(polys);
+  let tris = triLists.get(own);
+  if (!tris) {
+    tris = solidFaces.map((k) => mesh.faces[k].map((i) => mesh.verts[i]));
+    if (triLists.size > 60) triLists.clear();
+    triLists.set(own, tris);
+  }
+  let tags = solidFaces;
+  // Overlapping parts share a hole: each takes it a hair deeper or shallower than the next, so
+  // their walls never lie in exactly the same place and flicker.
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const grow = 0.0006 + (hash % 8) * 0.0002;
+  let cutAny = false;
+  for (const c of hit) {
+    const r = carve(tris, tags, cutterTris(c.mesh.faces.map((f) => f.map((i) => c.mesh.verts[i])), grow));
+    if (!r) continue;
+    ({ tris, tags } = r);
+    cutAny = true;
+  }
+  // Only near it: the part stays the shape it was.
+  const lost = (c3) => hit.some((c) => c.box.containsPoint(c3));
+  if (!cutAny && !mesh.faces.some((f, k) => isDecal(k) && lost(new THREE.Vector3(...[0, 1, 2].map((a) => (mesh.verts[f[0]][a] + mesh.verts[f[1]][a] + mesh.verts[f[2]][a]) / 3))))) {
+    cutCache.set(key, mesh);
+    return mesh;
+  }
   // The walls of the hole look like the part's own surface (a stock body: its paint).
   const wall = mesh.meta.find((m) => m?.bucket === 'paint') || mesh.meta[0];
   const verts = [];
@@ -639,16 +669,19 @@ export function finalMesh(part, mirrored, cuts) {
     c3.set(0, 0, 0);
     for (const i of f) c3.add(new THREE.Vector3(...mesh.verts[i]));
     c3.divideScalar(3);
-    if (hit.some((c) => c.box.containsPoint(c3))) return;
+    if (lost(c3)) return;
     faces.push([verts.length, verts.length + 1, verts.length + 2]);
     verts.push(...f.map((i) => mesh.verts[i]));
     meta.push(mesh.meta[k]);
   });
-  const out = { verts, faces, meta };
+  const out = { verts, faces, meta, cut: true };
   if (cutCache.size > 200) cutCache.clear();
   cutCache.set(key, out);
   return out;
 }
+
+// (finalMesh hands back the part's own shape when no hole reaches it)
+const sameMesh = (a, b) => a.faces.length === b.faces.length && a.verts.length === b.verts.length && !a.cut;
 
 // CUT: make a hole for good. The part (one copy of it) with the hole shapes taken out, as a new
 // 'mesh' part of its own (null if the holes miss it). Its corners are kept in metres round
@@ -656,12 +689,11 @@ export function finalMesh(part, mirrored, cuts) {
 export function bakeCut(part, mirrored, holes, force = false) {
   const cuts = cutters({ parts: holes });
   const mesh = shownMesh(part, mirrored);
-  const box = meshBox(mesh);
-  if (!force && !cuts.some((c) => c.box.intersectsBox(box))) return null;
   const out = finalMesh(part, mirrored, cuts);
+  if (!force && sameMesh(out, mesh)) return null;
   const c = [0, 1, 2].map((k) => out.verts.reduce((a, q) => a + q[k], 0) / Math.max(1, out.verts.length));
   const v = [];
-  for (const q of out.verts) v.push(+(q[0] - c[0]).toFixed(4), +(q[1] - c[1]).toFixed(4), +(q[2] - c[2]).toFixed(4));
+  for (const q of out.verts) v.push(+(q[0] - c[0]).toFixed(5), +(q[1] - c[1]).toFixed(5), +(q[2] - c[2]).toFixed(5));
   const f = out.faces.flat();
   // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
   const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
@@ -923,7 +955,7 @@ export function customShape(design) {
     section,
     nose,
     tail,
-    plate: { y: 0.45, z: tail - 0.012 },
+    plate: design.plate || { y: 0.45, z: tail - 0.012 }, // (design.plate: where the design has a spot for it)
     // The tailpipe: under the right of the tail, unless the design moves it (exhaust.x, game
     // coordinates) or asks for twin tips (exhaust.twin: the spacing between their centres).
     pipe: [design.exhaust?.x ?? -0.5, design.exhaust?.y ?? 0.27, tail + 0.1],
