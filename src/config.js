@@ -517,7 +517,7 @@ const E36M3 = {
   brakeTorqueRear: 1200,
   paint: 0xfecb3e, // yellow, as built
   engineName: 'S50B30',
-  sound: 's50', // (for now: its own sound is coming)
+  sound: 's50', // the S50's own sound, matched to a clip of a real E36 M3
 };
 
 export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36m3: E36M3, s13: S13, rx7: RX7, f355: F355 };
@@ -602,6 +602,48 @@ export const ENGINE_SWAPS = {
     redline: 7600,
     kg: 115,
     blurb: 'The Hachi-Roku\'s twin-cam four. Not much torque, but it loves to rev and weighs next to nothing.',
+  },
+  s50: {
+    ready: true,
+    name: 'S50B32',
+    code: 'S50B32',
+    donor: 'BMW E36 M3 Evolution',
+    layout: 'Inline-6, DOHC 24v, double VANOS, individual throttle bodies',
+    displacement: '3.2 L',
+    aspiration: 'Naturally aspirated',
+    hp: 317,
+    hpRpm: 7400,
+    nm: 350,
+    nmRpm: 3250,
+    redline: 7600,
+    kg: 200,
+    blurb: 'The E36 M3 Evo\'s race six: a throttle body per cylinder, torque everywhere and a hard metallic howl to 7,600.',
+    sound: 's50', // the M20's voice made a race six, matched to a clip of a real E36 M3
+    engine: {
+      idleRpm: 895, // settles about 45 below: an 850 rpm idle
+      idleMaxThrottle: 0.25,
+      redline: 7600,
+      limiterRpm: 7650,
+      limiterResumeRpm: 7400,
+      stallRpm: 450,
+      inertia: 0.17,
+      // rpm -> N m at full throttle (S50B32: 321 PS at 7,400, 350 N m at 3,250)
+      torqueCurve: [
+        [0, 150],
+        [800, 220],
+        [1500, 280],
+        [2500, 330],
+        [3250, 350],
+        [4500, 345],
+        [5500, 335],
+        [6500, 318],
+        [7400, 305],
+        [7650, 290],
+        [8000, 250],
+      ],
+      frictionTorque: 24,
+      frictionPerRpm: 0.009,
+    },
   },
   k20: {
     ready: true,
