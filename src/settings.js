@@ -1,5 +1,5 @@
 // Player settings and tuning values, saved on the device.
-import { TUNABLE_DEFAULTS, BASE_CAR, carKey, carSave } from './config.js';
+import { TUNABLE_DEFAULTS, WHEELS, BASE_CAR, carKey, carSave } from './config.js';
 import { storyOn, storyWorld, splitSettings } from './game/profile.js';
 
 const KEY = 'touge.settings.v4';
@@ -89,7 +89,7 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1', 'e88'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !(t.wheel in WHEELS)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
@@ -115,7 +115,7 @@ export function loadTuning() {
   delete out.frontBumper;
   delete out.rearBumper;
   // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
-  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && ((out.wheel === 'bbs' && BASE_CAR.id !== 'e36') || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && (out.wheel === 'bbs' || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
   // The track wing is for the E30s only.
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's

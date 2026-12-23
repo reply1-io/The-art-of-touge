@@ -264,6 +264,14 @@ ENGINES.m52 = { ...ENGINES.m20, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
   sizzle: 0.9, body: [105, 4.5], drone: [220, 1.5], itb: null,
   zing: { harmonics: [[1, 0.6], [2, 0.5], [3, 0.3]], level: 0.12, from: 3500, to: 6500 } };
 
+// BMW S50B30 3.0 straight-six (E36 M3): (for now, until its own sound is ready) the 328i's six with more bark: freer exhaust, a harder edge
+// and a metallic howl that builds past 4,000.
+ENGINES.s50 = { ...ENGINES.m52, label: 'BMW S50B30 3.0 straight-six (E36 M3)',
+  idleRpm: 750, redline: 7200, crankFlare: 1450, width: [32, 9], sizzle: 1.2,
+  muff: [500, 1000, 0.1, 1700, 1700], drone: [250, 2],
+  zing: { harmonics: [[1, 0.8], [2, 0.7], [3, 0.5], [4, 0.25]], level: 0.2, from: 3500, to: 6500 },
+  rpmEq: [[750, 1.1, 2.5, 4000, 6500], [2200, 0.8, 4, 4000, 6500]], level: 0.85 };
+
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse

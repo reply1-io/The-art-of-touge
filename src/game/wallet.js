@@ -8,7 +8,7 @@ const KEY = saveKey('touge.wallet.v2');
 export const START_MONEY = 0;
 // What each car costs. You pick one to start with for free; the rest you buy. (Cars you build
 // in the Car Builder are yours already.)
-export const CAR_PRICES = { civic: 2500, e30: 3500, s13: 6000, e36: 7000, rx7: 8000, e30m3: 65000, f355: 100000 };
+export const CAR_PRICES = { civic: 2500, e30: 3500, s13: 6000, e36: 7000, rx7: 8000, e36m3: 20000, e30m3: 65000, f355: 100000 };
 // The cars you can pick from to start.
 export const STARTERS = ['e30', 'civic', 's13'];
 
@@ -28,7 +28,7 @@ export const PRICES = {
   hoodPins: { false: 0, true: 60 },
   widebody: { false: 0, true: 1800, custom: 1500 },
   diff: { open: 150, lsd: 0, welded: 250 },
-  wheel: { bbs: 0, teardrop: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500, e88: 3200 },
+  wheel: { bbs: 0, teardrop: 0, mdouble: 0, bottlecap: 400, watanabe: 1600, te37: 2200, rpf1: 1500, e88: 3200 },
   rim: { 14: 0, 15: 350, 16: 600, 17: 850, 18: 1100, 19: 1400, 20: 1800 },
   stretch: { false: 0, true: 120 },
   exhaust: { stock: 0, street: 650, race: 1100 },

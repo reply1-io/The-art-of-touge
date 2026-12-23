@@ -407,7 +407,15 @@ export function rimTexture(styleId, color) {
   if (faceCache.has(ck)) return faceCache.get(ck);
   const pic = st.colors?.[col];
   if (pic) {
-    const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}${pic}`);
+    const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? './'}${pic}`, (tex) => {
+      // A finer picture (the E36's slim twin spokes) is drawn smooth, so its spokes don't break up.
+      if (tex.image.width < 96) return;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+    });
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = THREE.NearestFilter;
     t.minFilter = THREE.NearestFilter;
