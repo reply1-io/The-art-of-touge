@@ -7,6 +7,7 @@
 //   p: [x, y, z] metres (x left, y up from the ground, z forward), s: [width, height, length],
 //   r: [pitch, yaw, roll] degrees, mat: 'paint' | 'trim' | 'black' | 'chrome' | 'glass' | 'head' |
 //   'tail' | 'color', color: '#rrggbb' (for 'color'), mirror: true (a copy on the other side),
+//   k: [xy, xz, yz] slant (only on tilted shapes stretched as part of a group),
 //   t: 0..1 (taper: how narrow the top is) }
 
 export const STORE_KEY = 'touge.customCars.v1';

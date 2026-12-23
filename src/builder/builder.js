@@ -16,6 +16,7 @@ import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, l
 import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
+import { place, snapshot, turnAbout, stretchFrom } from './solidGroup.js';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT = 'touge.builderDraft.v1';
@@ -57,7 +58,7 @@ try {
 }
 let selected = -1;
 let mode = 'move';
-const steps = { move: 0.05, size: 0.05, turn: 5 };
+const steps = { move: 0.05, size: 0.05, turn: 5, tilt: 5 };
 const undoStack = [];
 const redoStack = []; // what UNDO took back, for REDO
 
@@ -171,7 +172,10 @@ function matFor(part) {
 // Each part's meshes (itself and its mirror copy), rebuilt when it changes.
 let meshes = [];
 const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
-scene.add(selBox);
+// (in a frame that leans with a tilted group)
+const selFrame = new THREE.Group();
+selFrame.add(selBox);
+scene.add(selFrame);
 // The shapes sit a hair behind the handles and corner dots drawn on them.
 for (const m of [paintMat, glassMat, headMat, tailMat]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const trimMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -253,8 +257,14 @@ function showSelection(light = false) {
   selBox.visible = selected >= 0 && !!meshes[selected] && mode !== 'shape';
   if (selected >= 0 && meshes[selected]) {
     selBox.box.makeEmpty();
-    for (const i of [selected, ...groupMates(selected)]) {
-      for (const m of meshes[i] || []) {
+    selFrame.quaternion.identity();
+    rig = null;
+    if (groupMates(selected).length) {
+      const r = groupRig();
+      selBox.box.copy(r.box);
+      selFrame.quaternion.copy(r.frame);
+    } else {
+      for (const m of meshes[selected]) {
         m.geometry.computeBoundingBox();
         selBox.box.union(m.geometry.boundingBox);
       }
@@ -333,7 +343,7 @@ const AXES = {
   size: [['WIDTH', 0], ['HEIGHT', 1], ['LENGTH', 2]],
   turn: [['TILT ↕', 0], ['TURN ↔', 1], ['LEAN', 2]],
 };
-const STEP_CHOICES = { move: [0.01, 0.05, 0.2], size: [0.01, 0.05, 0.2], turn: [1, 5, 15] };
+const STEP_CHOICES = { move: [0.01, 0.05, 0.2], size: [0.01, 0.05, 0.2], turn: [1, 5, 15], tilt: [1, 5] };
 const MAT_NAMES = { paint: 'PAINT', trim: 'TRIM', black: 'BLACK', chrome: 'CHROME', glass: 'GLASS', head: 'HEADLIGHT', tail: 'TAILLIGHT', color: 'COLOUR' };
 
 function key() {
@@ -361,10 +371,10 @@ function renderPanel() {
   $('style').style.display = styling ? '' : 'none';
   $('shape').style.display = shaping ? '' : 'none';
   $('axes').style.display = mode === 'turn' ? '' : 'none';
-  $('steps').style.display = mode === 'turn' ? '' : 'none';
+  $('steps').style.display = mode === 'turn' || mode === 'move' ? '' : 'none';
   $('drag-hint').style.display = mode === 'move' || mode === 'size' || shaping ? '' : 'none';
   $('drag-hint').textContent = {
-    move: 'Drag an arrow to slide the shape that way only (red across, green up, blue along). Or drag the shape itself to move it freely.',
+    move: 'Drag a straight arrow to slide it that way, a curved arrow to tilt it, or the shape itself to move it freely.',
     size: 'Drag the orange handles to stretch or shrink each side.',
     shape: 'Drag any yellow dot to reshape. SOFT pulls the dots around it too; MIRROR does the other side the same.',
   }[mode] || '';
@@ -380,6 +390,7 @@ function renderPanel() {
     for (const b of document.querySelectorAll('[data-edges]')) b.classList.toggle('on', b.dataset.edges === (part.bevelEdges || 'all'));
     return;
   }
+  if (mode === 'move') return stepChips('tilt', 'TILT STEP');
   if (mode !== 'turn' && !styling) return;
   if (styling) {
     const mats = $('mats');
@@ -423,50 +434,57 @@ function renderPanel() {
   for (const [label, k] of AXES[mode]) {
     const row = document.createElement('div');
     row.className = 'axis';
-    row.innerHTML = `<span class="lbl">${label}</span><button type="button">−</button><span class="val">${fmt(part[key()][k])}</span><button type="button">+</button>`;
+    row.innerHTML = `<span class="lbl">${label}</span><button type="button">−</button><span class="val">${fmt(groupMates(selected).length ? groupTurn()[k] : part[key()][k])}</span><button type="button">+</button>`;
     const [minus, plus] = row.querySelectorAll('button');
     valEls[k] = row.querySelector('.val');
     holdRepeat(minus, () => nudge(k, -1));
     holdRepeat(plus, () => nudge(k, 1));
     axes.append(row);
   }
+  stepChips(mode, 'STEP');
+}
+function stepChips(what, label) {
   const st = $('steps');
-  st.innerHTML = '<span class="lbl">STEP</span>';
-  for (const v of STEP_CHOICES[mode]) {
+  st.innerHTML = `<span class="lbl">${label}</span>`;
+  for (const v of STEP_CHOICES[what]) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = mode === 'turn' ? `${v}°` : `${Math.round(v * 100)} cm`;
-    b.className = steps[mode] === v ? 'on' : '';
+    b.textContent = what === 'turn' || what === 'tilt' ? `${v}°` : `${Math.round(v * 100)} cm`;
+    b.className = steps[what] === v ? 'on' : '';
     b.onclick = () => {
-      steps[mode] = v;
+      steps[what] = v;
       renderPanel();
     };
     st.append(b);
   }
+  if (what === 'tilt') st.insertAdjacentHTML('beforeend', '<span class="lbl" id="tilt-now" style="min-width: 5em"></span>');
 }
 
 function nudge(k, dir) {
+  if (mode === 'turn' && groupMates(selected).length) return nudgeGroup(k, dir);
   const part = design.parts[selected];
   const arr = part[key()];
   let v = arr[k] + dir * (mode === 'size' && isStock() ? 0.01 : steps[mode]);
   if (mode === 'size') v = Math.max(isStock() ? 0.5 : 0.01, isStock() ? Math.min(1.5, v) : v);
   if (mode === 'move' && k === 1) v = Math.max(-0.2, v);
   if (mode === 'turn') v = ((((v + 180) % 360) + 360) % 360) - 180;
-  const old = arr[k];
   arr[k] = Math.round(v * 1000) / 1000;
-  // The rest of its group follows a move or a size (a turn is just this shape).
-  for (const j of groupMates(selected)) {
-    const q = design.parts[j];
-    if (mode === 'move') q.p[k] = Math.round((q.p[k] + arr[k] - old) * 1000) / 1000;
-    if (mode === 'size' && old) {
-      const f = arr[k] / old;
-      q.s[k] = Math.round(q.s[k] * f * 1000) / 1000;
-      q.p[k] = Math.round((part.p[k] + (q.p[k] - part.p[k]) * f) * 1000) / 1000;
-    }
-  }
   mirrorToPartner(selected);
   rebuild(true);
   if (valEls[k]) valEls[k].textContent = fmt(arr[k]);
+}
+// TURN on a group: the whole group turns about its middle.
+function nudgeGroup(k, dir) {
+  if (groupRig().both && k !== 0) freeTwins();
+  const e = groupTurn();
+  e[k] = ((((e[k] + dir * steps.turn + 180) % 360) + 360) % 360) - 180;
+  const r = groupRig();
+  const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(...e.map((v) => (v * Math.PI) / 180), 'YXZ'));
+  const q = to.clone().multiply(r.frame.clone().invert());
+  applySolid(solidParts(r), turnAbout(r.centre, q), true);
+  setFrame(to);
+  rebuild(true);
+  groupTurn().forEach((v, i) => valEls[i] && (valEls[i].textContent = fmt(v)));
 }
 let valEls = [];
 
@@ -507,8 +525,9 @@ $('b-split').onclick = () => {
   rebuild();
   toast(`Split into ${pieces.length} pieces: tap any one to move, reshape or delete it`);
 };
-// ---------- Groups: shapes that size and move together ----------
-// Parts with the same g are a group: moving or sizing any one of them does the same to the rest.
+// ---------- Groups: shapes that act as one solid object ----------
+// Parts with the same g are a group: it moves, stretches and tilts as if it were one shape.
+// design.gr[g] is how far the group has been tilted (a quaternion), so its box leans with it.
 let grouping = false; // tapping shapes adds them to (or takes them out of) the picked one's group
 function groupMates(i) {
   const g = design.parts[i]?.g;
@@ -518,6 +537,69 @@ function groupMates(i) {
     if (j !== i && q.g === g) out.push(j);
   });
   return out;
+}
+let rig = null; // the picked group's box and middle, until something changes
+const hasTwin = (q) => copies(q).length > 1;
+function setFrame(q) {
+  const g = design.parts[selected].g;
+  (design.gr ??= {})[g] = q.toArray().map((v) => Math.round(v * 1e7) / 1e7);
+  rig = null;
+}
+function groupTurn() {
+  const e = new THREE.Euler().setFromQuaternion(groupRig().frame, 'YXZ');
+  return [e.x, e.y, e.z].map((v) => Math.round((v * 180 * 100) / Math.PI) / 100);
+}
+// members: the shapes in it, and whether each one's own copy is across the car from the rest (flip).
+// both: the group reaches over the middle of the car and has mirror twins in it.
+// box: round all of it, in the group's own (tilted) frame; centre: its middle, in the car.
+function groupRig() {
+  if (rig) return rig;
+  const idx = [selected, ...groupMates(selected)];
+  const parts = idx.map((i) => design.parts[i]);
+  const frame = new THREE.Quaternion();
+  if (idx.length > 1 && design.gr?.[parts[0].g]) frame.fromArray(design.gr[parts[0].g]).normalize();
+  const twins = parts.some(hasTwin);
+  let side = Math.sign(parts[0].p[0]) || 1;
+  let both = false;
+  if (twins && !parts.every(hasTwin)) {
+    const lone = parts.filter((q) => !hasTwin(q)).map((q) => boxOf(q));
+    if (lone.every((b) => b.min.x > -0.02)) side = 1;
+    else if (lone.every((b) => b.max.x < 0.02)) side = -1;
+    else both = true;
+  }
+  const members = parts.map((part, n) => ({ part, i: idx[n], flip: hasTwin(part) && !both && idx.length > 1 && Math.sign(part.p[0]) !== side }));
+  const back = frame.clone().invert();
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const { part, flip } of members)
+    for (const m of both ? copies(part) : [flip]) for (const c of shownMesh(part, m).verts) box.expandByPoint(v.set(...c).applyQuaternion(back));
+  const centre = box.getCenter(new THREE.Vector3()).applyQuaternion(frame);
+  if (both) centre.x = 0;
+  return (rig = { members, both, frame, box, centre });
+}
+const solidParts = (r) => r.members.map((m) => ({ ...m, m0: snapshot(m.part), x0: m.part.p[0] }));
+// Move every shape in the list by the same matrix, as one object.
+function applySolid(list, A, turning = false) {
+  for (const { part, m0, flip, x0 } of list) {
+    place(part, m0, A, flip);
+    // With SYMMETRY on, a shape tilted off the middle line shouldn't sprout a twin.
+    if (turning && design.sym && part.type !== 'stock' && !part.mirror && Math.abs(x0) < 0.02) part.nosym = true;
+  }
+  for (const { i } of list) mirrorToPartner(i);
+}
+// Mirror twins can't follow a group that leans or slides to one side: they become shapes of
+// their own in it, so the group stays in one piece.
+function freeTwins() {
+  const add = [];
+  for (const { part } of groupRig().members) {
+    if (part.type === 'stock') continue;
+    if (hasTwin(part)) add.push({ ...bakeCut(part, true, [], true), ...(part.cut ? { cut: true } : {}), nosym: true });
+    delete part.mirror;
+    part.nosym = true;
+  }
+  design.parts.push(...add);
+  rig = null;
+  toast('Left and right copies are now separate shapes, so the group stays in one piece');
 }
 $('b-group').onclick = () => {
   const part = design.parts[selected];
@@ -532,7 +614,7 @@ $('b-group').onclick = () => {
     // A group of one is no group.
     if (!groupMates(selected).length) delete part.g;
     const n = 1 + groupMates(selected).length;
-    toast(n > 1 ? `${n} shapes grouped: size or move one and they all follow` : 'Not grouped');
+    toast(n > 1 ? `${n} shapes grouped: they move, size and tilt as one object` : 'Not grouped');
   }
   rebuild();
 };
@@ -541,6 +623,7 @@ $('b-ungroup').onclick = () => {
   if (!n) return;
   remember();
   for (const q of design.parts) delete q.g;
+  delete design.gr;
   grouping = false;
   rebuild();
   toast(`Ungrouped all ${n} shapes (UNDO puts the groups back)`);
@@ -704,6 +787,19 @@ const arrowMats = [0xff4d4d, 0x4fd18b, 0x4d8dff].map((color) => new THREE.MeshBa
 // (a wider, invisible grab area round each arrow, so it's easy to catch with a finger)
 const arrowGrabGeo = new THREE.CylinderGeometry(0.16, 0.16, 1, 8).translate(0, 0.5, 0);
 const arrowGrabMat = new THREE.MeshBasicMaterial({ visible: false });
+// TILT arrows: a curved, two-headed arrow round each direction (same colours), radius 1, in the
+// xy plane, centred on +x.
+const TILT_HALF = 0.5; // half its sweep, in radians
+const arcOf = (tube) => new THREE.TorusGeometry(1, tube, 8, 20, TILT_HALF * 2).rotateZ(-TILT_HALF);
+const tiltGeo = (() => {
+  const tip = (sign) => new THREE.ConeGeometry(0.11, 0.24, 12).scale(1, sign, 1).translate(1, sign * 0.06, 0).rotateZ(sign * TILT_HALF);
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute([arcOf(0.04), tip(1), tip(-1)].flatMap((g) => [...g.toNonIndexed().getAttribute('position').array]), 3));
+  return merged;
+})();
+const tiltGrabGeo = arcOf(0.2);
+for (const m of arrowMats) m.side = THREE.DoubleSide;
+const UNIT = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 const dotMat = new THREE.PointsMaterial({ color: 0xffd23f, size: 6, sizeAttenuation: false });
 const activeDot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b30, depthTest: false }));
 activeDot.renderOrder = 11;
@@ -728,7 +824,8 @@ function showHandles() {
   const camDist = camera.position.distanceTo(controls.target);
   if (mode === 'move') {
     // Arrows out of the middle of the shape, both ways along each direction.
-    const c = localBox(part).getCenter(new THREE.Vector3()).applyMatrix4(m);
+    // (of the whole group, if it is in one)
+    const c = groupMates(selected).length ? groupRig().centre.clone() : localBox(part).getCenter(new THREE.Vector3()).applyMatrix4(m);
     const len = camDist * 0.11;
     const turn = [new THREE.Euler(0, 0, -Math.PI / 2), new THREE.Euler(0, 0, 0), new THREE.Euler(Math.PI / 2, 0, 0)];
     for (let a = 0; a < 3; a++)
@@ -745,8 +842,45 @@ function showHandles() {
         arrow.userData = grab.userData = { axis: a, centre: c };
         handles.add(g);
       }
+    // The curved ones sit between them, on the side facing you.
+    const eye = camera.position.clone().sub(c);
+    for (let a = 0; a < 3; a++) {
+      const [u, v] = [(a + 1) % 3, (a + 2) % 3];
+      const mid = Math.atan2(eye.getComponent(v) < 0 ? -1 : 1, eye.getComponent(u) < 0 ? -1 : 1) + (drag?.kind === 'tilt' && drag.axis === a ? drag.shown : 0);
+      const g = new THREE.Group();
+      const arc = new THREE.Mesh(tiltGeo, arrowMats[a]);
+      arc.renderOrder = 10;
+      const grab = new THREE.Mesh(tiltGrabGeo, arrowGrabMat);
+      g.add(arc, grab);
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(UNIT[u], UNIT[v], UNIT[a])).multiply(new THREE.Quaternion().setFromAxisAngle(UNIT[2], mid));
+      g.position.copy(c);
+      g.scale.setScalar(len);
+      arc.userData = grab.userData = { tilt: true, axis: a, centre: c, radius: len };
+      handles.add(g);
+    }
   }
-  if (mode === 'size') {
+  if (mode === 'size' && groupMates(selected).length) {
+    // A group: handles on the box round all of it.
+    const { box, frame, both } = groupRig();
+    for (let a = 0; a < 3; a++)
+      for (const sign of [1, -1]) {
+        const at = box.getCenter(new THREE.Vector3());
+        const opp = at.clone();
+        at.setComponent(a, sign > 0 ? box.max.getComponent(a) : box.min.getComponent(a));
+        opp.setComponent(a, sign > 0 ? box.min.getComponent(a) : box.max.getComponent(a));
+        const h = new THREE.Mesh(handleGeo, handleMat);
+        at.applyQuaternion(frame);
+        opp.applyQuaternion(frame);
+        // With mirror twins on both sides, the width grows out from the middle of the car.
+        if (both && a === 0) opp.x = 0;
+        h.position.copy(at);
+        h.quaternion.copy(frame);
+        h.scale.setScalar(camDist * 0.014);
+        h.userData = { axis: a, sign, solid: true, opp, ext: both && a === 0 ? Math.abs(at.x) : box.max.getComponent(a) - box.min.getComponent(a) };
+        h.renderOrder = 10;
+        handles.add(h);
+      }
+  } else if (mode === 'size') {
     const b = localBox(part);
     const c = b.getCenter(new THREE.Vector3());
     for (let a = 0; a < 3; a++) {
@@ -820,12 +954,21 @@ function startDrag(e) {
     const hit = ray.intersectObjects(handles.children)[0];
     if (!hit) return false;
     const h = hit.object;
+    if (h.userData.solid) {
+      const { axis, sign, opp, ext } = h.userData;
+      if (ext < 1e-4) return false;
+      const r = groupRig();
+      const dir = UNIT[axis].clone().multiplyScalar(sign).applyQuaternion(r.frame);
+      drag = { kind: 'solid', axis, o: h.position.clone(), dir, t0: alongLine(h.position, dir) ?? 0, ext, opp, frame: r.frame.clone(), list: solidParts(r) };
+      remember();
+      return true;
+    }
     const m = partMatrix(part);
     const dir = new THREE.Vector3().setComponent(h.userData.axis, h.userData.sign).transformDirection(m);
     const box = localBox(part);
     const opp = h.userData.local.clone();
     opp.setComponent(h.userData.axis, h.userData.sign > 0 ? box.min.getComponent(h.userData.axis) : box.max.getComponent(h.userData.axis));
-    drag = { kind: 'size', axis: h.userData.axis, o: h.position.clone(), dir, t0: alongLine(h.position, dir) ?? 0, s0: [...part.s], p0: [...part.p], ext: box.max.getComponent(h.userData.axis) - box.min.getComponent(h.userData.axis), opp };
+    drag = { kind: 'size', axis: h.userData.axis, o: h.position.clone(), dir, t0: alongLine(h.position, dir) ?? 0, s0: [...part.s], p0: [...part.p], ext: box.max.getComponent(h.userData.axis) - box.min.getComponent(h.userData.axis), opp, stretch: new THREE.Vector3().setFromMatrixColumn(m, h.userData.axis).length() / part.s[h.userData.axis] };
   } else if (mode === 'shape') {
     if (!dots) return false;
     const dist = camera.position.distanceTo(controls.target);
@@ -841,7 +984,7 @@ function startDrag(e) {
     const m = partMatrix(part);
     // The pieces of the same stock body, placed the same way, reshape together, so pulling a
     // panel pulls the trim and the panels next to it too and the body doesn't split at the seams.
-    const same = (q) => q === part || (part.type === 'stock' && q.type === 'stock' && q.model === part.model && String(q.p) === String(part.p) && String(q.s) === String(part.s) && String(q.r) === String(part.r));
+    const same = (q) => q === part || (part.type === 'stock' && q.type === 'stock' && q.model === part.model && String(q.p) === String(part.p) && String(q.s) === String(part.s) && String(q.r) === String(part.r) && String(q.k) === String(part.k));
     const targets = design.parts.filter(same).map((q) => ({
       part: q,
       world0: partMesh(q).verts,
@@ -862,7 +1005,22 @@ function startDrag(e) {
     activeDot.visible = true;
   } else if (mode === 'move' && ray.intersectObjects(handles.children, true)[0]) {
     // An arrow: the shape slides along that one direction only.
-    const h = ray.intersectObjects(handles.children, true)[0].object.userData;
+    const grabbed = ray.intersectObjects(handles.children, true)[0];
+    const h = grabbed.object.userData;
+    if (h.tilt) {
+      // A curved arrow: the shape (or the whole group) turns about its middle.
+      const c = h.centre.clone();
+      const n = UNIT[h.axis];
+      const out = grabbed.point.clone().sub(c).projectOnPlane(n).normalize();
+      const r = groupRig();
+      drag = { kind: 'tilt', axis: h.axis, c, radius: h.radius, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, c), out, side: n.clone().cross(out), at: c.clone().addScaledVector(out, h.radius), turned: 0, last: 0, shown: 0, frame: r.frame.clone(), list: solidParts(r) };
+      // Seen nearly edge on, a circle is a line: follow the finger along it instead.
+      drag.edge = Math.abs(ray.ray.direction.dot(n)) < 0.3;
+      drag.t0 = drag.edge ? alongLine(drag.at, drag.side) ?? 0 : 0;
+      if (!drag.edge) drag.last = tiltAngle(drag);
+      remember();
+      return true;
+    }
     const dir = new THREE.Vector3().setComponent(h.axis, 1);
     drag = { kind: 'move', axis: h.axis, o: h.centre.clone(), dir, t0: alongLine(h.centre, dir) ?? 0, p0: [...part.p], flip: 1 };
   } else if (mode === 'move') {
@@ -872,15 +1030,64 @@ function startDrag(e) {
     drag = { kind: 'move', plane, start: hit.point.clone(), p0: [...part.p], flip: hit.object.userData.mirrored ? -1 : 1 };
   } else return false;
   // The rest of its group, as they were when the drag began.
-  drag.mates = groupMates(selected).map((j) => ({ part: design.parts[j], p0: [...design.parts[j].p], s0: [...design.parts[j].s] }));
+  drag.mates = matesNow();
+  drag.both = drag.kind === 'move' && drag.mates.length > 0 && groupRig().both;
   if (drag.kind === 'move' && snapOn) startSnap(drag);
   if (drag.kind === 'corner' && snapOn) drag.cornerSnap = cornerTargets(new Set(drag.targets.map((t) => design.parts.indexOf(t.part))));
   remember();
   return true;
 }
 
+function matesNow() {
+  const { members } = groupRig();
+  return members.slice(1).map((m) => ({ part: m.part, p0: [...m.part.p], flip: m.flip !== members[0].flip ? -1 : 1 }));
+}
+// How far round the tilt circle the pointer is.
+function tiltAngle(d) {
+  const p = onSheet(d.plane);
+  if (!p) return null;
+  p.sub(d.c);
+  return Math.atan2(p.dot(d.side), p.dot(d.out));
+}
+// Tilt or stretch: everything picked goes through one matrix, worked out from where the drag began.
+function dragSolid() {
+  if (drag.kind === 'solid') {
+    const t = alongLine(drag.o, drag.dir);
+    if (t == null) return;
+    const f = Math.max(Math.min(0.01, drag.ext), Math.round((drag.ext + t - drag.t0) * 1000) / 1000) / drag.ext;
+    applySolid(drag.list, stretchFrom(drag.opp, drag.frame, drag.axis, f));
+  } else {
+    if (drag.edge) {
+      const t = alongLine(drag.at, drag.side);
+      if (t == null) return;
+      drag.turned = (t - drag.t0) / drag.radius;
+    } else {
+      const now = tiltAngle(drag);
+      if (now == null) return;
+      const step = now - drag.last;
+      drag.turned += Math.atan2(Math.sin(step), Math.cos(step));
+      drag.last = now;
+    }
+    const deg = Math.round((drag.turned * 180) / Math.PI / steps.tilt) * steps.tilt;
+    const ang = (deg * Math.PI) / 180;
+    if (ang === drag.shown) return;
+    if (drag.axis !== 0 && groupRig().both) {
+      freeTwins();
+      drag.list = solidParts(groupRig());
+    }
+    drag.shown = ang;
+    const q = new THREE.Quaternion().setFromAxisAngle(UNIT[drag.axis], ang);
+    applySolid(drag.list, turnAbout(drag.c, q), true);
+    if (drag.list.length > 1) setFrame(q.multiply(drag.frame));
+    const el = $('tilt-now');
+    if (el) el.textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+  }
+  rebuild(true);
+}
+
 function moveDrag(e) {
   aim(e);
+  if (drag.kind === 'solid' || drag.kind === 'tilt') return dragSolid();
   const part = design.parts[selected];
   const mm = (v) => Math.round(v * 1000) / 1000;
   if (drag.kind === 'move') {
@@ -894,17 +1101,30 @@ function moveDrag(e) {
       if (!p) return;
       d = p.sub(drag.start);
     }
+    if (drag.both) {
+      // Mirror twins on both sides: dragged freely, the group stays centred on the car. The red
+      // arrow does take it sideways, and its twins become shapes of their own.
+      if (drag.axis !== 0) d.x = 0;
+      else {
+        if (Math.abs(d.x) < 0.005) return;
+        freeTwins();
+        drag.both = false;
+        drag.mates = matesNow();
+        if (drag.snap) startSnap(drag);
+      }
+    }
     part.p = [mm(drag.p0[0] + d.x * drag.flip), mm(Math.max(-0.2, drag.p0[1] + d.y)), mm(drag.p0[2] + d.z)];
     // ...and the rest of its group the same way.
     const dp = part.p.map((v, k) => v - drag.p0[k]);
-    for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k]));
+    for (const m of drag.mates) m.part.p = m.p0.map((v, k) => mm(v + dp[k] * (k ? 1 : m.flip)));
     if (drag.snap) {
       const off = snapOffset(drag.snap, dp);
       // (on an arrow, it only snaps along that arrow)
       if (drag.axis != null) for (let k = 0; k < 3; k++) if (k !== drag.axis) off[k] = 0;
+      if (drag.both) off[0] = 0;
       if (off.some((v) => v)) {
         part.p = part.p.map((v, k) => mm(v + off[k]));
-        for (const m of drag.mates) m.part.p = m.part.p.map((v, k) => mm(v + off[k]));
+        for (const m of drag.mates) m.part.p = m.part.p.map((v, k) => mm(v + off[k] * (k ? 1 : m.flip)));
       }
       selBox.material.color.set(off.some((v) => v) ? 0x4fd18b : 0xffd23f);
     }
@@ -916,24 +1136,13 @@ function moveDrag(e) {
     const min = part.type === 'stock' ? 0.5 : 0.01 / Math.max(1e-6, drag.ext);
     const max = part.type === 'stock' ? 1.6 : Infinity;
     part.s = [...drag.s0];
-    part.s[a] = Math.min(max, Math.max(min, (drag.ext * drag.s0[a] + grow) / drag.ext));
+    part.s[a] = Math.min(max, Math.max(min, (drag.ext * drag.s0[a] + grow / drag.stretch) / drag.ext));
     part.s[a] = Math.round(part.s[a] * 1000) / 1000;
     // Keep the opposite side where it was.
     part.p = [...drag.p0];
     const before = drag.opp.clone().applyMatrix4(partMatrix({ ...part, s: drag.s0 }));
     const after = drag.opp.clone().applyMatrix4(partMatrix(part));
     part.p = [mm(drag.p0[0] + before.x - after.x), mm(drag.p0[1] + before.y - after.y), mm(drag.p0[2] + before.z - after.z)];
-    // The rest of its group grows by the same factor the same way, spreading out from the same
-    // fixed side, so the group keeps its shape.
-    const f = part.s[a] / drag.s0[a];
-    const dir = drag.dir.clone().normalize();
-    for (const m of drag.mates) {
-      const s = [...m.s0];
-      s[a] = m.part.type === 'stock' ? Math.min(1.6, Math.max(0.5, s[a] * f)) : Math.max(0.001, s[a] * f);
-      m.part.s = s.map((v) => Math.round(v * 1000) / 1000);
-      const off = new THREE.Vector3(...m.p0).sub(before).dot(dir) * (f - 1);
-      m.part.p = [mm(m.p0[0] + dir.x * off), mm(m.p0[1] + dir.y * off), mm(m.p0[2] + dir.z * off)];
-    }
   } else if (drag.kind === 'corner') {
     const p = onSheet(drag.plane);
     if (!p) return;
@@ -1012,6 +1221,7 @@ document.addEventListener(
       return;
     }
     if (drag || !startDrag(e)) return;
+    down = null; // (a drag, not a tap to pick something)
     e.stopPropagation();
     e.preventDefault();
     controls.enabled = false;
@@ -1072,7 +1282,8 @@ function boxOf(part, mirrored = false) {
 function startSnap(d) {
   const moving = new Set([selected, ...groupMates(selected)]);
   const self = new THREE.Box3();
-  for (const i of moving) self.union(boxOf(design.parts[i]));
+  const flips = new Map(groupRig().members.map((m) => [m.i, m.flip !== groupRig().members[0].flip]));
+  for (const i of moving) self.union(boxOf(design.parts[i], flips.get(i)));
   const others = [];
   design.parts.forEach((q, i) => {
     if (!moving.has(i)) for (const m of copies(q)) others.push(boxOf(q, m));
@@ -1083,7 +1294,7 @@ function startSnap(d) {
   d.snap = { self, others, mirrorSelf: part.mirror && moving.size === 1 };
   // Corners too: a corner of the moving shape(s) can land exactly on a corner of another.
   d.snap.mine = [];
-  for (const i of moving) for (const v of partMesh(design.parts[i]).verts) d.snap.mine.push(new THREE.Vector3(...v));
+  for (const i of moving) for (const v of partMesh(design.parts[i], flips.get(i)).verts) d.snap.mine.push(new THREE.Vector3(...v));
   if (d.snap.mine.length > 400) d.snap.mine = d.snap.mine.filter((_, k) => k % Math.ceil(d.snap.mine.length / 400) === 0);
   d.snap.corners = cornerTargets(moving);
 }
@@ -1328,7 +1539,7 @@ function finishBox() {
   if (!(grouping && selected >= 0)) selected = inside[0];
   setBox(false);
   rebuild();
-  toast(inside.length > 1 ? `${inside.length} shapes picked as a group: move or size them together` : 'Picked 1 shape');
+  toast(inside.length > 1 ? `${inside.length} shapes picked as a group: they move, size and tilt as one object` : 'Picked 1 shape');
 }
 function setBox(on) {
   boxOn = on;
@@ -1880,11 +2091,15 @@ function mirrorToPartner(i) {
   if (!design.sym) return;
   const j = partnerOf(i);
   if (j < 0) return;
+  // (both in one group: they already move as one object)
+  if (design.parts[i].g && design.parts[i].g === design.parts[j].g) return;
   const a = design.parts[i];
   const b = design.parts[j];
   b.p = [-a.p[0], a.p[1], a.p[2]];
   b.s = [...a.s];
   b.r = [a.r[0], -a.r[1], -a.r[2]];
+  if (a.k) b.k = [-a.k[0], -a.k[1], a.k[2]];
+  else delete b.k;
 }
 function setSymmetry(on) {
   remember();

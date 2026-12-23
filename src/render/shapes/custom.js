@@ -228,13 +228,19 @@ function unitGeometry(part) {
   return g;
 }
 
-// A part's matrix: size, then turn (pitch, yaw, roll), then move into place.
+// A part's matrix: size, then slant (part.k, only on shapes stretched while tilted, as part of a
+// group), then turn (pitch, yaw, roll), then move into place.
 export function partMatrix(part, mirrored = false) {
   const m = new THREE.Matrix4().compose(
     new THREE.Vector3(...part.p),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(part.r[0] * DEG, part.r[1] * DEG, part.r[2] * DEG, 'YXZ')),
     new THREE.Vector3(...part.s),
   );
+  if (part.k) {
+    const [a, b, c] = part.k;
+    const size = new THREE.Matrix4().makeScale(...part.s);
+    m.multiply(size.clone().invert()).multiply(new THREE.Matrix4().set(1, a, b, 0, 0, 1, c, 0, 0, 0, 1, 0, 0, 0, 0, 1)).multiply(size);
+  }
   if (mirrored) m.premultiply(new THREE.Matrix4().makeScale(-1, 1, 1));
   return m;
 }
@@ -427,7 +433,7 @@ export function splitStock(part) {
   const whole = baseMesh(part);
   const index = new Map(whole.verts.map((v, i) => [KEY(v), i]));
   return stockPieces(part.model).map((pc, k) => {
-    const piece = { type: 'stock', model: part.model, piece: k, p: [...part.p], s: [...part.s], r: [...part.r], mat: 'paint' };
+    const piece = { type: 'stock', model: part.model, piece: k, p: [...part.p], s: [...part.s], r: [...part.r], ...(part.k ? { k: [...part.k] } : {}), mat: 'paint' };
     if (part.edits) {
       const edits = {};
       baseMesh(piece).verts.forEach((v, i) => {
@@ -600,7 +606,7 @@ export function cutters(design) {
     if (q.cut)
       for (const m of copies(q)) {
         const mesh = shownMesh(q, m);
-        out.push({ key: JSON.stringify([q.type, q.m?.id, q.p, q.s, q.r, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
+        out.push({ key: JSON.stringify([q.type, q.m?.id, q.p, q.s, q.r, q.k, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
       }
   return out;
 }
@@ -616,7 +622,7 @@ export function finalMesh(part, mirrored, cuts) {
   const hit = cuts.filter((c) => c.box.intersectsBox(box));
   if (!hit.length) return mesh;
   // (m.id: two sculpted parts can sit at the same spot and size)
-  const own = JSON.stringify([part.type, part.m?.id, part.model, part.piece, part.p, part.s, part.r, part.edits, part.bevel, part.bevelEdges, part.d, part.t, part.o, part.h, mirrored]);
+  const own = JSON.stringify([part.type, part.m?.id, part.model, part.piece, part.p, part.s, part.r, part.k, part.edits, part.bevel, part.bevelEdges, part.d, part.t, part.o, part.h, mirrored]);
   const key = own + hit.map((c) => c.key).join('|');
   if (cutCache.has(key)) return cutCache.get(key);
   // Decals (photo textures on stock bodies) aren't cut: one inside a hole is just dropped.
