@@ -698,7 +698,7 @@ export function bakeCut(part, mirrored, holes, force = false) {
   // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
   const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
   const keep = {};
-  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
+  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'cornerGlow', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
   return { type: 'mesh', m: { id: Math.random().toString(36).slice(2, 10), v, f, meta }, p: c.map((x) => +x.toFixed(4)), s: [1, 1, 1], r: [0, 0, 0], ...keep, mat: part.mat || 'paint' };
 }
 
@@ -802,7 +802,7 @@ export function designPolys(design) {
             const z0 = minOf(zs), z1 = maxOf(zs), y0 = minOf(ys), y1 = maxOf(ys);
             // Toward the front of the car is the inner end (0), as on the front face.
             const uv = pts.map((q) => [dir > 0 ? (z1 - q[2]) / (z1 - z0 || 1) : (q[2] - z0) / (z1 - z0 || 1), (q[1] - y0) / (y1 - y0 || 1)]);
-            out.decals.push({ tex: part.cornerTex, pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
+            out.decals.push({ tex: part.cornerTex, ...(part.cornerGlow ? { glow: part.cornerGlow, lamp: part.lamp } : {}), pts: [pts[0], pts[1], pts[2], pts[2]], uv: [uv[0], uv[1], uv[2], uv[2]] });
             return;
           }
           if (texFacing(part, n, dir)) {

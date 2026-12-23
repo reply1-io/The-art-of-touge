@@ -1,5 +1,5 @@
 // Player settings and tuning values, saved on the device.
-import { TUNABLE_DEFAULTS, BASE_CAR, carKey, carSave } from './config.js';
+import { TUNABLE_DEFAULTS, WHEELS, BASE_CAR, carKey, carSave } from './config.js';
 import { storyOn, storyWorld, splitSettings } from './game/profile.js';
 
 const KEY = 'touge.settings.v4';
@@ -89,7 +89,7 @@ export function loadTuning() {
   claim('tuning');
   // The short-lived "factory" wheels (from the downloaded E30 model, since removed) go back to BBS.
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
-  if (t && !['bbs', 'teardrop', 'bottlecap', 'watanabe', 'te37', 'rpf1', 'e88'].includes(t.wheel)) t.wheel = 'bbs';
+  if (t && !(t.wheel in WHEELS)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
   if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
@@ -104,6 +104,12 @@ export function loadTuning() {
     if (t.wheel === 'bbs') t.wheel = 'teardrop';
     t.teardropFitted = true;
   }
+  // The 328i's stock wheels are Style 5s: one still on the M double-spokes it briefly came on
+  // gets them, once.
+  if (t && BASE_CAR.id === 'e36' && !t.style5Fitted) {
+    if (t.wheel === 'mdouble') t.wheel = 'bbs';
+    t.style5Fitted = true;
+  }
   // Bucket seats (and their locked camera) are gone.
   if (t?.seats === 'bucket') t.seats = 'stock';
   const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
@@ -112,6 +118,7 @@ export function loadTuning() {
   // The custom bumpers moved into the Front and Rear rows.
   if (out.frontBumper === 'custom') out.frontLip = 'custom';
   if (out.rearBumper === 'custom') out.diffuser = 'custom';
+  if (BASE_CAR.id === 'e36') out.style5Fitted = true;
   delete out.frontBumper;
   delete out.rearBumper;
   // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.

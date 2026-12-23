@@ -4,6 +4,7 @@ import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
 import { F355_BODY } from './builder/f355Popups.js';
+import { MY_E36M3 } from './builder/myE36M3.js';
 import { MY_E36 } from './builder/myE36.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
@@ -416,7 +417,7 @@ const E36 = {
   design: MY_E36,
   name: '1995 BMW 328i',
   blurb: 'A 3,100 lb E36 coupe with the 2.8 L M52 straight-six: 190 hp, 207 lb-ft of torque low in the revs, a 6,500 rpm redline and near 50:50 balance.',
-  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // BMW's basket weave
+  tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // Style 5s
   mass: 1470, // with driver and fuel
   springs: [28500, 30000], // N/m per wheel, front / rear: about 1.4 / 1.5 Hz
   arbScale: [1.0, 0.45], // anti-roll bars against the base E30's, front / rear
@@ -469,7 +470,57 @@ const E36 = {
   sound: 'm52',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, s13: S13, rx7: RX7, f355: F355 };
+// BMW M3 (E36 coupe): the European/Japanese S50B30 3.0 L straight-six on six throttle
+// bodies, 286 hp at 7,000 rpm and 320 N m at 3,600, a 7,200 rpm redline; 1,460 kg, a shorter 3.15 final drive, M suspension and brakes, LSD, 235/40 R17s.
+const E36M3 = {
+  ...E36,
+  id: 'e36m3',
+  shape: MY_E36M3.id,
+  design: MY_E36M3,
+  name: '1995 BMW M3',
+  noWidebody: true,
+  blurb: 'The M version of the E36, with the 3.0 L S50B30 straight-six: 286 hp at 7,000 rpm, 236 lb-ft and a 7,200 rpm redline. Stiffer and lower-geared than the 328i, with bigger brakes and a limited-slip diff.',
+  tuneDefaults: { diff: 'lsd', rim: 17, profile: 40, wheel: 'mdouble' },
+  mass: 1535, // with driver and fuel
+  springs: [36000, 38500], // N/m per wheel, front / rear: M suspension, about 1.6 / 1.7 Hz
+  arbScale: [1.2, 0.55],
+  dragArea: 0.62,
+  wheelRadius: 0.31, // 235/40 R17
+  wheelWidth: 0.235,
+  engine: {
+    idleRpm: 795, // settles about 45 below: a 750 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 7200,
+    limiterRpm: 7300,
+    limiterResumeRpm: 7050,
+    stallRpm: 450,
+    inertia: 0.17,
+    torqueCurve: [
+      [0, 150],
+      [800, 200],
+      [1500, 248],
+      [2500, 290],
+      [3600, 320],
+      [4500, 317],
+      [5500, 311],
+      [6300, 303],
+      [7000, 288],
+      [7300, 268],
+      [7800, 225],
+    ],
+    frictionTorque: 23,
+    frictionPerRpm: 0.008,
+  },
+  finalDrive: 3.15,
+  clutchTorque: 400,
+  brakeTorqueFront: 2350,
+  brakeTorqueRear: 1200,
+  paint: 0xfecb3e, // yellow, as built
+  engineName: 'S50B30',
+  sound: 's50', // the S50's own sound, matched to a clip of a real E36 M3
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36m3: E36M3, s13: S13, rx7: RX7, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -1073,22 +1124,29 @@ export const WHEELS = {
   e88: { name: 'BBS E88', blurb: 'Two-piece forged mesh: twenty Y spokes in a deep, polished stepped lip. The motorsport classic.', face: '#c9cbce', lip: '#e2e4e8', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/e88_silver.png', colors: { silver: 'wheels/e88_silver.png', gold: 'wheels/e88_gold.png', bronze: 'wheels/e88_bronze.png', black: 'wheels/e88_black.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   f355: { name: 'F355 five-spoke', blurb: "The F355's own 18-inch five-spoke alloys: wide, curving spokes round a flat centre. Silver from the factory, or white or black.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/f355.png', colors: { silver: 'wheels/f355_silver.png', white: 'wheels/f355_white.png', black: 'wheels/f355_black.png' } },
+  mdouble: { name: 'M double-spoke', blurb: "The E36 M3's own Motorsport alloys: ten slim twin spokes round a wide flat centre with a roundel cap.", face: '#b9bbc0', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/mdouble_silver.png', colors: { silver: 'wheels/mdouble_silver.png' } },
+  mds2: { name: 'M double-spoke II', blurb: "Five split spokes from a wide, dished Motorsport centre: the later E36 M3 wheel.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mds2_silver.png', colors: { silver: 'wheels/mds2_silver.png' } },
+  mstar: { name: 'Throwing Stars', blurb: "Five hooked blades that look like they are spinning when parked, in a polished lip.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mstar_silver.png', colors: { silver: 'wheels/mstar_silver.png' } },
+  mcontour: { name: 'M Contour', blurb: "Five broad, smooth spokes with rounded windows between them.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mcontour_silver.png', colors: { silver: 'wheels/mcontour_silver.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
 
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
-const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (the 328i gets the basket weave too)
+const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (and the 328i comes on Style 5s)
+const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour'];
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
 };
+export const isE36 = (carId) => carId === 'e36' || carId === 'e36m3';
 export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
 // The wheels a car can fit, with the names they go by on it.
 export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
     if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
+    if (E36_ONLY_WHEELS.includes(id) && !isE36(carId)) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }
