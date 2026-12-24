@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {
   CAR, BASE_CAR, CARS, ENGINE_SWAPS, TIRES, DIFFS, DIFFS_FWD, WHEELS, wheelsFor, wheelName, EXHAUSTS, RIM_SIZES, SWAY_FRONT, SWAY_REAR, TUNABLE_DEFAULTS, wheelSetup,
-  RIM_WIDTH_IN, GEARBOXES, INTAKES, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
+  RIM_WIDTH_IN, GEARBOXES, intakesFor, boresFor, CAMS, TURBOS, BRAKES, HANDBRAKES, ANGLE_KITS, PAINTS, WHEEL_COLORS, wheelColorOf, INTERNALS, ECUS, REV_LIMIT_MAX, rideHeights,
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
@@ -43,7 +43,7 @@ function hexToHsl(hex) {
   return [h / 6, s, l];
 }
 
-const SHOP_KEYS = ['roofWing', 'popups', 'roofColor', 'seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'internals', 'turbo', 'bov', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'hood', 'widebody', 'flareColor', 'mirrors', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'limiterSpeed'];
+const SHOP_KEYS = ['roofWing', 'popups', 'roofColor', 'seats', 'offsetFront', 'offsetRear', 'plateStyle', 'plateText', 'stretch', 'intake', 'bore', 'cams', 'internals', 'turbo', 'bov', 'ecu', 'revLimit', 'popAmount', 'popSpeed', 'flames', 'clutch', 'gearbox', 'finalDrive', 'coilovers', 'brakes', 'handbrake', 'angleKit', 'weight', 'paint', 'numbers', 'number', 'numberW', 'numberH', 'exhaust', 'tire', 'diff', 'rideHeight', 'rideHeightFront', 'rideHeightRear', 'tireWidthFront', 'tireWidthRear', 'brakeBias', 'springFront', 'springRear', 'antiRollFront', 'antiRollRear', 'wheel', 'wheelColor', 'rim', 'profile', 'camberFront', 'camberRear', 'strutFront', 'strutRear', 'livery', 'stripes', 'stripeColor', 'twoTone', 'toneColor', 'banner', 'frontLip', 'sideSkirts', 'diffuser', 'wing', 'towHook', 'towColor', 'hoodPins', 'hood', 'widebody', 'flareColor', 'mirrors', 'frontColor', 'sideColor', 'rearColor', 'hoodColor', 'wingColor', 'mirrorColor', 'limiterSpeed'];
 
 // Category icons for the rail down the left (24x24, drawn in strokes).
 const ICONS = {
@@ -236,7 +236,7 @@ export class Shop {
 
   #change(key, value, rerender = false) {
     // A turbo needs forged internals under it.
-    if (key === 'turbo' && value !== 'none' && this.tune.internals !== 'forged') {
+    if (key === 'turbo' && value !== 'none' && value !== 'super' && this.tune.internals !== 'forged') {
       this.flashMsg = 'Not yet: fit forged internals before a turbo';
       this.render();
       return;
@@ -253,7 +253,7 @@ export class Shop {
       rerender = true;
     }
     this.tune[key] = value;
-    if (key === 'internals' && value !== 'forged' && this.tune.turbo && this.tune.turbo !== 'none') {
+    if (key === 'internals' && value !== 'forged' && this.tune.turbo && this.tune.turbo !== 'none' && this.tune.turbo !== 'super') {
       this.tune.turbo = 'none'; // stock internals can't hold boost
       this.flashMsg = 'Turbo removed: stock internals can’t take boost';
       rerender = true;
@@ -341,14 +341,15 @@ export class Shop {
   #turbos() {
     const row = this.#cards(TURBOS, 'turbo');
     // With a turbo on: what it does when you lift.
-    if (this.tune.turbo && this.tune.turbo !== 'none') {
+    if (this.tune.turbo === 'small' || this.tune.turbo === 'big') {
       const wrap = document.createElement('div');
       wrap.append(row, this.#chips('Lift-off', 'bov', [['flutter', 'Flutter'], ['bov', 'Blow-off valve']], this.tune.bov || 'flutter'));
       return wrap;
     }
     if (this.tune.internals !== 'forged') {
-      for (const card of row.children) {
-        if (card.classList.contains('sel')) continue;
+      const ids = Object.keys(TURBOS);
+      for (const [i, card] of [...row.children].entries()) {
+        if (card.classList.contains('sel') || ids[i] === 'none' || ids[i] === 'super') continue; // (a supercharger runs on stock internals)
         card.classList.add('locked');
         const em = card.querySelector('em');
         em.textContent = 'NEEDS FORGED INTERNALS';
@@ -577,9 +578,11 @@ export class Shop {
       if (this.swapView) return [this.#swapPanel()];
       return [
         this.#section('Engine swap', this.#engineNow(), this.#swapButton()),
-        this.#section('Intake', this.#cards(INTAKES, 'intake')),
+        this.#section('Intake', this.#cards(intakesFor(), 'intake')),
+        this.#section('Bore', this.#cards(boresFor(), 'bore')),
+        this.#section('Cams', this.#cards(CAMS, 'cams')),
         this.#section('Internals', this.#cards(INTERNALS, 'internals')),
-        this.#section('Turbo', this.#turbos()),
+        this.#section('Turbo & supercharger', this.#turbos()),
         this.#section('Exhaust', this.#cards(EXHAUSTS, 'exhaust')),
         this.#section('Differential', this.#cards(CAR.drive === 'fwd' ? DIFFS_FWD : DIFFS, 'diff')),
         this.#section('Gearbox', this.#cards(GEARBOXES, 'gearbox')),
@@ -1174,7 +1177,7 @@ export class Shop {
           else this.tune[k] = v;
         }
         // A turbo needs forged internals: builds saved before internals existed get them.
-        if (this.tune.turbo && this.tune.turbo !== 'none' && this.tune.internals !== 'forged') {
+        if (this.tune.turbo && this.tune.turbo !== 'none' && this.tune.turbo !== 'super' && this.tune.internals !== 'forged') {
           if (b.tune && !('internals' in b.tune)) this.tune.internals = 'forged';
           else this.tune.turbo = 'none';
         }

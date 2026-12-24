@@ -1,6 +1,8 @@
 // Engine: torque curve, idle control, rev limiter, engine braking, stalling and restarting.
 // Pure JavaScript (no Rapier), so it can be tested on its own.
 
+import { boostAt } from '../config.js';
+
 export const RAD_TO_RPM = 60 / (2 * Math.PI);
 
 function interpolate(table, x) {
@@ -30,6 +32,8 @@ export class Engine {
     this.justStalled = false;
     this.turbo = null; // { gain, spool, range, lag } from the tuning shop
     this.intake = null; // rpm -> extra torque (N m)
+    this.breath = null; // bore and cams: rpm -> torque multiplier
+    this.idleExtra = 0; // rpm the cams raise the idle by
     this.revExtra = 0; // rpm a tuned ECU adds to the rev limiter
     this.limiterGap = null; // rpm the revs fall before firing again off the limiter (null = stock)
     this.boost = 0; // 0..1 of full boost
@@ -43,8 +47,7 @@ export class Engine {
       return;
     }
     const rpm = this.rpm;
-    const k = Math.min(1, Math.max(0, (rpm - tb.spool) / tb.range));
-    const target = (this.limiterCut ? 0.6 : throttle) * k * k * (3 - 2 * k);
+    const target = (this.limiterCut ? 0.6 : throttle) * boostAt(tb, rpm);
     const tau = target > this.boost ? tb.lag : 0.12; // spools slowly, dumps quickly
     this.boost += (target - this.boost) * Math.min(1, dt / tau);
   }
@@ -52,6 +55,7 @@ export class Engine {
   // Full-throttle torque at an rpm with the fitted parts (boost given as 0..1).
   fullTorque(rpm, boost = this.boost) {
     let tq = interpolate(this.spec.torqueCurve, rpm) * this.torqueScale;
+    if (this.breath) tq *= this.breath(rpm);
     if (this.intake) tq += this.intake(rpm) * this.torqueScale;
     if (this.turbo) tq *= 1 + this.turbo.gain * boost;
     return tq;
@@ -77,7 +81,7 @@ export class Engine {
     let thr = this.limiterCut ? 0 : throttle;
     // Idle control holds the idle (900 rpm on the E30), but is capped so it cannot save the
     // engine from a heavy clutch load: drop the clutch at idle and it still stalls.
-    thr = Math.max(thr, Math.min(s.idleMaxThrottle ?? 0.5, Math.min(1, Math.max(0, (s.idleRpm - rpm) / 150)) * 0.5));
+    thr = Math.max(thr, Math.min(s.idleMaxThrottle ?? 0.5, Math.min(1, Math.max(0, (s.idleRpm + this.idleExtra - rpm) / 150)) * 0.5));
     this.throttleApplied = thr;
     const full = this.fullTorque(rpm);
     this.lastTorque = thr * full - (1 - thr) * friction;

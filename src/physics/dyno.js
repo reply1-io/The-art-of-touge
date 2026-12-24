@@ -1,5 +1,5 @@
 // Dyno: full-throttle torque and power curves for a setup, with the turbo at its steady boost.
-import { CAR, partsSetup } from '../config.js';
+import { CAR, partsSetup, boostAt } from '../config.js';
 
 function interpolate(table, x) {
   if (x <= table[0][0]) return table[0][1];
@@ -32,11 +32,9 @@ export function dynoRun(tune, engine = CAR.engine) {
   const top = Math.max(7000, Math.floor(((engine.limiterRpm ?? 7000) + p.revExtra) / 100) * 100);
   for (let rpm = 1000; rpm <= top; rpm += 100) {
     let nm = interpolate(engine.torqueCurve, rpm) * (tune.torque ?? 1);
+    if (p.breath) nm *= p.breath(rpm);
     if (p.intake) nm += p.intake(rpm) * (tune.torque ?? 1);
-    if (p.turbo) {
-      const k = Math.min(1, Math.max(0, (rpm - p.turbo.spool) / p.turbo.range));
-      nm *= 1 + p.turbo.gain * k * k * (3 - 2 * k);
-    }
+    if (p.turbo) nm *= 1 + p.turbo.gain * boostAt(p.turbo, rpm);
     nm *= condition;
     const hp = (nm * rpm) / 7121; // metric horsepower
     pts.push({ rpm, nm, hp });

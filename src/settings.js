@@ -91,7 +91,7 @@ export function loadTuning() {
   // Rims no longer sold (and the short-lived factory ones) go back to the Style 5s.
   if (t && !(t.wheel in WHEELS)) t.wheel = 'bbs';
   // Cars already running a turbo from before internals existed keep it, on forged internals.
-  if (t && t.turbo && t.turbo !== 'none' && t.internals !== 'forged') t.internals = 'forged';
+  if (t && t.turbo && t.turbo !== 'none' && t.turbo !== 'super' && t.internals !== 'forged') t.internals = 'forged';
   // One ride height for both ends becomes the same height front and rear.
   if (t && t.rideHeight && t.rideHeightFront == null && t.rideHeightRear == null) {
     t.rideHeightFront = t.rideHeight;

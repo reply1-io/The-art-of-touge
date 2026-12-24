@@ -433,6 +433,18 @@ export const EXHAUSTS = {
   race:   { open: 2.8, bodyDb: 5.5, droneDb: 3,   droneHz: 1.22, refl: 0.16, rumble: 2.0, rasp: 3.2, crack: 1.0,  pops: 4.1, level: 1.5,  lope: 1.0,  idleHit: 2.5, sub: 44, sizzle: 1.0 },
 };
 
+// Cams (set({ cams: 'street' | 'track' })). Long-duration cams let exhaust back in at low revs, so an
+// idle burns unevenly: a couple of weak firings, then a few hard ones, over and over. lope: how far
+// the firings are pushed towards CAM_CHOP; surge: how much the crank speeds up and slows with it;
+// range: rpm above idle where it has smoothed out; hit, db: a little louder at idle, and everywhere.
+export const CAMS = {
+  stock: { lope: 0, surge: 0, range: 400, hit: 0, db: 0 },
+  street: { lope: 0.75, surge: 0.018, range: 700, hit: 0.25, db: 0.8 },
+  track: { lope: 1.25, surge: 0.04, range: 1300, hit: 0.5, db: 1.6 },
+};
+// One lope (two engine cycles) of firing strengths, spread over however many firings the engine has.
+export const CAM_CHOP = [1.45, 1.3, 1.1, 0.95, 0.7, 0.4, 0.25, 0.3, 0.55, 1.0, 1.25, 1.4];
+
 /** 'stock' | 'street' | 'race', or a number 0 (stock) .. 1 (race) for older callers. */
 // Turbo sizes: whistle range (Hz at a still and a full-speed shaft), how fast the shaft spins
 // up and down (s), the boost model (rpm where boost starts, rpm to full, lag s), flutter rate
@@ -593,6 +605,8 @@ export class M20Dsp {
     this.tPoof = new Biquad().set('bp', 800, 0.6, 0, fs);   // a soft, breathy puff
     this.tPoofLo = new Biquad().set('lp', 1800, 0.7, 0, fs);
     this.subHz = 28;
+    this.camS = { lope: 0, surge: 0, range: 400, hit: 0, db: 0 }; this.pitchS = 1; // cams and bore, gliding to what's fitted
+    this.scOn = 0; this.scAmp = 0; this.scPh = 0; this.scAir = new Biquad(); // supercharger
     this.onCycle = null;
     this.fs = fs;
     this.phase = 0;            // engine cycle, 0..1 = cycleDeg crank degrees
@@ -817,7 +831,7 @@ export class M20Dsp {
         this.rpmEq[k].set('pk', hz, q, db * Math.min(1, Math.max(0, (this.rpmS - r0) / (r1 - r0))), fs);
       });
       if (E.orderEq) { // follow the firing note (crank rpm / 60 x firings per turn)
-        const ff = Math.max(10, this.rpmS) / 60 * E.firing.length * 360 / (E.cycleDeg || 720) * (E.pitch || 1);
+        const ff = Math.max(10, this.rpmS) / 60 * E.firing.length * 360 / (E.cycleDeg || 720) * (E.pitch || 1) * this.pitchS;
         const coast = 1 - Math.min(1, this.thrS * 3); // 1 off the throttle, 0 from a third of the pedal
         E.orderEq.forEach(([h, db, q, r0, r1, r2, r3, only, r4, r5], k) => {
           const rs = this.rpmS, ramp = (a, b) => Math.min(1, Math.max(0, (rs - a) / (b - a)));
@@ -866,7 +880,13 @@ export class M20Dsp {
       }
     }
     if (this.I && this.itbOn > 0.001) this.itbBark.set('bp', this.I.bark[0] + rpm0 * this.I.bark[1], this.I.bark[2], 0, fs);
-    const itbT = this.target.intake === 'itb' ? 1 : 0;
+    // ITBs, or a tenth of their sound from an open filter
+    const itbT = this.target.intake === 'itb' ? 1 : this.target.intake === 'pod' ? 0.1 : 0;
+    const K = this.camS, KT = CAMS[this.target.cams] || CAMS.stock;
+    for (const k in KT) K[k] += (KT[k] - K[k]) * 0.03;
+    this.pitchS += ((this.target.pitch || 1) - this.pitchS) * 0.03;
+    const camGain = Math.pow(10, K.db / 20), scT = this.target.supercharger ? 1 : 0;
+    this.scAir.set('bp', 700 + this.rpmS * 0.35, 0.9, 0, fs);
 
     const E = this.E, ncyl = E.firing.length;
     const cyc = E.cycleDeg || 720, revs = cyc / 360, sharp = E.pulseSharp || 0, tail = E.tail || 0;
@@ -896,9 +916,13 @@ export class M20Dsp {
       // full idle character within 100 rpm of the idle target (an idle control rarely sits
       // exactly on it), fading out over the next 400 rpm
       const nearIdle = Math.max(0, 1 - Math.max(0, Math.abs(rpm - idle) - 100) / 400) * (1 - thr);
+      // cams lope further up the revs than an exhaust's chop, smoothing out as the air speeds up
+      const camNear = K.lope > 0.001 ? Math.max(0, 1 - Math.max(0, Math.abs(rpm - idle) - 100) / K.range) * (1 - thr) : 0;
+      const camL = K.lope * camNear;
       // cammed idle (louder exhausts): the chop is per firing (below), so the stock engine's
       // slow idle wobble fades out; it would only add a vague drift under the rhythm
-      const lope = Math.max(X.lope, E.baseLope || 0) * nearIdle;
+      const lope = Math.max(Math.max(X.lope, E.baseLope || 0) * nearIdle, Math.min(1, camL));
+      if (camL > 0.001) rpm *= 1 + K.surge * camNear * Math.cos(TAU * ((this.cycleN & 1) + this.phase) / 2);
       rpm *= 1 + nearIdle * (1 - X.lope) * (E.lope[0] * Math.sin(TAU * 1.13 * this.t) + E.lope[1] * Math.sin(TAU * 0.41 * this.t));
       // random drift (slowly varying noise), larger at idle, small under load
       this.wanderT += (randn() - this.wanderT) * 0.0006;
@@ -907,7 +931,7 @@ export class M20Dsp {
       if (st > 0) rpm *= 1 - 0.35 * st * Math.max(0, Math.cos(TAU * this.phase * ncyl));
       rpm = Math.max(0, rpm);
       // pitch: an engine can sound higher or lower than its rpm (E.pitch, 1 = true to rpm)
-      this.phase += rpm / 60 / revs / fs * (E.pitch || 1);    // 2 revolutions per cycle (3 for the rotary)
+      this.phase += rpm / 60 / revs / fs * (E.pitch || 1) * this.pitchS;    // 2 revolutions per cycle (3 for the rotary)
       if (this.phase >= 1) this.phase -= 1;
       this.t += 1 / fs;
 
@@ -919,7 +943,7 @@ export class M20Dsp {
       this.cutS += (((this.target.cut && E.fastCut && !LT.limOn) || limCut ? 1 : 0) - this.cutS) * 0.05;
       const fuel = (overrun && !E.overrunFire ? 0 : 1) * (1 - this.cutS);
       // idle firings hit harder with a free-flowing exhaust (louder, punchier idle)
-      const load = ign * fuel * (0.32 * (1 + (X.idleHit - 1) * (E.idleHitScale || 1) * (1 - thr)) + 0.68 * thr);
+      const load = ign * fuel * (0.32 * (1 + ((X.idleHit - 1) * (E.idleHitScale || 1) + K.hit) * (1 - thr)) + 0.68 * thr);
       const pump = E.pump;                     // air being pushed out with no combustion
       // i-VTEC: the high-lift cam comes in above the crossover under load, out on a lift
       const V = E.vtec;
@@ -937,6 +961,8 @@ export class M20Dsp {
 
       let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
       this.itbOn += (itbT - this.itbOn) * 0.0005;
+      // real ITBs also change the exhaust and the whole car's tone; an open filter's tenth only adds
+      const itbFull = Math.max(0, (this.itbOn - 0.1) / 0.9);
       const itbAct = this.itbOn > 0.001, I = this.I, sp = cyc / ncyl, solo = this.target.solo === 'itb' && itbAct, soloOut = solo;
       // mix: how much of the whole ITB effect an engine gets (note, rush, ducking, EQ, bark and hiss), 1 = all
       // (the exhaust is ducked by mix squared: as much as the trumpets' power covers it)
@@ -959,7 +985,8 @@ export class M20Dsp {
           if (lope > 0.001) {
             if (k === 0) this.cycleN++;
             const step = (this.cycleN & 1) * ncyl + k;
-            this.jit[k] *= Math.max(0.15, 1 + lope * (E.chop[step] - 1));
+            const chop = camL > 0.001 ? CAM_CHOP[Math.floor((step * CAM_CHOP.length) / (2 * ncyl))] : E.chop[step];
+            this.jit[k] *= Math.max(camL > 0.001 ? 0.06 : 0.15, 1 + (camL > 0.001 ? camL : lope) * (chop - 1));
             if (Math.random() < 0.04 * lope * (E.stumble ?? 1)) this.jit[k] *= 0.4;
           }
           // afterfire: only well into a real lift-off (not limiter or shift cuts), a few at most
@@ -1175,8 +1202,22 @@ export class M20Dsp {
         y += ty * T.on;
         this.turboOut = lift * T.on; // added after the engine's own EQ and room, below
       } else this.turboOut = 0;
+      // supercharger: the rotors' gear whine, locked to the crank (no lag, no whistle: it climbs in a
+      // straight line with the revs), louder on the gas, with the air rushing through it
+      this.scOn += (scT - this.scOn) * 0.0005;
+      let scY = 0;
+      if (this.scOn > 0.001) {
+        this.scPh += ((this.rpmS / 60) * 17.2) / fs; // 2.15:1 pulley, eight lobe meshes a turn
+        this.scPh -= Math.floor(this.scPh);
+        const u = Math.min(1.1, rpm / (E.redline || 6500));
+        this.scAmp += (ign * (0.1 + 0.9 * thr) * (0.12 + 0.88 * u) - this.scAmp) * 0.0015;
+        const w = TAU * this.scPh;
+        const whine = Math.sin(w) + 0.45 * Math.sin(2 * w + 0.6) + 0.22 * Math.sin(3 * w + 1.1) + 0.12 * Math.sin(0.5 * w);
+        scY = (whine * 0.12 * (1 + 0.05 * randn()) + this.scAir.run(randn()) * 0.12) * this.scAmp * this.scOn;
+        if (this.target.solo === 'itb') scY = 0;
+      }
       // with ITBs the intake takes over under load: the stacks cover up part of the exhaust
-      const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * this.itbOn * itbMix * itbMix * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
+      const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * itbFull * itbMix * itbMix * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
       if (itbAct) y *= itbDuck;
 
       // zing (engines that define it): clean tones locked to the firing, rising with rpm
@@ -1228,7 +1269,7 @@ export class M20Dsp {
         y += this.itbOut * itbMix;
         // the whole car with ITBs on the throttle: low cut here, the rest after the output stage
         // (below). It comes in with the throttle, so the idle is left exactly as it was
-        this.itbEqW = this.itbOn * Math.min(1, 3 * thr); // (a partial mix is already in the filters)
+        this.itbEqW = itbFull * Math.min(1, 3 * thr); // (a partial mix is already in the filters)
         const Q = this.itbEq;
         y += (Q[1].run(Q[0].run(y)) - y) * this.itbEqW;
         // intake bark: a burst on each snap of the throttle (how far it moved in the last ~50 ms;
@@ -1274,7 +1315,9 @@ export class M20Dsp {
       const drive = 0.38 * E.level * X.level * (E.vtec ? 1 + (E.vtec.level - 1) * this.vtecS : 1);
       // the recorded flutter and the blow-off valve: the same loudness whatever the engine and
       // exhaust (they skip its EQ, room and level, which were set for the exhaust note)
+      y *= camGain;
       if (this.turboOut) y += this.turboOut * 0.38 / (drive * (E.post || 1));
+      if (scY) y += scY / (drive * (E.post || 1)); // (the same on every engine too)
       let o = Math.tanh(y * drive) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
       // soft knee above 0.9 so loud engines never clip the output
       if (o > 0.9) o = 0.9 + 0.1 * Math.tanh((o - 0.9) / 0.1);
@@ -1300,7 +1343,7 @@ export class M20Dsp {
       this.cyc[this.cycN] = o;
       if (this.cycN < this.cyc.length - 1) this.cycN++;
       this.sincePost++;
-      if (this.phase < rpm / 60 / revs / fs * (E.pitch || 1)) { // cycle wrapped (cylinder 1 exhaust opened)
+      if (this.phase < rpm / 60 / revs / fs * (E.pitch || 1) * this.pitchS) { // cycle wrapped (cylinder 1 exhaust opened)
         if (this.sincePost > fs / 12 && this.cycN > 16) {
           const pts = 360, s = new Float32Array(pts);
           for (let q = 0; q < pts; q++) s[q] = this.cyc[Math.floor(q / pts * this.cycN)];

@@ -21,7 +21,7 @@
 // before any await, or phones keep it silent.
 
 import { FLUTTER_CLIPS } from './flutterClips.js';
-import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, TAU } from './m20-dsp.js';
+import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, CAMS, CAM_CHOP, ITB_UNEVEN, ITB_LEVEL, TAU } from './m20-dsp.js';
 export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
 export function workletSource(dspSource) {
@@ -34,6 +34,8 @@ export function workletSource(dspSource) {
         `const ENGINES = ${JSON.stringify(ENGINES)};`,
         `const EXHAUSTS = ${JSON.stringify(EXHAUSTS)};`,
         `const TURBOS = ${JSON.stringify(TURBOS)};`,
+        `const CAMS = ${JSON.stringify(CAMS)};`,
+        `const CAM_CHOP = ${JSON.stringify(CAM_CHOP)};`,
         `const ITB = ${JSON.stringify(ITB)};`,
         `const ITB_UNEVEN = ${JSON.stringify(ITB_UNEVEN)};`,
         `const ITB_LEVEL = ${ITB_LEVEL};`,
