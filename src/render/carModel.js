@@ -820,12 +820,16 @@ export class CarModel {
     if (design) for (const m of [this.paintMat, flat]) m.side = THREE.DoubleSide;
     this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
     body.add(this.paintMesh);
+    // Panels with a widebody twin (the E36 M3's): which set each corner of the mesh belongs to.
+    const altOf = (polys) => (polys.some((p) => p.alt) ? polys.flatMap((p) => Array(p.pts.length - 2).fill(p.alt || '')) : null);
+    this.paintAlt = altOf([...shell.paint, ...cabin.paint, ...(detail.paint || [])]);
     this.cabinTop = new THREE.Mesh(polyGeometry(white(shell.cabinTop)), this.paintMat);
     body.add(this.cabinTop);
     // Rubber side and bumper strips carry a photo of real E30 moulding; the rest of the trim is flat.
     const allTrim = [...shell.trim, ...cabin.trim, ...detail.trim, ...(detail.chrome || [])];
     this.trimMesh = new THREE.Mesh(polyGeometry(allTrim.filter((p) => !p.molding)), flat);
     body.add(this.trimMesh);
+    this.trimAlt = altOf(allTrim.filter((p) => !p.molding));
     const moldings = allTrim.filter((p) => p.molding);
     // The rear bumper's lowest rubber strip: a diffuser takes the panel below it, never the bumper.
     let lowStrip = Infinity;
@@ -1061,13 +1065,14 @@ export class CarModel {
     if (this.flameMirror.visible) {
       const f = this.flameGroup;
       this.flameMirror.position.set(-f.position.x, f.position.y, f.position.z);
-      this.flameMirror.rotation.copy(f.rotation);
+      this.flameMirror.rotation.set(f.rotation.x, -f.rotation.y, 0);
       this.flameMirrorOuter.scale.copy(this.flameOuter.scale);
       this.flameMirrorInner.scale.copy(this.flameInner.scale);
     }
   }
 
-  #buildPipe(type) {
+  // sideX: out of the side skirts at this far from the middle, instead of under the tail.
+  #buildPipe(type, sideX = 0) {
     const ex = EXHAUSTS[type] || EXHAUSTS.stock;
     this.tipRadius = ex.tip;
     this.pipe.clear();
@@ -1077,7 +1082,7 @@ export class CarModel {
     const mat = new THREE.MeshLambertMaterial({ color: type === 'race' ? 0x8a6a4a : 0x9a9da3, side: THREE.DoubleSide });
     const hole = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
     // One tip, or two side by side (a twin-tip design).
-    const twin = this.shape.pipeTwin || 0;
+    const twin = sideX ? 0 : this.shape.pipeTwin || 0;
     if (twin) {
       // Twin tips are slimmed, if need be, to sit side by side.
       const r = Math.min(ex.tip, twin / 2 - 0.004);
@@ -1115,8 +1120,27 @@ export class CarModel {
       muff.position.set(0, 0.01, (0.06 + zRear) / 2);
       this.pipe.add(muff);
     }
-    this.flameGroup.position.set(this.pipe.position.x, this.pipe.position.y, this.pipe.position.z - len + 0.06);
+    this.flameGroup.position.set(this.shape.pipe[0], this.shape.pipe[1], this.shape.pipe[2] - len + 0.06);
     this.flameGroup.rotation.set(0, 0, 0);
+    this.pipe.position.set(...this.shape.pipe);
+    if (this.pipeR) this.pipeR.visible = false;
+    if (sideX) {
+      // Turned to point out of the side and a little back.
+      const a = 0.45;
+      const tip = [sideX + 0.02, 0.215, -0.56];
+      const end = len - 0.06; // (from the pipe's own middle to its tip)
+      this.pipe.rotation.set(0, -Math.PI / 2 + a, 0);
+      this.pipe.position.set(tip[0] - end * Math.cos(a), tip[1], tip[2] + end * Math.sin(a));
+      this.pipeR ??= new THREE.Group();
+      this.pipeR.clear();
+      this.pipeR.add(...this.pipe.children.map((c) => c.clone()));
+      this.pipeR.position.set(-this.pipe.position.x, tip[1], this.pipe.position.z);
+      this.pipeR.rotation.set(0, Math.PI / 2 - a, 0);
+      this.pipeR.visible = true;
+      this.pipe.parent.add(this.pipeR);
+      this.flameGroup.position.set(...tip);
+      this.flameGroup.rotation.copy(this.pipe.rotation);
+    } else this.pipe.rotation.set(0, 0, 0);
     this.exhaustType = type;
   }
 
@@ -1228,14 +1252,27 @@ export class CarModel {
     }
     // Bumper corners hanging off their clips.
     sagPositions(pos.array, this.basePos, damage?.sag, this.shape);
+    this.#foldPanels(pos.array, this.paintAlt);
     this.#cutValance(this.paintMesh, pos.array, null);
     pos.needsUpdate = true;
     const tp = this.trimMesh.geometry.attributes.position;
     this.trimBase ??= tp.array.slice();
     tp.array.set(this.trimBase);
     sagPositions(tp.array, this.trimBase, damage?.sag, this.shape);
+    this.#foldPanels(tp.array, this.trimAlt);
     this.#cutValance(this.trimMesh, tp.array);
     tp.needsUpdate = true;
+  }
+
+  // Of the panels that come in two sets (stock, and cut for the widebody), only the fitted set shows:
+  // the other one's triangles are folded away to nothing.
+  #foldPanels(arr, alt) {
+    if (!alt) return;
+    const on = this.panels || 'stock';
+    alt.forEach((a, k) => {
+      if (!a || a === on) return;
+      for (let i = 3; i < 9; i++) arr[k * 9 + i] = arr[k * 9 + (i % 3)];
+    });
   }
 
   // With a diffuser fitted, the panel under the rear bumper (the valance) comes off: those
@@ -1287,7 +1324,9 @@ export class CarModel {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== (tune.widebody === true)) {
+      const panels = tune.widebody === 'gtr' ? 'gtr' : 'stock';
+      if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== (tune.widebody === true) || (this.paintAlt && this.panels !== panels)) {
+        this.panels = panels;
         this.valanceOff = tune.diffuser === true;
         this.archCut = tune.widebody === true; // (custom fenders are the kit's own)
         this.#refreshBody();
@@ -1322,11 +1361,14 @@ export class CarModel {
     const ownTips = trackTips || (!hoodPipe && this.shape.ownTips);
     const kitTips = !!ownTips;
     this.plateMesh.visible = !(trackTips && this.shape.id === MY_F355.id);
-    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' + ownTips : 'tail'}`;
+    // The M3 GTR rear bumper leaves no room for tailpipes: the exhaust comes out of the side skirts,
+    // both sides, just ahead of the rear wheels.
+    const sidePipe = tune.diffuser === 'gtr' ? (tune.sideSkirts === 'gtr' ? 0.955 : 0.865) : 0;
+    const pipeKey = `${tune.exhaust || 'stock'}|${hoodPipe ? 'hood' : kitTips ? 'kit' + ownTips : 'tail' + sidePipe}`;
     if (this.pipeKey !== pipeKey) {
       this.pipeKey = pipeKey;
-      this.#buildPipe(tune.exhaust || 'stock');
-      this.flameMirrored = false;
+      this.#buildPipe(tune.exhaust || 'stock', sidePipe);
+      this.flameMirrored = !!sidePipe;
       this.pipe.visible = !hoodPipe && !kitTips;
       if (kitTips) {
         this.flameGroup.position.set(...ownTips);

@@ -3,7 +3,7 @@ import './game/freshStart.js'; // (first: resets saves once for the money update
 import './styles.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CAR, partsSetup, wheelSetup, revExtra } from './config.js';
+import { CAR, engineVoice, partsSetup, wheelSetup, revExtra } from './config.js';
 import { Vehicle } from './physics/vehicle.js';
 import { Engine } from './physics/engine.js';
 import { SoftBarrier } from './physics/barrier.js';
@@ -1900,6 +1900,8 @@ shop.onRev = () => {
   const p = partsSetup(tune);
   revCar.engine.turbo = p.turbo;
   revCar.engine.intake = p.intake;
+  revCar.engine.breath = p.breath;
+  revCar.engine.idleExtra = p.idleExtra;
   audio.start();
   audio.setMuted(!settings.sound);
   audio.resume();
@@ -1924,7 +1926,7 @@ function shopEngine(dt) {
   revCar.engine.revExtra = revExtra(tune);
   const ev = revExhaust.update(revCar, dt, tune.exhaust);
   audio.setExhaust(tune.exhaust || 'stock');
-  audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
+  audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov', engineVoice(tune));
   audio.setEcuPops(ecuPops(tune));
   audio.update(revCar, dt, ev);
   exhaustFlames(shop.car, ev, dt, shopFlames);
@@ -2813,7 +2815,7 @@ function frame(now) {
   if (active) {
     const ev = exhaustEvents.update(vehicle, dt, tune.exhaust);
     audio.setExhaust(tune.exhaust || 'stock');
-    audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov');
+    audio.setParts(tune.intake || 'stock', tune.turbo || 'none', tune.bov === 'bov', engineVoice(tune));
     audio.setBigBrakes(tune.brakes === 'bbk');
     audio.setEcuPops(ecuPops(tune));
     soundPlace(dt);

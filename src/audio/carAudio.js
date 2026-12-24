@@ -552,8 +552,10 @@ export class CarAudio {
     this.subGain.gain.value = loud ? 0.32 : 0;
   }
 
-  // Intake: 'stock' | 'pod' | 'itb'; turbo: 'none' | 'small' | 'big'.
-  setParts(intake, turbo, bov = false) {
+  // Intake: 'stock' | 'pod' | 'itb'; turbo: 'none' | 'small' | 'big' | 'super'.
+  // voice: { cams, pitch } from the bore and cams (config engineVoice).
+  setParts(intake, turbo, bov = false, voice = null) {
+    this.voice = voice;
     this.bov = !!bov;
     this.intake = intake;
     this.turbo = turbo;
@@ -1018,7 +1020,7 @@ export class CarAudio {
     }
     // A blow-off valve: on a lift with boost up, the charge vents out in one sharp 'pssh'
     // (the engine synth plays its own).
-    if (!this.m20 && this.bov && this.turbo && this.turbo !== 'none' && this.prevBoost > 0.25 && vehicle.throttlePedal < 0.2 && this.prevThrottle > 0.5) this.#pssh(Math.min(1, this.prevBoost * 1.2));
+    if (!this.m20 && this.bov && this.turbo && this.turbo !== 'none' && this.turbo !== 'super' && this.prevBoost > 0.25 && vehicle.throttlePedal < 0.2 && this.prevThrottle > 0.5) this.#pssh(Math.min(1, this.prevBoost * 1.2));
     this.prevBoost = boost;
 
     // Events: stall, start, lift-off pops, downshift blips.
@@ -1041,13 +1043,16 @@ export class CarAudio {
         ...this.#limiter(e, vehicle, dt),          // the rev limiter's fuel cut (engines with fastCut stop firing at once)
         inGear: !!(vehicle.trans && vehicle.trans.gear > 0 && vehicle.trans.coupling > 0.5), // VTEC only under load
         cabin: inCar,
-        idleRpm: e.spec?.idleRpm ?? 760,
+        idleRpm: (e.spec?.idleRpm ?? 760) + (e.idleExtra || 0),
+        cams: this.voice?.cams || 'stock', // the lopey idle
+        pitch: this.voice?.pitch ?? 1, // a bigger bore plays lower
+        supercharger: this.turbo === 'super' ? 1 : 0,
         // turbo: the synth's whistle, air rush and lift-off flutter follow the game's boost
-        turbo: this.turbo && this.turbo !== 'none' ? 1 : 0,
+        turbo: this.turbo === 'small' || this.turbo === 'big' ? 1 : 0,
         turboSize: (this.turbo === 'big' ? 'big' : 'small') + (this.bov ? 'Bov' : ''),
         // the game's boost only when a turbo part is fitted; otherwise the synth runs an engine's
         // own factory turbo (the 1JZ) by itself
-        boost: this.turbo && this.turbo !== 'none' ? e.boost || 0 : null,
+        boost: this.turbo === 'small' || this.turbo === 'big' ? e.boost || 0 : null,
         // a tuned ECU: how many pops after each lift-off and how fast they come
         popCount: this.ecuPops ? this.ecuPops.count : null,
         popRate: this.ecuPops ? this.ecuPops.speed : 5,

@@ -1002,7 +1002,9 @@ export const TUNABLE_DEFAULTS = {
   plateStyle: 'okinawa', // the only plate: a photo of a real Okinawa plate
   plateText: 'AE 318',
   intake: 'stock',
-  turbo: 'none',
+  bore: 'stock', // 'big': one litre bigger
+  cams: 'stock', // 'street' | 'track'
+  turbo: 'none', // 'small' | 'big' | 'super' (supercharger)
   bov: 'flutter', // on a lift with a turbo: 'flutter' (back through the turbo) | 'bov' (blow-off valve)
   engine: 'stock', // engine swap (ENGINE_SWAPS), or the car's own engine
   clutch: 'stock',
@@ -1030,6 +1032,58 @@ export const INTAKES = {
   pod: { name: 'Pod filter', blurb: 'Open cone filter. A few extra Nm up top and an audible gulp of air.' },
   itb: { name: 'ITBs', blurb: 'Individual throttle bodies in a carbon airbox: +20 Nm and +15 hp, razor response, and a deep, hollow trumpet howl that takes over on the throttle. Louder and angrier with a race exhaust.' },
 };
+// Engines that come with a throttle body per cylinder: theirs are swapped for race ones.
+const STOCK_ITBS = ['s14', 's50', 'f129'];
+export const intakesFor = (car = CAR) =>
+  STOCK_ITBS.includes(car.sound)
+    ? {
+        ...INTAKES,
+        stock: { name: 'Stock ITBs', blurb: 'The factory throttle bodies, one per cylinder, under their standard airbox.' },
+        itb: { name: 'Race ITBs', blurb: 'Bigger race throttle bodies with open trumpets in place of the factory ones: +20 Nm and +15 hp, razor response, and the full trumpet howl on the throttle. Louder and angrier with a race exhaust.' },
+      }
+    : INTAKES;
+
+// ---- Bore: a big-bore build, one litre bigger ----
+// Litres of the engine that's fitted (its own, or the swap's).
+const LITRES = { m20: 2.5, s14: 2.3, b16: 1.6, m52: 2.8, s50: 3.0, sr20: 2.0, rotary13b: 1.3, f129: 3.5 };
+export const litresOf = (car = CAR) => parseFloat(ENGINE_SWAPS[car.swap]?.displacement) || LITRES[car.sound] || 2.5;
+export const boresFor = (car = CAR) => {
+  const l = litresOf(car);
+  return {
+    stock: { name: `Stock ${l.toFixed(1)} L`, blurb: 'The size it left the factory.' },
+    big: { name: `Big bore ${(l + 1).toFixed(1)} L`, blurb: `${car.sound === 'rotary13b' ? 'Wider rotors and housings' : 'Bored out with a longer stroke'}: +1.0 litre. A lot more torque everywhere, a bit less of it at the top where the head runs out of breath, and a deeper note.` },
+  };
+};
+// ---- Cams ----
+export const CAMS = {
+  stock: { name: 'Stock cams', blurb: 'Mild factory cams: a smooth idle and torque from low down.' },
+  street: { name: 'Street cams', blurb: 'More lift and duration: about +8% power up top for a little torque lost low down. A choppy, lopey idle and a touch louder.' },
+  track: { name: 'Track cams', blurb: 'Race duration: about +16% power up top, and soft below half the rev range. It idles high, hunting and thumping like it wants to stall.' },
+};
+
+// What bore and cams do to the torque, as a multiplier at an rpm (null when both are stock).
+function breathing(t, car) {
+  const r = car.engine.redline || 6500;
+  const grow = t.bore === 'big' ? 1 / litresOf(car) : 0; // (+1 litre over what it had)
+  const low = t.cams === 'track' ? 0.14 : t.cams === 'street' ? 0.04 : 0;
+  const top = t.cams === 'track' ? 0.16 : t.cams === 'street' ? 0.08 : 0;
+  if (!grow && !top) return null;
+  return (rpm) => {
+    const x = rpm / r;
+    // The extra size fills well low down; at the top the same ports and valves have to feed it.
+    const bore = 1 + grow * (0.95 - 0.35 * smooth01(0.45, 1, x));
+    const cam = 1 - low * (1 - smooth01(0.28, 0.58, x)) + top * smooth01(0.55, 0.92, x);
+    return bore * cam;
+  };
+}
+// How the sound changes: a bigger engine plays lower; cams make the idle lope.
+export function engineVoice(t, car = CAR) {
+  return {
+    cams: CAMS[t.cams] ? t.cams : 'stock',
+    pitch: t.bore === 'big' ? (1 + 1 / litresOf(car)) ** -0.22 : 1,
+  };
+}
+
 // Engine internals. The stock bottom end can't take boost: forged internals come before a turbo.
 // ECU: a tuned map unlocks a higher rev limit and lift-off pops you set yourself.
 export const ECUS = {
@@ -1058,6 +1112,7 @@ export const TURBOS = {
   none: { name: 'None', blurb: 'Naturally aspirated. Smooth, linear and predictable.' },
   small: { name: 'Small turbo', blurb: 'T25-size. Spools early, about +45% torque, gentle lag. A high whistle on boost and flutter when you lift.' },
   big: { name: 'Big turbo', blurb: 'T3-size. Nothing below 4,000 rpm, then it doubles the torque. Laggy, savage, loud: a deep whistle and slow flutter on lift-off.' },
+  super: { name: 'Supercharger', blurb: 'Belt-driven, so it pushes from just off idle with no lag: about +35% torque all the way round, building with the revs. A mechanical whine that climbs with the engine. Mild enough for stock internals.' },
 };
 export const CLUTCHES = {
   stock: { name: 'Stock', blurb: 'Smooth and forgiving. Can slip if you add a lot of power.' },
@@ -1123,9 +1178,16 @@ const smooth01 = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
+// Steady full-throttle boost (0..1) at an rpm: a turbo spools up; a supercharger is geared to the
+// crank, so it's already pushing at idle and climbs in a straight line with the revs.
+export function boostAt(tb, rpm) {
+  const k = Math.min(1, Math.max(0, (rpm - tb.spool) / tb.range));
+  return tb.belt ? 0.45 + 0.55 * k : k * k * (3 - 2 * k);
+}
+
 // Everything the physics takes from the performance parts.
 export function partsSetup(t) {
-  const turbo = t.turbo === 'small' ? { gain: 0.45, spool: 2700, range: 1500, lag: 0.35 } : t.turbo === 'big' ? { gain: 1.0, spool: 3900, range: 1600, lag: 0.85 } : null;
+  const turbo = t.turbo === 'small' ? { gain: 0.45, spool: 2700, range: 1500, lag: 0.35 } : t.turbo === 'big' ? { gain: 1.0, spool: 3900, range: 1600, lag: 0.85 } : t.turbo === 'super' ? { gain: 0.35, belt: true, spool: 0, range: (CAR.engine.redline || 6500) * 0.8, lag: 0.06 } : null;
   // Intake: extra torque (N m) added at an rpm. ITBs: +20 N m through the mid-range, tapering to
   // about +17 at the top, which is about +15 hp at the peak.
   const intake = t.intake === 'itb' ? (rpm) => 20 * smooth01(1500, 3200, rpm) - 3 * smooth01(5000, 6500, rpm) : t.intake === 'pod' ? (rpm) => 6 * smooth01(3500, 6800, rpm) : null;
@@ -1137,7 +1199,8 @@ export function partsSetup(t) {
     brakeScale: t.brakes === 'bbk' ? 1.3 : 1,
     brakeCapacity: t.brakes === 'bbk' ? 1.8 : 1,
     handbrakeTorque: t.handbrake === 'hydro' ? 3600 : CAR.handbrakeTorque,
-    clutchTorque: { stock: 340, sport: 440, race: 600 }[clutch],
+    // (a car that came with a stronger clutch keeps it, and its upgrades start from there)
+    clutchTorque: { stock: Math.max(340, CAR.clutchTorque), sport: Math.max(440, CAR.clutchTorque * 1.25), race: Math.max(600, CAR.clutchTorque * 1.6) }[clutch],
     // Pedal travel over which the clutch bites (fraction pressed): narrower = grabbier.
     bite: { stock: [0.25, 0.8], sport: [0.33, 0.72], race: [0.44, 0.6] }[clutch],
     gears: t.gearbox === 'close' ? [3.35, 2.17, 1.58, 1.24, 1.0] : t.gearbox === 'sequential' ? [3.6, 2.35, 1.66, 1.24, 0.98] : CAR.gears,
@@ -1145,6 +1208,8 @@ export function partsSetup(t) {
     finalDrive: FINAL_DRIVES.includes(t.finalDrive) ? t.finalDrive : CAR.finalDrive,
     turbo,
     intake,
+    breath: breathing(t, CAR), // bore and cams: rpm -> torque multiplier
+    idleExtra: t.cams === 'track' ? 180 : t.cams === 'street' ? 60 : 0, // cams need a higher idle
     revExtra: revExtra(t),
     limiterGap: limiterGap(t),
   };
@@ -1169,6 +1234,7 @@ export const WHEELS = {
   mdouble: { name: 'M double-spoke', blurb: "The E36 M3's own Motorsport alloys: ten slim twin spokes round a wide flat centre with a roundel cap.", face: '#b9bbc0', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/mdouble_silver.png', colors: { silver: 'wheels/mdouble_silver.png' } },
   mds2: { name: 'M double-spoke II', blurb: "Five split spokes from a wide, dished Motorsport centre: the later E36 M3 wheel.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mds2_silver.png', colors: { silver: 'wheels/mds2_silver.png' } },
   mstar: { name: 'Throwing Stars', blurb: "Five hooked blades that look like they are spinning when parked, in a polished lip.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mstar_silver.png', colors: { silver: 'wheels/mstar_silver.png' } },
+  touring: { name: 'Super Touring BBS', blurb: "The E36 Super Touring car's white centre-lock BBS mesh, with a deep lip.", face: '#eceef0', lip: '#eceef0', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/touring_white.png', colors: { white: 'wheels/touring_white.png' } },
   mcontour: { name: 'M Contour', blurb: "Five broad, smooth spokes with rounded windows between them.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mcontour_silver.png', colors: { silver: 'wheels/mcontour_silver.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
@@ -1176,7 +1242,7 @@ export const WHEELS = {
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
 const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (and the 328i comes on Style 5s)
-const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour'];
+const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour', 'touring'];
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },

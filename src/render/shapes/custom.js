@@ -1,6 +1,7 @@
 // A car body made in the Car Builder: simple shapes (boxes, wedges, tapered boxes, cylinders,
 // balls), each painted, trimmed, glazed or lit, turned into the same polygon lists the E30 and
 // RX-7 bodies use, so the game drives it exactly like them.
+import { GTR_PANELS } from '../kitE36Gtr.js';
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { carve, cutterTris } from './carve.js';
@@ -888,8 +889,29 @@ function maxOf(list, k) {
   return m;
 }
 
+// The game's own E36s: stock pieces that a body kit can replace. Those tagged 'front', 'side' or
+// 'rear' are fitted with the kit (render/aero.js). The M3's 'fender' panels and the wide ones that
+// take their place both live in the body (alt: 'stock' | 'gtr'), so they dent and take paint like
+// the rest of it; CarModel shows one set. The body is always measured as stock.
+const SWAPS = ['front', 'side', 'rear'];
+const SWAP_BODY = { 'custom-e36': null, 'custom-e36m3': GTR_PANELS };
+
 export function customShape(design) {
   const polys = designPolys(design);
+  const swap = {};
+  let shown = polys;
+  if (design.id in SWAP_BODY) {
+    for (const t of SWAPS) swap[t] = design.parts.filter((p) => p.tag === t);
+    shown = designPolys({ ...design, parts: design.parts.filter((p) => !SWAPS.includes(p.tag) && p.tag !== 'fender') });
+    const add = (parts, alt) => {
+      const q = designPolys({ parts });
+      for (const k of ['paint', 'trim']) shown[k].push(...q[k].map((p) => ({ ...p, alt })));
+    };
+    if (SWAP_BODY[design.id]) {
+      add(design.parts.filter((p) => p.tag === 'fender'), 'stock');
+      add(SWAP_BODY[design.id], 'gtr');
+    }
+  }
   const all = [...polys.paint, ...polys.trim, ...polys.glass, ...polys.head, ...polys.tail, ...polys.grille, ...polys.kidney, ...polys.tailLens].flatMap((p) => p.pts);
   let nose = 2.1;
   let tail = -2.1;
@@ -938,10 +960,11 @@ export function customShape(design) {
   return {
     id: design.id,
     custom: true,
+    swap,
     build: () => ({
-      shell: { paint: polys.paint, cabinTop: [], trim: polys.trim },
-      cabin: { paint: [], trim: [], glass: polys.glass },
-      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens, factoryWing: polys.wing, decals: polys.decals },
+      shell: { paint: shown.paint, cabinTop: [], trim: shown.trim },
+      cabin: { paint: [], trim: [], glass: shown.glass },
+      detail: { trim: [], tail: shown.tail, head: shown.head, grille: shown.grille, kidney: shown.kidney, tailLens: shown.tailLens, factoryWing: shown.wing, decals: shown.decals },
     }),
     // Round headlamps carried over from a stock body: centre, radius.
     lamps: [...polys.lamps.values()].map((L) => {
