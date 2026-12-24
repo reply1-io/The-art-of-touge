@@ -532,7 +532,10 @@ ENGINES.s54 = { ...ENGINES.s50, label: 'BMW S54B32 3.2 straight-six (E46 M3)',
   orderEq: [...ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 9, 4, 4500, 6500, 0, 0, 'load'] : o)),
     [3, 4, 5, 5000, 7500, 0, 0, 'load']], // the scream: 2nd and 3rd harmonics of the firing note
   rpmEq: [[1800, 1.0, 3, 4500, 8000]],      // the rasp comes forward up top
-  rasp: [1500, 0.12, 0.4],
+  // tin-can rasp: a thin, metallic ring at fixed frequencies (the same at all revs, so the note and
+  // pitch stay where they were) and a stronger rasp riding on every firing
+  eq: [[2300, 5, 4.5], [3400, 6, 4.5], [4700, 6, 3.5]],
+  rasp: [2100, 0.15, 0.9],
   level: 1.2 };
 
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
