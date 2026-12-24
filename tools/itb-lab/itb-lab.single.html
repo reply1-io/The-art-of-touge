@@ -654,15 +654,13 @@ const ITB = {
 // rasp of air rides on every gulp. It comes with the throttle; off it, it's gone. An engine has it
 // only with its own `pod: {...}` (overriding any of these).
 const POD = {
-  width: 170,     // crank degrees each intake valve breathes (a quick gulp: rich in overtones)
-  uneven: 0.15,   // runners differ a little: some growl under the note
-  res: [[230, 2.5, 0.25], [700, 3.5, 1.8], [1400, 3.5, 0.3], [2100, 3, 0.08]], // runner modes: Hz, Q, gain (the honk lives at 700)
-  boom: [115, 3, 0.4],    // the airbox's Helmholtz boom: Hz, Q, gain
-  growl: [700, 8, 0.12],  // a throaty growl on the honk itself: noise through the runner mode, riding on the gulps
+  width: 230,     // crank degrees each intake valve breathes
+  uneven: 0.12,   // runners differ a little: some growl under the note
+  res: [[230, 3, 0.8], [680, 4.5, 2.0], [1150, 4, 0.8], [1900, 3, 0.2]], // runner modes: Hz, Q, gain (the honk lives at 680)
+  boom: [115, 2.2, 0.3],  // the airbox's Helmholtz boom: Hz, Q, gain
   rasp: [2200, 0.8, 0.015], // a trace of air rushing past the filter on each gulp: Hz, Q, gain (not airy)
-  duck: 0.5,      // how much of the exhaust it covers on the throttle (0.5: about 6 dB)
-  level: 1.5,
-}
+  level: 1.8,
+};
 // how each trumpet differs from the average (firing order), scaled by `uneven`
 const ITB_UNEVEN = [0.26, 0.05, -0.23, -0.22, 0.25, -0.1, 0.15, -0.16];
 
@@ -686,7 +684,7 @@ class M20Dsp {
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
     this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
-    this.podOn = 0; this.podPrev = 0; this.podOut = 0; this.podSet = ''; this.podRes = [new Biquad(), new Biquad(), new Biquad(), new Biquad()]; this.podBoom = new Biquad(); this.podRasp = new Biquad(); this.podGrowl = new Biquad(); this.podDc = new Biquad();
+    this.podOn = 0; this.podPrev = 0; this.podOut = 0; this.podSet = ''; this.podRes = [new Biquad(), new Biquad(), new Biquad(), new Biquad()]; this.podBoom = new Biquad(); this.podRasp = new Biquad(); this.podDc = new Biquad();
     this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
@@ -1055,7 +1053,7 @@ class M20Dsp {
       if (podAct && this.podSet !== this.engine) { // its voice only changes with the engine
         this.podSet = this.engine;
         P.res.forEach(([hz, q], i) => this.podRes[i].set('bp', hz, q, 0, fs));
-        this.podBoom.set('bp', P.boom[0], P.boom[1], 0, fs); this.podRasp.set('bp', P.rasp[0], P.rasp[1], 0, fs); this.podGrowl.set('bp', P.growl[0], P.growl[1], 0, fs);
+        this.podBoom.set('bp', P.boom[0], P.boom[1], 0, fs); this.podRasp.set('bp', P.rasp[0], P.rasp[1], 0, fs);
         this.podDc.set('hp', 60, 0.7, 0, fs);
       }
       this.itbOn += (itbT - this.itbOn) * 0.0005;
@@ -1247,7 +1245,6 @@ class M20Dsp {
         let r = this.podBoom.run(note) * P.boom[2];
         for (let i = 0; i < P.res.length; i++) r += this.podRes[i].run(note) * P.res[i][2];
         r += this.podRasp.run(randn() * podB * podB) * P.rasp[2] * Math.min(1.3, rpm / 5000);
-        r += this.podGrowl.run(randn() * podB * podB) * P.growl[2] * Math.min(1.3, rpm / 5000);
         // on the throttle, louder with the revs; out of the way on the limiter, like the ITBs
         const gain = Math.pow(thr, 1.3) * Math.min(1.2, 0.3 + rpm / 6000) * this.podOn * (1 - this.itbLim) * ign;
         this.podOut = this.podDc.run(r) * gain * P.level * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
@@ -1323,8 +1320,6 @@ class M20Dsp {
       // with ITBs the intake takes over under load: the stacks cover up part of the exhaust
       const itbDuck = itbAct ? 1 - Math.min(0.93, 0.4 * itbOnE * itbMix * itbMix * Math.sqrt(thr) * I.duck * (1 - 0.55 * aggro)) : 1; // a race pipe still barks through
       if (itbAct) y *= itbDuck;
-      // the 24-valve intake covers some of the exhaust on the throttle (about 6 dB), as it does from the seat
-      if (podAct) y *= 1 - (P.duck ?? 0.5) * this.podOn * (1 - this.itbLim) * Math.sqrt(thr);
 
       // zing (engines that define it): clean tones locked to the firing, rising with rpm
       if (E.zing && this.target.solo !== 'turbo') {
