@@ -7,7 +7,7 @@ import re, pathlib
 here = pathlib.Path(__file__).resolve().parent
 root = here.parent.parent
 page = (here / "turbo-lab.html").read_text()
-parts = ["src/audio/m20-dsp.js", "src/audio/flutterClips.js", "src/audio/airboxClip.js", "src/audio/M20EngineSound.js"]
+parts = ["src/audio/m20-dsp.js", "src/audio/flutterClips.js", "src/audio/M20EngineSound.js"]
 
 def strip_module(js):
     js = re.sub(r"^import .*?;\n", "", js, flags=re.M | re.S)

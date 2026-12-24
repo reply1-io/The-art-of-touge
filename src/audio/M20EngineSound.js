@@ -21,8 +21,7 @@
 // before any await, or phones keep it silent.
 
 import { FLUTTER_CLIPS } from './flutterClips.js';
-import { AIRBOX } from './airboxClip.js';
-import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, AIRBOX_LEVEL, TAU } from './m20-dsp.js';
+import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, AIRBOX, TAU } from './m20-dsp.js';
 export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
 export function workletSource(dspSource) {
@@ -38,7 +37,7 @@ export function workletSource(dspSource) {
         `const ITB = ${JSON.stringify(ITB)};`,
         `const ITB_UNEVEN = ${JSON.stringify(ITB_UNEVEN)};`,
         `const ITB_LEVEL = ${ITB_LEVEL};`,
-        `const AIRBOX_LEVEL = ${AIRBOX_LEVEL};`,
+        `const AIRBOX = ${JSON.stringify(AIRBOX)};`,
         `const IDLE_RPM = ${IDLE_RPM};`,
         `const CRANK_SECONDS = ${CRANK_SECONDS};`,
         randn, crankRpm, exhaustName, Biquad, Delay, M20Dsp,
@@ -100,7 +99,6 @@ export class M20EngineSound {
     e.node.connect(e.output);
     e.setEngine(engine);
     e._loadFlutter(); // (in the background: the synth's own flutter plays until it is ready)
-    e._loadAirbox();  // (the airbox recording, in the background too)
     return e;
   }
 
@@ -133,24 +131,12 @@ export class M20EngineSound {
     } catch (err) { this.flutterError = err; }
   }
 
-  // The airbox recording: decoded at the context's rate; its cycle marks turned into samples.
-  async _loadAirbox() {
-    try {
-      const bin = atob(AIRBOX.mp3), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const buf = (await this.ctx.decodeAudioData(bytes.buffer)).getChannelData(0).slice();
-      const fs = this.ctx.sampleRate, n = buf.length - 2;
-      const marks = AIRBOX.marks.filter((m) => m[2] * fs < n).map(([a, m, b, r, c]) => [a * fs, m * fs, b * fs, r, c]);
-      this._send({ set: { airboxClip: { buf, marks } } });
-    } catch (err) { this.airboxError = err; }
-  }
-
   setRpm(rpm) { if (!this.cranking) this._send({ set: { rpm } }); }
   setThrottle(t) { this._send({ set: { throttle: Math.min(1, Math.max(0, t)) } }); }
   /** 'stock' | 'street' | 'race'. Street and race are rowdier and lope at idle. */
   setExhaust(x) { this._send({ set: { exhaust: exhaustName(x) } }); }
   /** 'stock' | 'itb'. ITBs: individual throttle bodies, the stacks' howl and induction air. */
-  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the S54 recording on top
+  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the big S54-style airbox's honk on top
 
   /**
    * Turbo: whistle, air rush and compressor flutter on lift-off (no blow-off valve).

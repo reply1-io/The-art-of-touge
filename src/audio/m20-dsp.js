@@ -298,32 +298,22 @@ ENGINES.m52 = { ...ENGINES.s50, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
   rpmDb: [[700, -3.5], [2000, -1], [4000, 0]], // a quiet street idle
   rasp: [1300, 0.12, 0.25] };
 
-// BMW S54B32 3.2 straight-six (E46 M3): the S50's clean, low-air base, matched to clips of a real
-// S54 being blipped to ~5,800 rpm (used only for measurements). A throttle body per cylinder and a
-// quick crank that revs to 8,000. Its rasp is the in-between notes: the cylinders breathe and fire
-// quite unevenly (not the S50's smooth howl), with little of the firing note's 2nd harmonic, sharp
-// pulses through a free-flowing system, and valvetrain clatter and rasp on top.
+// BMW S54B32 3.2 straight-six (E46 M3): the S50's clean voice taken further. A throttle body per
+// cylinder, double VANOS, a free-flowing 6-into-2 header and a quicker, lighter crank that revs to
+// 8,000: sharper pulses, so the top end is a hard, metallic rasp on the firing harmonics (engine, not
+// air), and a scream that builds past 5,000 on the 2nd and 3rd harmonics.
 ENGINES.s54 = { ...ENGINES.s50, label: 'BMW S54B32 3.2 straight-six (E46 M3)',
-  cylGain: [1.18, 0.92, 0.8, 1.04, 1.14, 0.88], cylTiming: [0, 6, -4, -5, 7, 1.5], // uneven, in a pattern that isn't just odd/even: every in-between note
+  cylGain: [1.03, 0.94, 1.04, 0.96, 1.02, 0.93], cylTiming: [0, 1.1, -0.7, 1.4, -0.4, 0.8],
   idleRpm: 850, redline: 8000, crankFlare: 1700,
   header: [0.0012, 0.0016], pipe: [2.8, 2.8],
-  width: [22, 6], jitter: 0.14,              // sharp, and rough firing to firing: the metallic rasp
-  muff: [900, 3500, 0.5, 3500, 6000], muffRpm: 0.6, // free-flowing: the top end comes through
-  zing: { harmonics: [[1, 0.6], [2, 0.3], [3, 0.3]], level: 0.15, from: 4500, to: 8000, coast: 0.05 },
-  // against the clips: the in-between orders lifted to where the real engine has them
-  // [multiple of the firing note, dB, Q, in from, full at]
-  // against the clips: lifts toward the clips' bright note (the firing note's 2nd and 3rd harmonics), taken
-  // only 30% of the way from the first match (a full match sounded far too high)
-  // [multiple of the firing note, dB, Q, in from, full at]
-  orderEq: [[0.167, 6, 4, 1200, 2500], [0.333, 8.5, 4, 1200, 2500], [0.5, 5, 5, 1200, 2500], [0.667, 7.5, 5, 1200, 2500],
-    [0.833, 8.5, 5, 1200, 2500], [1.167, 6.5, 5, 1200, 2500], [1.333, 8.5, 5, 1200, 2500],
-    [1.667, 8, 5, 1200, 2500], [2, 3.5, 3, 1200, 2500], [2.333, 9.5, 5, 1200, 2500], [3, 3.5, 3, 1200, 2500],
-    [4, 8, 4, 1200, 2500]],
-  rpmEq: null,
-  tick: 20,                                  // valvetrain clatter
-  rasp: [2400, 0.15, 2.5],
-  rpmDb: [[850, 8], [2300, 2], [3800, 0]], // the idle back up to the S50's
-  level: 0.42 };
+  width: [26, 8],                            // sharper than the S50: the metallic rasp
+  muff: [480, 1100, 0.14, 1800, 2200], muffRpm: 1.0, // freer-flowing: it opens up more with the revs
+  zing: { harmonics: [[1, 0.45], [2, 1], [3, 0.55], [4, 0.25]], level: 0.22, from: 4500, to: 8000, coast: 0.05 },
+  orderEq: [...ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 9, 4, 4500, 6500, 0, 0, 'load'] : o)),
+    [3, 4, 5, 5000, 7500, 0, 0, 'load']], // the scream: 2nd and 3rd harmonics of the firing note
+  rpmEq: [[1800, 1.0, 3, 4500, 8000]],      // the rasp comes forward up top
+  rasp: [1500, 0.12, 0.4],
+  level: 1.2 };
 
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
@@ -579,13 +569,18 @@ export const ITB = {
     airOn: 0.2, airOff: 0.065, airBand: [6000, 14000], // air on top, on and off the throttle
   },
 };
-// "Airbox" (set({ intake: 'airbox' })): a real S54 recorded under the bonnet, played back one engine
-// cycle at a time on top of the synth. Each grain is two recorded cycles (720 deg each) around a
-// cycle recorded at the same revs and load (on the throttle, coasting or idling), resampled so its
-// firing note matches the engine's, laid one cycle apart with smooth windows. Consecutive grains
-// come from consecutive recorded cycles where they fit, so a blip plays as recorded. Its loudness
-// is the same on every engine and exhaust (it goes in after the output stage).
-export const AIRBOX_LEVEL = 1.0;
+// "Airbox" (set({ intake: 'airbox' })): a big carbon airbox feeding all the throttle bodies, as on the
+// S54, heard under the bonnet. Each cylinder's gulp of air (the change in its flow) rings the box,
+// voiced from an S54 engine-bay clip: a strong honk at about 280 Hz on and off the throttle, smaller
+// resonances near 930, 1,200, 1,670 and 2,120 Hz, a growl on the firing note, and some induction roar
+// under load. [Hz, Q, gain]
+export const AIRBOX = { level: 0.08, res: [[280, 3, 2.5], [650, 1.6, 6], [930, 4, 14], [1200, 5, 11], [1670, 5, 9], [2120, 5, 7]],
+  growl: [90, 0.7, 5], roar: [700, 4500, 9], width: 60, coast: 0.45,
+  uneven: [1.25, 0.85, 0.75, 1.1, 1.2, 0.85], // no two runners draw quite alike: the half-orders' growl
+  // [rpm, dB]: about as loud all the way up (the firing note crossing the honk around 5,500 would
+  // stand out), a little stronger at idle as on the clip
+  rpmDb: [[850, 14], [2000, 6], [2500, 1.5], [3000, 0], [3500, -2], [4000, -3.5], [4500, -5], [5000, -6], [5500, -7.8],
+    [6000, -9.3], [6500, -10.2], [7000, -10.8], [7500, -11.5], [8500, -11.5]] };
 // how each trumpet differs from the average (firing order), scaled by `uneven`
 export const ITB_UNEVEN = [0.26, 0.05, -0.23, -0.22, 0.25, -0.1, 0.15, -0.16];
 
@@ -609,12 +604,17 @@ export class M20Dsp {
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
     this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
-    this.abOn = 0; this.abNext = 0; this.abLast = -1; this.abGrains = []; this.abOut = 0;
     this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
     this.itbThrSlow = 0; this.itbEqW = 0; this.itbBarkEnv = 0; this.itbBarkSrc = 0;
     this.itbBox = new Delay(2048); this.itbBoxLp = 0; this.itbBoxA = 0; this.itbBoom = new Biquad();
+    this.abOn = 0; this.abPrev = 0; this.abOut = 0; this.abDc = new Biquad(); this.abDc.set('hp', 28, 0.7, 0, fs);
+    this.abRes = AIRBOX.res.map(([f, q]) => { const b = new Biquad(); b.set('bp', f, q, 0, fs); return b; });
+    this.abHi = [new Biquad(), new Biquad()]; this.abHi.forEach((b) => b.set('hp', 450, 0.7, 0, fs));
+    this.abGrowl = new Biquad(); this.abGrowl.set('lp', AIRBOX.growl[0] * 2.5, AIRBOX.growl[1], 0, fs);
+    this.abRoarHp = new Biquad(); this.abRoarHp.set('hp', AIRBOX.roar[0], 0.7, 0, fs);
+    this.abRoarLp = new Biquad(); this.abRoarLp.set('lp', AIRBOX.roar[1], 0.7, 0, fs);
     // turbo state: boost and shaft speed 0..1, lift-off envelopes and oscillator phases
     this.T = { on: 0, boost: 0, shaft: 0, armed: false, flut: 0, flutRate: 0, flutPh: 0,
                flutA: 1, whPh: 0, whPh2: 0, whAmp: 0, poof: 0, poofAtk: 1, bov: 0, bovT: 0, bovAtk: 1 };
@@ -788,43 +788,6 @@ export class M20Dsp {
     }
     this._turbo(n, t, c);
     this.clock += n / this.fs;
-  }
-
-  // the airbox recording (set({ airboxClip: { buf, marks } }): marks in samples at this rate)
-  airbox(rpm, ign) {
-    const A = this.target.airboxClip, E = this.E;
-    this.abOn += ((A && this.target.intake === 'airbox' ? 1 : 0) - this.abOn) * 0.0005;
-    if (!A || this.abOn < 0.001) { this.abOut = 0; this.abGrains.length = 0; this.abLast = -1; return; }
-    // the engine's firing note, and what a six would be turning to fire at it
-    const ff = Math.max(10, this.rpmS) / 60 * E.firing.length * 360 / (E.cycleDeg || 720) * (E.pitch || 1);
-    const fs = this.fs;
-    if (--this.abNext <= 0) {
-      const cls = this.thrS > 0.35 ? 'on' : rpm > (this.c.idleRpm || 850) + 250 ? 'off' : 'idle';
-      const eq = ff * 20, M = A.marks; let best = -1, bc = 1e9;
-      for (let i = 0; i < M.length; i++) {
-        if (M[i][4] !== cls) continue;
-        let c = Math.abs(Math.log(M[i][3] / eq));
-        if (i === this.abLast + 1) c -= 0.05; else if (i === this.abLast) c -= 0.03; // stay with the recording where it fits
-        if (c < bc) { bc = c; best = i; }
-      }
-      if (best >= 0) {
-        const [a, , b] = M[best], cyc = (b - a) / 2; // one recorded cycle, in samples
-        this.abGrains.push({ a, b, p: a, rate: ff * cyc / (6 * fs), g: cls === 'idle' ? 0.45 : 1 }); // (the recording's idle sits close to the mic: brought down)
-        if (this.abGrains.length > 4) this.abGrains.shift();
-        this.abLast = best;
-      }
-      this.abNext += 6 / ff * fs; // the next one a cycle later (six firings)
-    }
-    let v = 0;
-    for (let k = this.abGrains.length - 1; k >= 0; k--) {
-      const g = this.abGrains[k], u = (g.p - g.a) / (g.b - g.a);
-      if (u >= 1) { this.abGrains.splice(k, 1); continue; }
-      const i0 = Math.floor(g.p), f = g.p - i0, x = A.buf[i0] + (A.buf[i0 + 1] - A.buf[i0]) * f;
-      v += x * g.g * 0.5 * (1 - Math.cos(TAU * u));
-      g.p += g.rate;
-    }
-    // out of the way on the rev limiter, like the ITBs
-    this.abOut = v * this.abOn * (1 - this.itbLim) * ign * AIRBOX_LEVEL * (E.airboxLevel ?? 1);
   }
 
   pulse(xDeg, width, sharp = 0, tail = 0) {
@@ -1007,7 +970,9 @@ export class M20Dsp {
       const vt = this.vtecS;
       const width = E.width[0] - E.width[1] * thr - (V ? V.width * vt : 0); // crank degrees; harder hit under load
 
-      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
+      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0, abB = 0;
+      this.abOn += ((this.target.intake === 'airbox' ? 1 : 0) - this.abOn) * 0.0005;
+      const abAct = this.abOn > 0.001;
       this.itbOn += (itbT - this.itbOn) * 0.0005;
       // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
       // (in at once as it hits, back about 0.2 s after it comes off; the trumpets on their own keep going)
@@ -1073,6 +1038,11 @@ export class M20Dsp {
         // intake valve opens ~360 deg later on the same cylinder
         const xi = x - inLag;
         if (xi > 0 && xi < 180) inEnv += Math.sin(Math.PI * xi / 180);
+        if (abAct) { // this cylinder's gulp of air out of the airbox
+          let xs = xi; if (xs < 0) xs += cyc;
+          const u = xs / AIRBOX.width;
+          if (u < 1) { const g = Math.sin(Math.PI * u); abB += g * g * E.cylGain[k] * AIRBOX.uneven[k % 6] * this.jit[k]; }
+        }
         if (itbAct) { // this cylinder's gulp of air through its own trumpet
           let xs = xi - I.spread * ITB_UNEVEN[(k + 3) % 8];
           if (xs < 0) xs += cyc;
@@ -1187,6 +1157,23 @@ export class M20Dsp {
         // output stage drives the trumpets harder too: louder, and into the limiter's bite
         this.itbOut = this.itbDc.run(it) * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
       } else { this.itbOut = 0; this.itbPrev = 0; this.itbBarkSrc = 0; }
+
+      // the airbox: the change in the air drawn out of it rings it (louder on the throttle; on a lift
+      // the plates shut and it drops back, but the box still honks)
+      if (abAct) {
+        const A = AIRBOX, dB = abB - this.abPrev; this.abPrev = abB;
+        const note = dB * A.width / (36000 / fs) * 6000 / Math.max(600, rpm); // (the same loudness at all revs)
+        // (the upper rings fed only from the top of the gulp: the firing note itself stays out of them)
+        const hi = this.abHi[1].run(this.abHi[0].run(note));
+        let r = 0; for (let i = 0; i < A.res.length; i++) r += this.abRes[i].run(i ? hi : note) * A.res[i][2];
+        const growl = this.abGrowl.run(abB) * A.growl[2] * 0.35;
+        const roar = this.abRoarLp.run(this.abRoarHp.run(randn() * abB)) * A.roar[2] * thr * Math.min(1.2, 0.3 + rpm / 6000);
+        const T = A.rpmDb; let gdb = T[T.length - 1][1];
+        if (rpm <= T[0][0]) gdb = T[0][1];
+        else for (let i = 1; i < T.length; i++) if (rpm < T[i][0]) { gdb = T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); break; }
+        const ab = Math.pow(10, gdb / 20) * (r + growl + roar) * (A.coast * Math.min(1, 2200 / Math.max(1, rpm)) + (1 - A.coast * Math.min(1, 2200 / Math.max(1, rpm))) * Math.sqrt(thr));
+        this.abOut = this.abDc.run(ab) * this.abOn * (1 - this.itbLim) * ign * A.level * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
+      } else { this.abOut = 0; this.abPrev = 0; }
 
       // low cut follows the exhaust: louder pipes trade sub mud for punch
       const subT = Math.max(X.sub, E.subMin || 0);
@@ -1355,10 +1342,8 @@ export class M20Dsp {
       // the recorded flutter and the blow-off valve: the same loudness whatever the engine and
       // exhaust (they skip its EQ, room and level, which were set for the exhaust note)
       if (this.turboOut) y += this.turboOut * 0.38 / (drive * (E.post || 1));
-      this.airbox(rpm, ign);
-      if (this.abOn > 0.001) y *= 1 - 0.25 * this.abOn * (1 - this.itbLim) * Math.sqrt(this.thrS); // it covers a little of the engine on the throttle
-      if (this.target.solo === 'airbox') y = 0; // the recording on its own
-      if (this.abOut) y += this.abOut * 0.38 / (drive * (E.post || 1));
+      if (this.target.solo === 'airbox') y = 0; // the airbox on its own
+      if (this.abOut) y += this.abOut * 0.38 * E.level / (drive * (E.post || 1));
       let o = Math.tanh(y * drive) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
       // soft knee above 0.9 so loud engines never clip the output
       if (o > 0.9) o = 0.9 + 0.1 * Math.tanh((o - 0.9) / 0.1);

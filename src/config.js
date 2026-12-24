@@ -1028,7 +1028,7 @@ export const TUNABLE_DEFAULTS = {
 export const INTAKES = {
   stock: { name: 'Stock airbox', blurb: 'Quiet factory airbox and paper filter.' },
   pod: { name: 'Pod filter', blurb: 'Open cone filter. A few extra Nm up top and an audible gulp of air.' },
-  airbox: { name: 'Airbox', blurb: 'A big carbon airbox and snorkel: the real growl of a BMW S54 under the bonnet, recorded, on top of your engine\'s own sound.' },
+  airbox: { name: 'Airbox', blurb: 'A big carbon airbox feeding the throttle bodies, as on the E46 M3: a deep, hollow honk and growl from under the bonnet, on and off the throttle.' },
   itb: { name: 'ITBs', blurb: 'Individual throttle bodies in a carbon airbox: +20 Nm and +15 hp, razor response, and a deep, hollow trumpet howl that takes over on the throttle. Louder and angrier with a race exhaust.' },
 };
 // Engine internals. The stock bottom end can't take boost: forged internals come before a turbo.
