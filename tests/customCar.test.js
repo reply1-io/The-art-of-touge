@@ -142,3 +142,16 @@ test('the NSX: on the F355 wheelbase, with pop-ups that come out of the body', a
   assert.ok(Math.abs(MY_NSX.wheels.fz - MY_NSX.wheels.rz - 2.28) < 0.001, 'same wheelbase as the F355');
   assert.ok(Math.abs(hi[1] - 1.09) < 0.02, `height ${hi[1]}`);
 });
+
+test("the NSX's street kit: each piece takes the place of the stock one it replaces", async () => {
+  const { NSX_KIT } = await import('../src/render/kitNSX.js');
+  const { NSX_BODY } = await import('../src/builder/nsxPopups.js');
+  const { customShape } = await import('../src/render/shapes/custom.js');
+  const shape = customShape(NSX_BODY);
+  for (const k of ['front', 'side', 'rear', 'hood']) {
+    assert.ok(NSX_KIT[k].length > 0, `kit ${k}`);
+    assert.ok(shape.swap[k].length > 0, `stock ${k}`);
+  }
+  assert.equal(NSX_KIT.wing.length, 3);
+  assert.ok(shape.build().detail.factoryWing.length > 0, 'the factory spoiler comes off for a wing');
+});

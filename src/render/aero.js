@@ -10,6 +10,7 @@ import { MY_CIVIC } from '../builder/myCivic.js';
 import { CIVIC_KIT } from './kitCivic.js';
 import { RX7_KIT } from './kitRx7.js';
 import { F355_KIT } from './kitF355.js';
+import { NSX_KIT } from './kitNSX.js';
 import { MY_E36 } from '../builder/myE36.js';
 import { E36_GTR } from './kitE36Gtr.js';
 import { E36_TOURING } from './kitE36Touring.js';
@@ -54,6 +55,7 @@ export const wingsFor = (carId) => [
   ...(carId === 'e36' || carId === 'e36m3' ? [['touring', `Super Touring wing +${DOWNFORCE.touring.lb} lb`]] : []),
   ...(carId === 'e36m3' ? [['gtr', `M3 GTR wing +${DOWNFORCE.gtr.lb} lb`]] : []),
   ...(carId === 'civic' ? [['custom', `Custom spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
+  ...(carId === 'nsx' ? [['custom', `Street wing +${DOWNFORCE.custom.lb} lb`]] : []),
   ...(carId === 'f355' ? [['track', `Track wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...(carId === 'rx7' ? [['custom', `Street spoiler +${DOWNFORCE.custom.lb} lb`], ['track', `Huge wing +${DOWNFORCE.track.lb} lb`]] : []),
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
@@ -64,10 +66,10 @@ const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
   [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
   // The NSX's fold the same way, 21 degrees, until the lid lies along the bonnet.
-  [NSX_BODY.id]: { stockLights: NSX_POPUPS, hinge: { y: 0.625, z: 1.714, angle: 0.368, drop: -0.006 } },
+  [NSX_BODY.id]: { ...NSX_KIT, stockLights: NSX_POPUPS, hinge: { y: 0.625, z: 1.714, angle: 0.368, drop: -0.006 } },
 };
 export const kitParts = (carId) =>
-  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr'] : carId === 'e36' ? ['touring'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : [];
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr'] : carId === 'e36' ? ['touring'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : carId === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : [];
 export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
 export const TOW_HOOKS = [
   ['none', 'None'],
@@ -194,10 +196,11 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       [mirrors, t.mirrorColor],
       [
         [
-          // (the E36s' stock pieces come off only for a whole new bumper or skirt)
-          ...(t.frontLip === 'touring' || t.frontLip === 'gtr' ? [] : shape.swap?.front || []),
-          ...(t.sideSkirts === 'gtr' ? [] : shape.swap?.side || []),
-          ...(t.diffuser === 'gtr' ? [] : shape.swap?.rear || []),
+          // (the E36s' stock pieces come off only for a whole new bumper or skirt; the NSX's for its kit's)
+          ...(t.frontLip === 'touring' || t.frontLip === 'gtr' || (kit.whole && t.frontLip === 'custom') ? [] : shape.swap?.front || []),
+          ...(t.sideSkirts === 'gtr' || (kit.whole && t.sideSkirts === 'custom') ? [] : shape.swap?.side || []),
+          ...(t.diffuser === 'gtr' || (kit.whole && t.diffuser === 'custom') ? [] : shape.swap?.rear || []),
+          ...(t.hood === 'custom' && kit.hood ? [] : shape.swap?.hood || []),
           // (a kit with a track bumper too (the Civic) keeps the stock bumper under its custom lip)
           ...(t.frontLip === 'track' && kit.trackFront ? [] : t.frontLip === 'custom' && !kit.trackFront ? [] : kit.stockFront || []),
           ...(t.sideSkirts === 'track' && kit.trackSide ? [] : kit.stockSide || []),
@@ -212,10 +215,13 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
           ...(mirrors ? [] : kit.stockMirrors || []),
         ],
         '',
+        'stock',
       ],
     ];
     // Holes in the body (the S13's exhaust openings) go through the kit too.
     const cuts = shape.id === MY_S13.id ? MY_S13.parts.filter((q) => q.cut) : [];
+    // (the NSX's bonnet is shaped by a cut too; its kit's bonnet has it done already)
+    const stockCuts = shape.id === NSX_BODY.id ? NSX_BODY.parts.filter((q) => q.cut) : cuts;
     let tag = null; // (the pop-ups are tagged, so the pop-up button can take them off)
     const mesh = (list, mat, white) => {
       const pos = [];
@@ -269,7 +275,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
           g.add(m);
         }
       }
-      const polys = designPolys({ parts: [...parts.filter((q) => !q.carbon), ...cuts] });
+      const polys = designPolys({ parts: [...parts.filter((q) => !q.carbon), ...(kind === 'stock' ? stockCuts : cuts)] });
       // Its own colour: the body paint, recoloured.
       let mat = paintMat;
       if (color) {
