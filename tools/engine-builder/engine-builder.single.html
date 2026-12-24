@@ -446,19 +446,6 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
-// The M20's voice as it was before it lost its air (2026-12): the M52, built on it, keeps it.
-const M20_AIR = { width: [36, 10], sizzle: 1.4, idleNoise: 1, rasp: [1200, 0.15, 1.0], rumble: [260, 0.06, 1.0],
-  flowRoar: 1, intakeRoar: 1, room: 1, diffuse: 1 };
-
-// BMW M52B28 2.8 straight-six (E36 328i): the M20's voice, smoother: a twin-cam 24-valve six with
-// evenly matched cylinders, a steady 700 rpm idle, a deeper body and a cleaner, silkier top end.
-ENGINES.m52 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
-  cylGain: [1.0, 0.95, 1.04, 0.97, 1.02, 0.94], cylTiming: [0, 0.8, -0.5, 1, -0.3, 0.5],
-  idleRpm: 700, redline: 6500, crankFlare: 1350,
-  jitter: 0.05, idleJitter: 0.05, lope: [0.004, 0.002],
-  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
-  sizzle: 0.9, body: [105, 4.5], drone: [220, 1.5], itb: null,
-  zing: { harmonics: [[1, 0.6], [2, 0.5], [3, 0.3]], level: 0.12, from: 3500, to: 6500 } };
 
 // BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
 // VANOS, a throttle body per cylinder and a 6-into-2-into-1 header: evenly matched cylinders, a steady
@@ -487,6 +474,19 @@ ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50 straight-six (E36 M3)',
   // not airy: the clip is mostly engine note, so very little rush of air through the pipes and intake
   flowRoar: 0.2, intakeRoar: 0.1, rumble: [260, 0.06, 0.25], room: 0.5, diffuse: 0.4,
   level: 1.25 };
+
+// BMW M52B28 2.8 straight-six (E36 328i): the S50's clean, low-air voice made a street six. Single
+// VANOS, one throttle and a quieter muffler: a steady 700 rpm idle, a deeper body, smoother cylinders
+// and a softer howl, revving to 6,500.
+ENGINES.m52 = { ...ENGINES.s50, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
+  cylGain: [1.02, 0.95, 1.04, 0.97, 1.01, 0.94], cylTiming: [0, 1, -0.6, 1.2, -0.4, 0.6],
+  idleRpm: 700, redline: 6500, crankFlare: 1350,
+  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
+  muff: [420, 800, 0.1, 1500, 1500], body: [105, 4.5], drone: [220, 1.5], itb: null,
+  zing: { harmonics: [[1, 0.5], [2, 0.6], [3, 0.2]], level: 0.11, from: 3500, to: 6500, coast: 0.05 },
+  orderEq: ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 5, 4, 3500, 5500, 0, 0, 'load'] : o)), // a softer 2nd harmonic, in sooner
+  rpmDb: [[700, -3.5], [2000, -1], [4000, 0]], // a quiet street idle
+  rasp: [1300, 0.12, 0.25] };
 
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
