@@ -4,6 +4,7 @@ import { MY_M3 } from './builder/myM3.js';
 import { MY_S13 } from './builder/myS13.js';
 import { MY_RX7 } from './builder/myRx7.js';
 import { F355_BODY } from './builder/f355Popups.js';
+import { NSX_BODY } from './builder/nsxPopups.js';
 import { MY_E36M3 } from './builder/myE36M3.js';
 import { MY_E36 } from './builder/myE36.js';
 import { MY_CIVIC } from './builder/myCivic.js';
@@ -520,7 +521,70 @@ const E36M3 = {
   sound: 's50', // the S50's own sound, matched to a clip of a real E36 M3
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36m3: E36M3, s13: S13, rx7: RX7, f355: F355 };
+// Honda NSX (NA1, 1990-91, Japanese spec, five-speed): C30A 3.0 L V6 with VTEC, 280 PS (276 hp) at
+// 7,300 rpm and 294 N m at 5,400, an 8,000 rpm redline; mid-engined, aluminium, 1,350 kg. (Honda's
+// own launch figures: honda.co.jp factbook, September 1990.)
+const NSX = {
+  ...E30,
+  id: 'nsx',
+  shape: NSX_BODY.id,
+  design: NSX_BODY, // the body you built (its pop-up headlamps are a part of their own: render/aero.js)
+  name: '1991 Honda NSX',
+  blurb: 'An all-aluminium, mid-engined Honda with a 3.0 L C30A V6: 276 hp at 7,300 rpm, VTEC and an 8,000 rpm redline. Light and balanced.',
+  tuneDefaults: { diff: 'lsd', rim: 16, profile: 50, wheel: 'nsx' }, // its own five-spokes
+  mass: 1425, // with driver and fuel
+  springs: [32000, 38000], // N/m per wheel, front / rear: about 1.7 Hz: firm but supple
+  arbScale: [1.2, 0.4],
+  halfExtents: { x: 0.8, y: 0.3, z: 1.95 },
+  centerOfMass: { x: 0, y: -0.22, z: -0.04 }, // engine behind you: 42:58
+  inertia: { x: 1550, y: 2050, z: 440 },
+  dragArea: 0.57, // Cd 0.32 x 1.78 m2
+  wheelbase: 2.28,
+  trackFront: 1.35,
+  trackRear: 1.37,
+  frontAxleZ: 1.28,
+  rearAxleZ: -1.0,
+  wheelRadius: 0.311, // 16s
+  wheelWidth: 0.215,
+  maxSteer: (34 * Math.PI) / 180,
+  engine: {
+    idleRpm: 845, // settles about 45 below: an 800 rpm idle
+    idleMaxThrottle: 0.25,
+    redline: 8000,
+    limiterRpm: 8100,
+    limiterResumeRpm: 7850,
+    stallRpm: 480,
+    inertia: 0.14, // titanium rods: quick to rev
+    // rpm -> N m at full throttle (294 at 5,400, 280 PS at 7,300; the high cam comes in at 5,800)
+    torqueCurve: [
+      [0, 140],
+      [800, 185],
+      [1500, 225],
+      [2500, 252],
+      [3500, 270],
+      [4500, 284],
+      [5400, 294],
+      [6200, 288],
+      [7000, 276],
+      [7300, 269],
+      [8000, 238],
+      [8500, 195],
+    ],
+    frictionTorque: 21,
+    frictionPerRpm: 0.007,
+  },
+  gears: [3.071, 1.952, 1.4, 1.033, 0.771],
+  reverse: 3.186,
+  finalDrive: 4.062,
+  clutchTorque: 420,
+  brakeTorqueFront: 2300,
+  brakeTorqueRear: 1300,
+  paint: 0xb80f18, // red, as built
+  engineName: 'C30A',
+  sound: 'c30a',
+};
+
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36m3: E36M3, s13: S13, rx7: RX7, nsx: NSX, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -1045,7 +1109,7 @@ export const intakesFor = (car = CAR) =>
 
 // ---- Bore: a big-bore build, one litre bigger ----
 // Litres of the engine that's fitted (its own, or the swap's).
-const LITRES = { m20: 2.5, s14: 2.3, b16: 1.6, m52: 2.8, s50: 3.0, sr20: 2.0, rotary13b: 1.3, f129: 3.5 };
+const LITRES = { m20: 2.5, s14: 2.3, b16: 1.6, m52: 2.8, s50: 3.0, sr20: 2.0, rotary13b: 1.3, f129: 3.5, c30a: 3.0 };
 export const litresOf = (car = CAR) => parseFloat(ENGINE_SWAPS[car.swap]?.displacement) || LITRES[car.sound] || 2.5;
 export const boresFor = (car = CAR) => {
   const l = litresOf(car);
@@ -1231,6 +1295,7 @@ export const WHEELS = {
   e88: { name: 'BBS E88', blurb: 'Two-piece forged mesh: twenty Y spokes in a deep, polished stepped lip. The motorsport classic.', face: '#c9cbce', lip: '#e2e4e8', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/e88_silver.png', colors: { silver: 'wheels/e88_silver.png', gold: 'wheels/e88_gold.png', bronze: 'wheels/e88_bronze.png', black: 'wheels/e88_black.png' } },
   rpf1: { name: 'Enkei RPF1', blurb: 'Six pairs of twin spokes in silver. Light, cheap, and on every time-attack car.', face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'six', image: 'wheels/rpf1.png', colors: { silver: 'wheels/rpf1_silver.png', gunmetal: 'wheels/rpf1_gunmetal.png', gold: 'wheels/rpf1_gold.png', bronze: 'wheels/rpf1_bronze.png' } },
   f355: { name: 'F355 five-spoke', blurb: "The F355's own 18-inch five-spoke alloys: wide, curving spokes round a flat centre. Silver from the factory, or white or black.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/f355.png', colors: { silver: 'wheels/f355_silver.png', white: 'wheels/f355_white.png', black: 'wheels/f355_black.png' } },
+  nsx: { name: 'NSX five-spoke', blurb: "The NSX's own forged five-spoke alloys: broad, flat silver spokes round a plain cap.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/nsx_silver.png', colors: { silver: 'wheels/nsx_silver.png' } },
   mdouble: { name: 'M double-spoke', blurb: "The E36 M3's own Motorsport alloys: ten slim twin spokes round a wide flat centre with a roundel cap.", face: '#b9bbc0', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/mdouble_silver.png', colors: { silver: 'wheels/mdouble_silver.png' } },
   mds2: { name: 'M double-spoke II', blurb: "Five split spokes from a wide, dished Motorsport centre: the later E36 M3 wheel.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mds2_silver.png', colors: { silver: 'wheels/mds2_silver.png' } },
   mstar: { name: 'Throwing Stars', blurb: "Five hooked blades that look like they are spinning when parked, in a polished lip.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mstar_silver.png', colors: { silver: 'wheels/mstar_silver.png' } },
@@ -1256,6 +1321,7 @@ export function wheelsFor(carId) {
     if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
     if (E36_ONLY_WHEELS.includes(id) && !isE36(carId)) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
+    if (id === 'nsx' && carId !== 'nsx') continue; // (its factory rims)
     out[id] = { ...w, ...(WHEEL_NAMES[carId]?.[id] || {}) };
   }
   return out;

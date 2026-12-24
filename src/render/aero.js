@@ -17,6 +17,7 @@ import { E36M3_KIT } from './kitE36M3.js';
 import { MY_E36M3 } from '../builder/myE36M3.js';
 import { MY_RX7 } from '../builder/myRx7.js';
 import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
+import { NSX_BODY, NSX_POPUPS } from '../builder/nsxPopups.js';
 
 // Downforce each part makes at 100 mph (lb), and how efficient it is (lift / drag).
 // (Twice what a real part of this kind makes, so it's felt at touge speeds; the drag is what
@@ -62,6 +63,8 @@ const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY
   // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
   [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
+  // The NSX's fold the same way, 21 degrees, until the lid lies along the bonnet.
+  [NSX_BODY.id]: { stockLights: NSX_POPUPS, hinge: { y: 0.625, z: 1.714, angle: 0.368, drop: -0.006 } },
 };
 export const kitParts = (carId) =>
   carId === 'e30' ? ['front', 'side', 'rear'] : carId === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr'] : carId === 'e36' ? ['touring'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : [];

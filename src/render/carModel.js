@@ -867,7 +867,7 @@ export class CarModel {
     this.plateTex = new THREE.CanvasTexture(this.plateCanvas);
     this.plateTex.colorSpace = THREE.SRGBColorSpace;
     this.plateTex.anisotropy = 4;
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.22), new THREE.MeshLambertMaterial({ map: this.plateTex }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(shape.plate.w || 0.44, (shape.plate.w || 0.44) / 2), new THREE.MeshLambertMaterial({ map: this.plateTex }));
     plate.position.set(0, shape.plate.y, shape.plate.z);
     plate.rotation.y = Math.PI;
     body.add(plate);

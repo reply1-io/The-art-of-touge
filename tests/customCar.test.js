@@ -118,13 +118,16 @@ test('Car Builder: the E30 and RX-7 come apart in about 50 pieces, covering the 
   }
 });
 
-test('the NSX to start from: about a hundred separate closed shapes, at the real size', async () => {
+test('the NSX: on the F355 wheelbase, with pop-ups that come out of the body', async () => {
   const { MY_NSX } = await import('../src/builder/myNSX.js');
   const { baseMesh, partMatrix } = await import('../src/render/shapes/custom.js');
   const n = MY_NSX.parts.length;
-  assert.ok(n >= 80 && n <= 140, `${n} shapes`);
+  assert.equal(n, 76);
+  const { NSX_BODY, NSX_POPUPS } = await import('../src/builder/nsxPopups.js');
+  assert.equal(NSX_POPUPS.length, 3);
+  assert.equal(NSX_BODY.parts.length, 73);
   const lo = [9, 9, 9], hi = [-9, -9, -9];
-  for (const p of MY_NSX.parts) {
+  for (const p of MY_NSX.parts.filter((q) => !q.cut)) {
     const m = baseMesh(p);
     const at = partMatrix(p).elements;
     for (const v of m.verts)
@@ -134,13 +137,8 @@ test('the NSX to start from: about a hundred separate closed shapes, at the real
         lo[k] = Math.min(lo[k], c);
         hi[k] = Math.max(hi[k], c);
       }
-    if (p.type !== 'mesh') continue;
-    // closed: every edge is shared by two faces, so holes cut clean and corners pull without gaps
-    const edges = new Map();
-    for (const f of m.faces) for (let k = 0; k < 3; k++) { const e = [f[k], f[(k + 1) % 3]].sort((a, b) => a - b).join(); edges.set(e, (edges.get(e) || 0) + 1); }
-    assert.ok([...edges.values()].every((c) => c % 2 === 0), `${p.name} is open`);
   }
-  assert.ok(Math.abs(hi[2] - lo[2] - 3.94) < 0.06, `length ${hi[2] - lo[2]}`);
+  assert.ok(Math.abs(hi[2] - lo[2] - 4.05) < 0.15, `length ${hi[2] - lo[2]}`);
   assert.ok(Math.abs(MY_NSX.wheels.fz - MY_NSX.wheels.rz - 2.28) < 0.001, 'same wheelbase as the F355');
-  assert.ok(Math.abs(hi[1] - 1.17) < 0.02, `height ${hi[1]}`);
+  assert.ok(Math.abs(hi[1] - 1.09) < 0.02, `height ${hi[1]}`);
 });

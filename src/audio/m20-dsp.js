@@ -429,6 +429,24 @@ ENGINES.f129 = { ...ENGINES.m20, label: 'Ferrari F129 3.5 V8 (F355, flat-plane)'
   room: 0.3, diffuse: 0.5,                   // less of the outdoor room: its fixed comb rang like a whistle behind the engine
   level: 0.6 };
 
+// Honda C30A 3.0 V6 (NSX): a 90-degree V6 with split crankpins, so it fires evenly every 120 deg
+// (1-4-2-5-3-6), but the banks take turns: each one fires every 240 deg, which puts the bank note
+// (half the firing note) and 1.5x it under everything: the V6's hollow growl, where a straight-six
+// is smooth. Short, equal headers into one wide muffler; titanium rods, so it revs to 8,000. At 5,800
+// VTEC brings in the high cam: the note hardens and the intake behind your head starts to howl.
+ENGINES.c30a = { ...ENGINES.s54, label: 'Honda C30A 3.0 V6 (NSX, VTEC)',
+  firing: [1, 4, 2, 5, 3, 6],
+  cylGain: [1.12, 0.9, 1.08, 0.88, 1.1, 0.92], cylTiming: [1.6, -1.4, 1.2, -1.6, 1.4, -1.2], // the banks differ
+  idleRpm: 800, redline: 8000, crankFlare: 1600, starterRatio: 12,
+  header: [0.0013, 0.0017], pipe: [2.5, 2.6], pipeRefl: 0.44,
+  width: [27, 8], muff: [450, 1050, 0.13, 1800, 2000], body: [135, 4], drone: [250, 1.5], mid: [820, 2],
+  vtec: { ...ENGINES.k20.vtec, on: 5800, off: 5500, level: 0.7, rasp: 0.8, roar: 0.6, intake: 1.2 },
+  zing: { harmonics: [[1, 0.6], [1.5, 0.4], [2, 0.7], [3, 0.3]], level: 0.18, from: 4200, to: 7800, coast: 0.05 },
+  orderEq: [[0.5, 5, 3, 1300, 2600, 0, 0, 'load'], [1.5, 5, 4, 1500, 3000, 0, 0, 'load'], [2, 5, 4, 4000, 6000, 0, 0, 'load'],
+    [2.5, 4, 5, 1500, 3500, 0, 0, 'load'], [3, 3, 5, 4500, 7000, 0, 0, 'load']],
+  rpmEq: [[1300, 0.9, 3, 4500, 8000]], eq: null, itb: null,
+  rasp: [1700, 0.13, 0.55], intake: [620, 0.1, 0.12], pitch: 1, level: 0.7 };
+
 // ---- ITBs heard on their own (set({ intake: 'itb', solo: 'itb' })): the six is the M20 with the
 // standard ITB voice; the four is a high-revving inline-four on open trumpets. It fires every 180
 // degrees, so each trumpet's gulp ends as the next begins: short, separate gulps with hard edges,
