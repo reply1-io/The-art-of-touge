@@ -660,7 +660,7 @@ export const ENGINE_SWAPS = {
     redline: 8000,
     kg: 215,
     blurb: 'The E46 M3\'s six: a throttle body per cylinder and an 8,000 rpm redline. Hard, metallic and raspy, and it screams to the top.',
-    sound: 's54', // the S50's clean voice, sharper and higher-revving: the E46 M3 rasp and scream
+    sound: 's54', // matched to clips of a real S54: uneven and raspy, revving to 8,000
     engine: {
       idleRpm: 895, // settles about 45 below: an 850 rpm idle
       idleMaxThrottle: 0.25,
