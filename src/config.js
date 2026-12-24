@@ -668,7 +668,7 @@ export const ENGINE_SWAPS = {
       limiterRpm: 8050,
       limiterResumeRpm: 7800,
       stallRpm: 450,
-      inertia: 0.16, // a light, quick-revving crank
+      inertia: 0.11, // a light, very quick-revving crank (lighter than the S50's)
       // rpm -> N m at full throttle (S54B32: 343 PS at 7,900, 365 N m at 4,900)
       torqueCurve: [
         [0, 150],

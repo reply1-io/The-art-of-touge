@@ -291,11 +291,11 @@ const CARS = {
   },
   s54: {
     eyebrow: 'E46 M3 · S54B32 3.2 straight-six · 343 PS', title: 'S54 Engine Sound',
-    intro: 'No recordings are used, but it is matched to clips of a real S54 being blipped to about 5,800 rpm. A throttle body per cylinder and a quick crank that revs to 8,000: hard, raspy and a little rough, with valvetrain clatter on top. Press Start, then hold the gas.',
+    intro: 'No recordings are used, but it is matched to clips of a real S54 being blipped. A throttle body per cylinder and a light crank that spins up fast to 8,000: a high, bright note, raspy and a little rough. Press Start, then hold the gas.',
     bankA: 'Cylinders 1-3', bankB: 'Cylinders 4-6',
     noteH: 'Why it rasps',
-    noteP: 'A six fires every 120°, so the main pitch is rpm ÷ 20 (43 Hz at idle, 400 Hz at the limiter). On the clips the rasp is the in-between notes: the cylinders breathe and fire quite unevenly, so there is a lot around the firing note and little of its 2nd harmonic (the S50\'s smooth howl). The synth follows most of those notes within about 3-8 dB.',
-    peakNm: 365, peakRpm: 4900, spread: 6000, mass: 1570, freeRev: 12000,
+    noteP: 'A six fires every 120°, so the firing note is rpm ÷ 20 (43 Hz at idle, 400 Hz at the limiter), but on the clips the note an octave above it leads, with the 3rd harmonic and the notes either side close behind: that is why it sounds higher than the S50 at the same revs. The synth follows those within about 3 dB.',
+    peakNm: 365, peakRpm: 4900, spread: 6000, mass: 1570, freeRev: 17000, decay: 1.0, // revs up and drops back quicker than the S50
   },
   k20: {
     eyebrow: 'Honda K20A · 2.0 inline-four, i-VTEC · 220 hp', title: 'K20 Engine Sound',
