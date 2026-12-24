@@ -3,6 +3,7 @@ import { MY_S13 } from './myS13.js';
 import { MY_CIVIC } from './myCivic.js';
 import { MY_RX7 } from './myRx7.js';
 import { MY_F355 } from './myF355.js';
+import { MY_NSX } from './myNSX.js';
 import { MY_E36M3 } from './myE36M3.js';
 import { MY_E36 } from './myE36.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
@@ -35,6 +36,7 @@ function blank(start = 'e30') {
   // (with its stock bumpers, which the game keeps with the kit so the custom ones can swap in)
   if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's own FC RX-7 body, as it ships.
+  if (start === 'nsx') return { ...structuredClone(MY_NSX), id: newId(), name: 'NSX' };
   if (start === 'e36m3') return { ...structuredClone(MY_E36M3), id: newId(), name: 'E36 M3 kit' };
   if (start === 'e36') return { ...structuredClone(MY_E36), id: newId(), name: '328i kit' };
   if (start === 'f355') return { ...structuredClone(MY_F355), id: newId(), name: 'F355 kit' };
@@ -373,7 +375,7 @@ function fmt(v) {
 
 function renderPanel() {
   const part = design.parts[selected];
-  const kinds = { mesh: 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', arch: 'Over fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
+  const kinds = { mesh: part.name || 'Cut shape', box: 'Box', wedge: 'Wedge', taper: 'Taper', pyramid: 'Pyramid', fender: 'Fender', arch: 'Over fender', cyl: 'Cylinder', ball: 'Ball', sketch: 'Sketched shape', stock: `${STOCK_NAMES[part.model] || 'Body'}` };
   $('pname').textContent = pieceName(part) || kinds[part.type] || 'Shape';
   $('b-split').style.display = part.type === 'stock' && part.piece == null ? '' : 'none';
   $('b-hole').style.display = part.type === 'stock' ? 'none' : '';
@@ -2300,7 +2302,7 @@ $('b-cars').onclick = () => {
   };
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="e36">1995 BMW 328i</button><button type="button" data-start="e36m3">1995 BMW M3</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
+      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="e36">1995 BMW 328i</button><button type="button" data-start="e36m3">1995 BMW M3</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="nsx">1991 HONDA NSX</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
         switchTo(blank(s.dataset.start));
