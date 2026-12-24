@@ -1127,6 +1127,7 @@ export const WHEELS = {
   mdouble: { name: 'M double-spoke', blurb: "The E36 M3's own Motorsport alloys: ten slim twin spokes round a wide flat centre with a roundel cap.", face: '#b9bbc0', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/mdouble_silver.png', colors: { silver: 'wheels/mdouble_silver.png' } },
   mds2: { name: 'M double-spoke II', blurb: "Five split spokes from a wide, dished Motorsport centre: the later E36 M3 wheel.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mds2_silver.png', colors: { silver: 'wheels/mds2_silver.png' } },
   mstar: { name: 'Throwing Stars', blurb: "Five hooked blades that look like they are spinning when parked, in a polished lip.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mstar_silver.png', colors: { silver: 'wheels/mstar_silver.png' } },
+  touring: { name: 'Super Touring BBS', blurb: "The E36 Super Touring car's white centre-lock BBS mesh, with a deep lip.", face: '#eceef0', lip: '#eceef0', dish: '#1a1b1c', spokes: 'mesh', image: 'wheels/touring_white.png', colors: { white: 'wheels/touring_white.png' } },
   mcontour: { name: 'M Contour', blurb: "Five broad, smooth spokes with rounded windows between them.", face: '#c9cbce', lip: '#c9cbce', dish: '#1a1b1c', spokes: 'te37', image: 'wheels/mcontour_silver.png', colors: { silver: 'wheels/mcontour_silver.png' } },
   te37: { name: 'TE37', blurb: 'Six wide, flat forged spokes in bronze. Light, stiff, legendary.', face: '#8d7a55', lip: '#8d7a55', dish: '#1e160d', spokes: 'te37', image: 'wheels/te37.png', colors: { bronze: 'wheels/te37_bronze.png', gold: 'wheels/te37_gold.png', gunmetal: 'wheels/te37_gunmetal.png', silver: 'wheels/te37_silver.png' } },
 };
@@ -1134,7 +1135,7 @@ export const WHEELS = {
 // Wheels only the E30s get (their factory rims), and wheels with another name on some cars:
 // on the S13 the eight-hole alloys are its own factory Silvia K's wheels.
 const E30_ONLY_WHEELS = ['bbs', 'bottlecap']; // (and the 328i comes on Style 5s)
-const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour'];
+const E36_ONLY_WHEELS = ['mdouble', 'mds2', 'mstar', 'mcontour', 'touring'];
 const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },

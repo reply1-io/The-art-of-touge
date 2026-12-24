@@ -114,7 +114,7 @@ export function loadTuning() {
   if (t?.seats === 'bucket') t.seats = 'stock';
   const out = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}), ...(t || {}) };
   // Cars with their own flared body (the E30 M3) take no bolt-on widebody.
-  if (BASE_CAR.noWidebody) out.widebody = false;
+  if (BASE_CAR.noWidebody && out.widebody !== 'gtr') out.widebody = false;
   // The custom bumpers moved into the Front and Rear rows.
   if (out.frontBumper === 'custom') out.frontLip = 'custom';
   if (out.rearBumper === 'custom') out.diffuser = 'custom';
@@ -127,7 +127,7 @@ export function loadTuning() {
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
-  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
   // The time attack parts are gone from the shop (each car gets its own kit instead).
   if (out.frontLip === 'splitter') out.frontLip = 'none';
   if (out.sideSkirts === true) out.sideSkirts = false;
@@ -139,6 +139,9 @@ export function loadTuning() {
   if (out.hood === 'custom' && !kit.includes('hood')) out.hood = 'stock';
   if (out.wing === 'custom' && !kit.includes('wing')) out.wing = 'none';
   if (out.mirrors === 'custom' && !kit.includes('mirrors')) out.mirrors = 'stock';
+  if (!kit.includes('gtr')) {
+    for (const [k, none] of [['frontLip', 'none'], ['sideSkirts', false], ['diffuser', false], ['widebody', false], ['wing', 'none']]) if (out[k] === 'gtr') out[k] = none;
+  }
   if (!kit.includes('touring')) {
     if (out.frontLip === 'touring') out.frontLip = 'none';
     if (out.wing === 'touring') out.wing = 'none';
