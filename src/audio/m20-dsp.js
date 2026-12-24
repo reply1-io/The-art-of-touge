@@ -314,9 +314,10 @@ ENGINES.s54 = { ...ENGINES.s50, label: 'BMW S54B32 3.2 straight-six (E46 M3)',
   rpmEq: [[1800, 1.0, 3, 4500, 8000]],      // the rasp comes forward up top
   // tin-can rasp: a thin, metallic ring at fixed frequencies (the same at all revs, so the note and
   // pitch stay where they were) and a stronger rasp riding on every firing
-  eq: [[2300, 5, 4.5], [3400, 6, 4.5], [4700, 6, 3.5]],
-  rasp: [2100, 0.15, 0.9],
-  level: 1.2 };
+  eq: [[1750, 6, 3], [2300, 6, 7], [3400, 7, 7], [4700, 7, 5.5]],
+  rasp: [2100, 0.15, 1.4],
+  pitch: 0.95, // a touch under true-to-rpm: just under a semitone lower
+  level: 1.3 };
 
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
