@@ -1,6 +1,6 @@
-// Builds the Car Builder's NA1 NSX the way the hand-made cars in the garage are built: big flat
-// slabs meeting at hard creases, one bevel along the shoulder, flat glass, straight pillars, and
-// plain boxes and wedges for the small stuff. The corner points were measured off photos of a real
+// Builds the Car Builder's NA1 NSX the way the hand-made cars in the garage are built: a brick.
+// Square front and back, straight parallel sides, big flat slabs, one straight bevel along the
+// shoulder, flat glass, and plain boxes for nearly everything else. The corner points were measured off photos of a real
 // 1991 car.      node tools/make-nsx.mjs        writes src/builder/myNSX.js
 // Metres: x left, y up from the ground, z forward from midway between the axles.
 import { writeFileSync } from 'node:fs';
@@ -45,160 +45,130 @@ function bar(name, a, b, w, h, up, mat) {
   box(name, 'box', mix(a, b, 0.5), [w, h, len], [e.x, e.y, e.z].map((v) => +((v * 180) / Math.PI).toFixed(2)), mat);
 }
 
-// ---------- The two lines that make the car: the shoulder crease, and the edge above it ----------
-const S = { nose: [0.798, 0.6, 1.76], fw: [0.888, 0.748, 1.262], df: [0.888, 0.74, 0.785], db: [0.888, 0.752, -0.54], rw: [0.9, 0.762, -1.262], tail: [0.822, 0.715, -2.018] };
-const T = { nose: [0.655, 0.67, 1.76], fw: [0.695, 0.802, 1.262], df: [0.715, 0.797, 0.785], db: [0.712, 0.863, -0.54], rw: [0.655, 0.895, -1.262], tail: [0.628, 0.914, -2.095] };
-const bevel = (name, a, b) => slab(name, [S[a], T[a], T[b], S[b]], 'paint', [1, 1, 0], { t: 0.05 });
-bevel('Front fender, top front', 'nose', 'fw');
-bevel('Front fender, top back', 'fw', 'df');
-bevel('Door, top', 'df', 'db');
-bevel('Rear fender, top front', 'db', 'rw');
-bevel('Rear fender, top back', 'rw', 'tail');
+// ---------- The lines that make the car: straight ones, the same distance out all the way along ----------
+const X = 0.878, XT = 0.75; // the flat side, and the edge of the flat top
+const ZF = 2.1; // the flat front
+const topY = [[ZF, 0.535], [1.97, 0.61], [1.36, 0.778], [0.9, 0.802], [-0.54, 0.865], [-1.27, 0.898], [-2.13, 0.915]];
+const sideY = [[ZF, 0.512], [1.97, 0.555], [1.36, 0.742], [0.9, 0.745], [-0.54, 0.76], [-1.27, 0.765], [-2.13, 0.765]];
+const on = (pts, z) => { let k = 0; while (k < pts.length - 2 && z < pts[k + 1][0]) k++; const [a, b] = [pts[k], pts[k + 1]]; return lerp(a[1], b[1], (a[0] - z) / (a[0] - b[0])); };
+const T = (z, x = XT, k = 0) => [x, on(topY, z) + k, z], S = (z) => [X, on(sideY, z), z];
+const bevel = (name, a, b) => slab(name, [S(a), T(a), T(b), S(b)], 'paint', [1, 1, 0], { t: 0.05 });
+bevel('Nose, corner', ZF, 1.97);
+bevel('Front fender, top front', 1.97, 1.36);
+bevel('Front fender, top back', 1.36, 0.83);
+bevel('Door, top', 0.83, -0.54);
+bevel('Rear fender, top front', -0.54, -1.27);
+bevel('Rear fender, top back', -1.27, -2.13);
 
 // ---------- Sides: flat slabs, thick enough that the wheel arches look cut out of a block ----------
-const xSide = (z) => (z > 1.262 ? lerp(0.888, 0.798, (z - 1.262) / 0.498) : z > -0.54 ? 0.888 : z > -1.262 ? lerp(0.888, 0.9, (-0.54 - z) / 0.722) : lerp(0.9, 0.822, (-1.262 - z) / 0.756));
-const wall = (name, zy, mat = 'paint', t = 0.2) => slab(name, zy.map(([z, y]) => [xSide(z), y, z]), mat, L, { d: [-t, 0, 0] });
-const tuck = (y) => 0.034 * Math.max(0, (0.42 - y) / 0.23); // below the crease the side leans in
-const low = (name, zy, t = 0.2) => slab(name, zy.map(([z, y]) => [xSide(z) - tuck(y), y, z]), 'paint', L, { d: [-t, 0, 0] });
+const wall = (name, zy, mat = 'paint', t = 0.2) => slab(name, zy.map(([z, y]) => [X, y, z]), mat, L, { d: [-t, 0, 0] });
 const arch = (zc, hw, y0, h, a0, a1, n = 6) => Array.from({ length: n + 1 }, (_, k) => { const a = (lerp(a0, a1, k / n) * Math.PI) / 180; return [zc + hw * Math.cos(a), y0 + h * Math.sin(a)]; });
-const FA = [1.262, 0.348, 0.4, 0.322], RA = [-1.262, 0.357, 0.4, 0.33], g = 0.003;
-wall('Front fender, front', [[1.262, 0.748], [1.76, 0.6], [1.735, 0.405], ...arch(...FA, 0, 90)]);
-wall('Front fender, back', [[1.262, 0.748], ...arch(...FA, 90, 176), [0.914, 0.42], [0.845 + g, 0.42], [0.845 + g, 0.6], [0.785 + g, 0.74]]);
-low('Front fender, bottom', [[0.914, 0.42], [0.845 + g, 0.42], [0.812 + g, 0.28], [0.812 + g, 0.19], [0.905, 0.19]]);
-wall('Door', [[0.785 - g, 0.74], [0.845 - g, 0.6], [0.845 - g, 0.42], [-0.415 + g, 0.42], [-0.525 + g, 0.64], [-0.54 + g, 0.752]]);
-low('Door, bottom', [[0.845 - g, 0.42], [0.812 - g, 0.283], [-0.29 + g, 0.283], [-0.415 + g, 0.42]]);
-low('Side sill', [[0.812, 0.278], [0.812, 0.19], [-0.905, 0.19], [-0.905, 0.278]]);
-low('Rear fender, bottom front', [[-0.415 - g, 0.42], [-0.29 - g, 0.281], [-0.905, 0.281], [-0.912, 0.42]]);
-wall('Rear fender, front', [[-0.54, 0.762], [-1.262, 0.762], ...arch(...RA, 90, 4), [-0.905, 0.423], [-0.66, 0.423], [-0.748, 0.672], [-0.53, 0.672]].map(([z, y]) => [z, z === -0.54 ? 0.752 : y]));
-wall('Rear fender, back', [[-1.262, 0.762], [-2.018, 0.715], [-2.018, 0.62], [-1.93, 0.6], [-1.93, 0.365], [-1.617, 0.365], ...arch(...RA, 180, 90)]);
-low('Rear fender, bottom back', [[-1.617, 0.362], [-1.93, 0.362], [-1.86, 0.25], [-1.6, 0.25]]);
-// the intake: the side dives in behind the door
-slab('Side intake, ramp', [[0.884, 0.672, -0.528], [0.79, 0.672, -0.735], [0.79, 0.423, -0.65], [0.884, 0.423, -0.42]], 'paint', L, { t: 0.03 });
-slab('Side intake, hole', [[0.878, 0.672, -0.745], [0.79, 0.672, -0.7], [0.79, 0.423, -0.615], [0.878, 0.423, -0.657]], 'black', [1, 0, 1], { t: 0.02 });
-for (let k = 0; k < 3; k++) box(`Side intake, slat ${k + 1}`, 'box', [0.84, 0.61 - 0.06 * k, -0.695 + 0.021 * k], [0.09, 0.012, 0.03], [0, 27, 0], 'trim');
-{ // fuel door and the little side light
-  const on = (t, w) => mix(mix(S.db, S.rw, t), mix(T.db, T.rw, t), w);
-  slab('Fuel door', [on(0.32, 0.12), on(0.57, 0.12), on(0.57, 0.66), on(0.32, 0.66)].map((p) => add(p, [0.004, 0.006, 0])), 'paint', [1, 1, 0], { t: 0.012 });
-}
-box('Side light', 'box', [0.889, 0.655, 0.93], [0.012, 0.026, 0.056], [0, 0, 0], 'head');
-box('Door lock', 'box', [0.889, 0.735, -0.44], [0.012, 0.016, 0.016], [0, 0, 0], 'chrome');
+const FA = [1.262, 0.35, 0.4, 0.315], RA = [-1.262, 0.358, 0.4, 0.33], g = 0.003;
+wall('Front fender', [[1.97, 0.555], [1.36, 0.742], [0.83 + g, on(sideY, 0.83)], [0.83 + g, 0.19], [0.905, 0.19], [0.913, 0.4], ...arch(...FA, 176, 4, 11), [1.612, 0.42], [1.97, 0.42]]);
+wall('Door', [[0.83 - g, on(sideY, 0.83)], [0.83 - g, 0.285], [-0.42 + g, 0.285], [-0.42 + g, 0.42], [-0.54 + g, 0.68], [-0.54 + g, 0.76]]);
+wall('Rear fender, front', [[-0.54, 0.76], [-1.262, 0.765], ...arch(...RA, 90, 4), [-0.905, 0.285], [-0.42 - g, 0.285], [-0.42 - g, 0.42], [-0.66, 0.42], [-0.755, 0.675], [-0.54, 0.675]]);
+wall('Rear fender, back', [[-1.262, 0.765], [-2.13, 0.765], [-2.13, 0.63], [-1.95, 0.63], [-1.95, 0.25], [-1.6, 0.25], [-1.617, 0.365], ...arch(...RA, 176, 90)]);
+box('Side sill', 'box', [0.79, 0.235, -0.0375], [0.19, 0.092, 1.735], [0, 0, 0], 'paint');
+// the intake: a block cut out of the side
+slab('Side intake, ramp', [[0.874, 0.675, -0.535], [0.79, 0.675, -0.745], [0.79, 0.42, -0.65], [0.874, 0.42, -0.415]], 'paint', L, { t: 0.03 });
+slab('Side intake, hole', [[0.868, 0.675, -0.752], [0.78, 0.675, -0.7], [0.78, 0.42, -0.605], [0.868, 0.42, -0.657]], 'black', [1, 0, 1], { t: 0.02 });
+for (let k = 0; k < 3; k++) box(`Side intake, slat ${k + 1}`, 'box', [0.83, 0.61 - 0.06 * k, -0.7 + 0.022 * k], [0.08, 0.014, 0.03], [0, 27, 0], 'trim');
+{ const at = (z, w) => add(mix(S(z), T(z), w), [0.005, 0.005, 0]); slab('Fuel door', [at(-0.8, 0.15), at(-0.98, 0.15), at(-0.98, 0.8), at(-0.8, 0.8)], 'paint', [1, 1, 0], { t: 0.014 }); }
+box('Side light', 'box', [0.879, 0.655, 0.872], [0.012, 0.028, 0.055], [0, 0, 0], 'head');
+box('Door handle', 'box', [0.879, 0.72, -0.42], [0.014, 0.022, 0.1], [0, 0, 0], 'black');
 
-// ---------- Hood: a flat middle, with a raised block either side for the pop-ups ----------
-const H = { // [z, middle height, x of the dip's edge, x and height of the raised part]
-  back: { c: [0, 0.797, 0.955], v: [0.42, 0.795, 0.905], p: [0.47, 0.803, 0.9] },
-  half: { c: [0, 0.768, 1.33], v: [0.39, 0.766, 1.33], p: [0.445, 0.797, 1.3] },
-  front: { c: [0, 0.627, 1.835], v: [0.335, 0.627, 1.83], p: [0.395, 0.657, 1.815] },
-};
-const Tb = [0.708, 0.8, 0.8]; // where the raised part meets the pillar
-slab('Hood, back', [H.back.c, H.back.v, H.half.v, H.half.c], 'paint', U);
-slab('Hood, front', [H.half.c, H.half.v, H.front.v, H.front.c], 'paint', U);
-slab('Hood, step back', [H.back.v, H.back.p, H.half.p, H.half.v], 'paint', U);
-slab('Hood, step front', [H.half.v, H.half.p, H.front.p, H.front.v], 'paint', U);
-slab('Hood, side back', [H.back.p, Tb, T.fw, H.half.p], 'paint', U);
-const podA = H.half.p, podB = T.fw, podC = T.nose, podD = H.front.p;
-slab('Hood, side front', [podA, podB, podC, podD], 'paint', U);
-const onPod = (u, v, k) => add(mix(mix(podA, podB, u), mix(podD, podC, u), v), [0, k, k * 0.35]);
-slab('Pop-up headlight, gap', [onPod(0.09, 0.5, 0.004), onPod(0.93, 0.5, 0.004), onPod(0.93, 0.94, 0.004), onPod(0.8, 0.995, 0.004), onPod(0.09, 0.995, 0.004)], 'black', U, { t: 0.02 });
-slab('Pop-up headlight', [onPod(0.12, 0.52, 0.01), onPod(0.9, 0.52, 0.01), onPod(0.9, 0.925, 0.01), onPod(0.785, 0.97, 0.01), onPod(0.12, 0.97, 0.01)], 'paint', U, { t: 0.025 });
+// ---------- Hood: flat all the way across, with a flat raised block each side for the pop-ups ----------
+const flat = (name, z0, z1, x0, x1, k = 0, t = 0.04, mat = 'paint', extra = {}) => slab(name, [T(z0, x0, k), T(z0, x1, k), T(z1, x1, k), T(z1, x0, k)], mat, U, { t, ...extra });
+flat('Hood, back', 1.36, 0.9, 0, XT);
+flat('Hood, front', 1.97, 1.36, 0, XT);
+flat('Hood, raised side back', 1.36, 0.9, 0.41, XT - 0.004, 0.016, 0.03);
+flat('Hood, raised side front', 1.955, 1.36, 0.41, XT - 0.004, 0.016, 0.03);
+flat('Pop-up headlight, gap', 1.9, 1.57, 0.448, 0.708, 0.019, 0.02, 'black');
+flat('Pop-up headlight', 1.888, 1.582, 0.46, 0.696, 0.028, 0.03);
 
-// ---------- Nose and front bumper: four straight runs seen from above ----------
-const P = [[0, 2.14], [0.4, 2.075], [0.765, 1.8], [0.826, 1.61]];
-const yN = 0.52;
-const at = (i, x, y, k = 0) => { const [a, b] = [P[i], P[i + 1]], t = (x - a[0]) / (b[0] - a[0]), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [x + (k * (a[1] - b[1])) / l, y, lerp(a[1], b[1], t) + (k * (b[0] - a[0])) / l]; };
-const run = (name, i, xy, mat, k = 0, t = 0.05) => slab(name, xy.map(([x, y]) => at(i, x, y, k)), mat, i < 2 ? F : L, { t });
-slab('Nose, middle', [H.front.c, H.front.v, at(0, 0.36, yN), at(0, 0, yN)], 'paint', [0, 1, 1]);
-slab('Nose, step', [H.front.v, H.front.p, at(1, 0.4, yN), at(0, 0.36, yN)], 'paint', [0, 1, 1]);
-slab('Nose, over the light', [H.front.p, T.nose, at(1, 0.4, yN)], 'paint', [0, 1, 1]);
-slab('Nose, corner', [T.nose, at(1, 0.765, yN), at(1, 0.4, yN)], 'paint', [0.3, 1, 1]);
-slab('Nose, side', [T.nose, S.nose, at(2, 0.765, yN)], 'paint', [1, 1, 0.5]);
-run('Bumper, middle', 0, [[0, yN], [0.4, yN], [0.4, 0.238], [0, 0.238], [0, 0.254], [0.32, 0.254], [0.352, 0.284], [0.352, 0.392], [0.325, 0.42], [0, 0.42]], 'paint', 0, 0.09);
-run('Bumper, corner top', 1, [[0.4, yN], [0.415, yN], [0.415, 0.455], [0.735, 0.455], [0.735, yN], [0.765, yN], [0.765, 0.34], [0.678, 0.34], [0.678, 0.378], [0.42, 0.378], [0.42, 0.34], [0.4, 0.34]], 'paint', 0, 0.07);
-run('Bumper, corner bottom', 1, [[0.4, 0.34], [0.42, 0.34], [0.42, 0.3], [0.678, 0.3], [0.678, 0.34], [0.765, 0.34], [0.765, 0.238], [0.4, 0.238]], 'paint', 0, 0.07);
-slab('Bumper, side top', [at(2, 0.765, yN), S.nose, [xSide(1.735), 0.405, 1.735], at(2, 0.765, 0.405)], 'paint', L);
-slab('Bumper, side', [at(2, 0.765, 0.405), at(2, 0.826, 0.405), at(2, 0.826, 0.238), at(2, 0.765, 0.238)], 'paint', L, { t: 0.12 });
-run('Grille, dark back', 0, [[0, 0.24], [0.37, 0.24], [0.37, 0.43], [0, 0.43]], 'black', -0.07, 0.02);
-run('Grille, bar', 0, [[0, 0.333], [0.36, 0.333], [0.36, 0.347], [0, 0.347]], 'trim', -0.035, 0.02);
-run('Turn signal, dark back', 1, [[0.41, 0.45], [0.74, 0.45], [0.74, yN], [0.41, yN]], 'black', -0.03, 0.02);
-run('Turn signal, inner', 1, [[0.425, 0.462], [0.485, 0.462], [0.485, 0.512], [0.425, 0.512]], 'head', -0.006, 0.03);
-run('Turn signal, amber', 1, [[0.488, 0.462], [0.62, 0.462], [0.62, 0.512], [0.488, 0.512]], 'color', -0.006, 0.03);
-parts.at(-1).color = '#d9771f';
-run('Turn signal, outer', 1, [[0.623, 0.462], [0.72, 0.462], [0.72, 0.512], [0.623, 0.512]], 'head', -0.006, 0.03);
-run('Fog light, dark back', 1, [[0.41, 0.29], [0.69, 0.29], [0.69, 0.385], [0.41, 0.385]], 'black', -0.045, 0.02);
-run('Fog light', 1, [[0.43, 0.306], [0.55, 0.306], [0.55, 0.372], [0.43, 0.372]], 'head', -0.015, 0.03);
-slab('Front lip', [[0, 0.236, 2.15], [0.405, 0.236, 2.085], [0.78, 0.236, 1.806], [0.836, 0.236, 1.612], [0, 0.236, 1.612]], 'black', U, { d: [0, -0.04, 0] });
+// ---------- Nose and front bumper: square, straight across ----------
+flat('Nose', ZF, 1.97, 0, XT);
+// a front piece as a plain box: x from-to, y from-to, how far back its face sits, how thick
+const front = (name, x0, x1, y0, y1, mat, k = 0, t = 0.08, extra = {}) => box(name, 'box', [(x0 + x1) / 2, (y0 + y1) / 2, ZF - k - t / 2], [x1 - x0, y1 - y0, t], [0, 0, 0], mat, extra);
+box('Bumper, across the top', 'box', [0, 0.4425, ZF - 0.04], [X * 2, 0.029, 0.08], [0, 0, 0], 'paint', mid);
+box('Bumper, between the lights', 'box', [0, 0.488, ZF - 0.04], [0.8, 0.064, 0.08], [0, 0, 0], 'paint', mid);
+front('Bumper, beside the light', 0.775, X, 0.456, 0.512, 'paint');
+box('Bumper, across the bottom', 'box', [0, 0.258, ZF - 0.04], [X * 2, 0.04, 0.08], [0, 0, 0], 'paint', mid);
+front('Bumper, post', 0.36, 0.425, 0.277, 0.43, 'paint');
+front('Bumper, outer end', 0.72, X, 0.277, 0.43, 'paint');
+wall('Bumper, side', [[1.97, 0.42], [1.97, 0.555], [ZF, 0.512], [ZF, 0.238], [1.62, 0.238], [1.612, 0.42]], 'paint', 0.12);
+front('Grille, dark back', 0, 0.37, 0.27, 0.435, 'black', 0.07, 0.02);
+front('Grille, bar', 0, 0.362, 0.345, 0.36, 'trim', 0.03, 0.02);
+front('Turn signal, dark back', 0.395, 0.78, 0.45, 0.515, 'black', 0.03, 0.03);
+front('Turn signal, inner', 0.408, 0.478, 0.461, 0.51, 'head', 0.004, 0.03);
+front('Turn signal, amber', 0.482, 0.64, 0.461, 0.51, 'color', 0.004, 0.03, { color: '#d9771f' });
+front('Turn signal, outer', 0.644, 0.768, 0.461, 0.51, 'head', 0.004, 0.03);
+front('Fog light, dark back', 0.42, 0.725, 0.27, 0.435, 'black', 0.05, 0.02);
+front('Fog light', 0.437, 0.578, 0.295, 0.395, 'head', 0.03, 0.03);
+box('Front lip', 'box', [0, 0.217, 1.865], [X * 2 + 0.024, 0.044, 0.5], [0, 0, 0], 'black', mid);
 
 // ---------- Cabin: flat glass between straight bars ----------
-const W = { c: [0, 0.8, 0.955], b: [0.7, 0.803, 0.79], t: [0.492, 1.137, 0.085], tc: [0, 1.156, 0.16] };
-const Q = { t: [0.49, 1.137, -0.375], b: [0.708, 0.862, -0.505], gt: [0.482, 1.137, -0.49], gb: [0.664, 0.875, -0.72], gl: [0.55, 0.893, -1.25] };
-slab('Windshield', [W.c, W.b, W.t, W.tc], 'glass', [0, 1, 1], { t: 0.015 });
-slab('Door window, front', [[0.708, 0.8, 0.77], [0.497, 1.13, 0.08], [0.712, 0.829, 0.08]], 'glass', L, { t: 0.015 });
-slab('Door window, back', [[0.712, 0.829, 0.08], [0.497, 1.13, 0.08], Q.t, Q.b], 'glass', L, { t: 0.015 });
-bar('Windshield pillar', [0.71, 0.795, 0.805], [0.492, 1.147, 0.075], 0.05, 0.03, [1, 0.6, 0.3], 'black');
-bar('Roof edge', [0.489, 1.145, 0.085], [0.485, 1.142, -0.49], 0.05, 0.03, [0.4, 1, 0], 'black');
-slab('Roof', [[0, 1.17, 0.165], [0.485, 1.156, 0.085], [0.48, 1.152, -0.49], [0, 1.162, -0.5]], 'black', U, { t: 0.025 });
-slab('Rear pillar', [Q.t, Q.b, Q.gb, Q.gt].map((p) => add(p, [0.006, 0.004, 0])), 'black', L, { t: 0.04 });
-box('Rear pillar, vent', 'box', [0.655, 0.935, -0.492], [0.012, 0.045, 0.05], [0, 0, 38], 'trim');
-box('Windshield, top edge', 'box', [0.2, 1.156, 0.125], [0.58, 0.02, 0.045], [28, 0, 0], 'black');
-slab('Rear glass', [[0, 1.152, -0.5], Q.gt, Q.gl, [0, 0.891, -1.335]], 'glass', U, { t: 0.015 });
-slab('Rear glass, side', [Q.gt, Q.gb, Q.gl], 'glass', L, { t: 0.015 });
-box('Rear glass, top edge', 'box', [0.2, 1.151, -0.505], [0.57, 0.02, 0.04], [-15, 0, 0], 'black');
-slab('Rear fender, beside the glass', [T.db, Q.b, Q.gb, Q.gl, T.rw], 'paint', U);
+const yR = 1.145, xR = 0.525, xG = 0.71, z0 = 0.93, z1 = 0.13, z2 = -0.47, z3 = -1.31;
+const G = (z, k = 0) => [xG, on(topY, z) + k, z]; // where the side glass stands on the body
+slab('Windshield', [[0, 0.8, z0], [xG, 0.8, z0], [xR, yR, z1], [0, yR, z1]], 'glass', [0, 1, 1], { t: 0.015 });
+slab('Door window, front', [G(z0 - 0.02), [xR, yR - 0.005, z1], G(z1)], 'glass', L, { t: 0.015 });
+slab('Door window, back', [G(z1), [xR, yR - 0.005, z1], [xR, yR - 0.005, z2], G(z2 - 0.06)], 'glass', L, { t: 0.015 });
+bar('Windshield pillar', [xG - 0.002, 0.797, z0 - 0.01], [xR - 0.002, yR + 0.004, z1 - 0.01], 0.055, 0.035, [1, 0.7, 0.4], 'black');
+box('Roof', 'box', [0, yR + 0.012, (z1 + z2 - 0.05) / 2], [xR * 2 + 0.03, 0.03, z1 - z2 + 0.09], [-0.4, 0, 0], 'black', mid);
+slab('Rear pillar', [[xR + 0.008, yR, z2 + 0.07], add(G(-0.53), [0.008, 0, 0]), add(G(-0.72), [0.008, 0, 0]), [xR + 0.008, yR, z2 - 0.05]], 'black', L, { t: 0.05 });
+slab('Rear glass', [[0, yR, z2 - 0.05], [xR, yR, z2 - 0.05], [0.66, 0.897, z3], [0, 0.897, z3]], 'glass', U, { t: 0.015 });
+slab('Rear glass, side', [[xR, yR, z2 - 0.05], G(-0.71), [0.66, 0.897, z3]], 'glass', L, { t: 0.015 });
+box('Rear glass, bottom edge', 'box', [0, 0.897, z3 - 0.012], [1.34, 0.022, 0.035], [0, 0, 0], 'black', mid);
+flat('Ledge under the windows', 0.93, -0.54, xG - 0.03, XT, 0, 0.04);
+flat('Ledge beside the rear glass', -0.54, -1.3, 0.63, XT, 0, 0.04);
 
-// ---------- Deck, wing and tail ----------
-slab('Engine cover', [[0, 0.891, -1.335], Q.gl, T.rw, mix(T.rw, T.tail, 0.46), [0, 0.89, -1.645]], 'paint', U);
-const tz = (x, k = 0) => (x < 0.62 ? lerp(-2.155, -2.1, x / 0.62) : -2.1 + (x - 0.62) * 0.41) + k;
-slab('Deck under the wing', [[0, 0.888, -1.645], [0.61, 0.888, -1.645], [0.61, 0.79, tz(0.61, 0.03)], [0, 0.79, tz(0, 0.03)]], 'paint', U);
-slab('Wing', [[0, 0.923, -1.69], [0.6, 0.919, -1.69], [0.628, 0.914, -1.69], [0.628, 0.914, tz(0.62, 0.005)], [0, 0.923, tz(0, 0.005)]], 'paint', U, { d: [0, -0.026, 0] });
-slab('Wing, end', [[0.612, 0.895, -1.66], [0.612, 0.895, -2.085], [0.612, 0.78, -2.085], [0.612, 0.88, -1.66]], 'black', L, { d: [-0.012, 0, 0] });
-box('High brake light', 'box', [0.15, 0.889, -2.128], [0.36, 0.012, 0.03], [0, -5, 0], 'tail');
-const tail = (name, xy, mat, k = 0, t = 0.03) => slab(name, xy.map(([x, y]) => [x, y, tz(x, -k)]), mat, B, { d: [0, 0, t] });
-tail('Taillight, dark back', [[0, 0.632], [0.62, 0.632], [0.62, 0.785], [0, 0.785]], 'black', -0.012);
-tail('Taillight, dark back outer', [[0.62, 0.632], [0.815, 0.632], [0.815, 0.715], [0.62, 0.905]], 'black', -0.012);
-tail('Center panel', [[0, 0.645], [0.116, 0.645], [0.116, 0.772], [0, 0.772]], 'color', 0.002);
-parts.at(-1).color = '#8f1220';
-tail('Reverse light', [[0.126, 0.645], [0.235, 0.645], [0.235, 0.772], [0.126, 0.772]], 'head', 0.002);
-tail('Taillight', [[0.24, 0.645], [0.62, 0.645], [0.62, 0.772], [0.24, 0.772]], 'tail', 0.002);
-tail('Taillight, outer', [[0.622, 0.645], [0.802, 0.645], [0.802, 0.7], [0.735, 0.772], [0.622, 0.772]], 'color', 0.002);
-parts.at(-1).color = '#d2451e';
-tail('Taillight, upper corner', [[0.63, 0.78], [0.727, 0.78], [0.63, 0.885]], 'tail', 0.002);
-const E = [[0, -2.25], [0.62, -2.178], [0.842, -2.0], [0.852, -1.932]];
-const by = (i, t, y, k = 0) => { const a = E[i], b = E[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [lerp(a[0], b[0], t) + (k * (b[1] - a[1])) / l, y, lerp(a[1], b[1], t) - (k * (b[0] - a[0])) / l]; };
-slab('Rear bumper, shelf', [[0, 0.632, -2.14], [0.62, 0.632, -2.085], [0.815, 0.632, -2.0], [0.842, 0.6, -2.0], [0.62, 0.6, -2.178], [0, 0.6, -2.25]], 'paint', U, { d: [0, -0.04, 0] });
-const xr = 0.62;
-slab('Rear bumper, middle', [[0, 0.6], [xr, 0.6], [xr, 0.365], [0.205, 0.365], [0.205, 0.495], [0, 0.495]].map(([x, y]) => by(0, x / xr, y)), 'paint', B, { t: 0.08 });
-slab('Rear bumper, corner', [by(1, 0, 0.6), by(1, 1, 0.6), by(1, 1, 0.365), by(1, 0, 0.365)], 'paint', B, { t: 0.08 });
-slab('Rear bumper, side', [by(2, 0, 0.6), by(2, 1, 0.6), by(2, 1, 0.365), by(2, 0, 0.365)], 'paint', L, { t: 0.08 });
-slab('Rear bumper, corner bottom', [by(1, 0.2, 0.365), by(1, 1, 0.365), [0.8, 0.25, -1.94], [0.7, 0.25, -2.02]], 'paint', B, { t: 0.05 });
-slab('Rear bumper, side bottom', [by(2, 0, 0.365), by(2, 1, 0.365), [0.812, 0.25, -1.86], [0.8, 0.25, -1.94]], 'paint', L, { t: 0.05 });
-box('Plate recess', 'box', [0, 0.4, -2.17], [0.43, 0.2, 0.05], [0, 0, 0], 'black', mid);
-box('License plate', 'box', [0, 0.405, -2.215], [0.33, 0.165, 0.05], [0, 0, 0], 'color', { color: '#e9e9e4', ...mid });
-box('Rear vents, dark back', 'box', [0, 0.31, -2.08], [1.0, 0.13, 0.05], [0, 0, 0], 'black', mid);
-box('Rear vents, slat', 'box', [0.31, 0.335, -2.115], [0.2, 0.014, 0.05], [0, 0, 0], 'trim');
-box('Rear vents, slat 2', 'box', [0.31, 0.3, -2.115], [0.2, 0.014, 0.05], [0, 0, 0], 'trim');
-box('Rear vents, fin', 'box', [0.435, 0.3, -2.13], [0.035, 0.13, 0.08], [0, 0, 0], 'black');
-box('Rear lip', 'wedge', [0, 0.243, -2.09], [0.84, 0.045, 0.14], [0, 180, 0], 'black', mid);
-box('Exhaust tip', 'cyl', [0.573, 0.232, -2.07], [0.15, 0.18, 0.075], [90, 0, 0], 'chrome');
-box('Exhaust tip, dark inside', 'cyl', [0.573, 0.232, -2.1605], [0.125, 0.004, 0.054], [90, 0, 0], 'black');
+// ---------- Deck, wing and tail: flat across ----------
+const ZT = -2.13;
+flat('Engine cover', -1.3, -1.64, 0, XT);
+box('Deck beside the wing', 'box', [0.6875, 0.846, -1.885], [0.125, 0.128, 0.485], [1.3, 0, 0], 'paint');
+slab('Deck under the wing', [[0, 0.888, -1.64], [0.63, 0.888, -1.64], [0.63, 0.795, ZT + 0.03], [0, 0.795, ZT + 0.03]], 'paint', U);
+box('Wing', 'box', [0, 0.913, -1.915], [1.26, 0.028, 0.43], [1, 0, 0], 'paint', mid);
+box('High brake light', 'box', [0, 0.893, ZT + 0.02], [0.5, 0.014, 0.02], [0, 0, 0], 'tail', mid);
+const tail = (name, x0, x1, y0, y1, mat, extra = {}) => box(name, 'box', [(x0 + x1) / 2, (y0 + y1) / 2, ZT], [x1 - x0, y1 - y0, 0.03], [0, 0, 0], mat, extra);
+slab('Tail, corner', [[0.622, 0.76, ZT + 0.004], [X, 0.765, ZT + 0.004], [XT, 0.914, ZT + 0.004], [0.622, 0.914, ZT + 0.004]], 'paint', B, { d: [0, 0, 0.05] });
+box('Line over the taillights', 'box', [0, 0.785, ZT + 0.012], [1.25, 0.014, 0.03], [0, 0, 0], 'black', mid);
+box('Taillight, dark back', 'box', [0, 0.701, ZT + 0.012], [1.72, 0.14, 0.04], [0, 0, 0], 'black', mid);
+tail('Center panel', -0.116, 0.116, 0.645, 0.775, 'color', { color: '#8f1220', ...mid });
+tail('Reverse light', 0.124, 0.235, 0.645, 0.775, 'head');
+tail('Taillight', 0.241, 0.635, 0.645, 0.775, 'tail');
+tail('Taillight, outer', 0.641, 0.845, 0.642, 0.765, 'color', { color: '#d62a1a' });
+tail('Taillight, upper corner', 0.641, 0.745, 0.785, 0.88, 'tail');
+box('Rear bumper', 'box', [0, 0.555, -2.11], [X * 2 + 0.024, 0.13, 0.3], [0, 0, 0], 'paint', mid);
+box('Rear bumper, beside the plate', 'box', [0.5475, 0.425, -2.095], [0.685, 0.13, 0.27], [0, 0, 0], 'paint');
+box('Rear bumper, bottom corner', 'box', [0.79, 0.305, -2.075], [0.17, 0.11, 0.23], [0, 0, 0], 'paint');
+box('Plate recess', 'box', [0, 0.42, -2.15], [0.42, 0.15, 0.06], [0, 0, 0], 'black', mid);
+box('License plate', 'box', [0, 0.418, -2.2], [0.33, 0.14, 0.05], [0, 0, 0], 'color', { color: '#e9e9e4', ...mid });
+box('Rear vents, dark back', 'box', [0, 0.305, -2.08], [1.42, 0.11, 0.06], [0, 0, 0], 'black', mid);
+box('Rear vents, slat', 'box', [0.24, 0.335, -2.125], [0.34, 0.014, 0.05], [0, 0, 0], 'trim');
+box('Rear vents, slat 2', 'box', [0.24, 0.3, -2.125], [0.34, 0.014, 0.05], [0, 0, 0], 'trim');
+box('Rear vents, fin', 'box', [0.435, 0.305, -2.14], [0.035, 0.11, 0.09], [0, 0, 0], 'black');
+box('Rear lip', 'box', [0, 0.24, -2.09], [0.9, 0.03, 0.16], [0, 0, 0], 'black', mid);
+box('Exhaust tip', 'cyl', [0.573, 0.247, -2.1], [0.15, 0.2, 0.075], [90, 0, 0], 'chrome');
+box('Exhaust tip, dark inside', 'cyl', [0.573, 0.247, -2.2005], [0.125, 0.004, 0.054], [90, 0, 0], 'black');
 
 // ---------- Mirrors and small things ----------
-box('Mirror', 'box', [0.862, 0.846, 0.5], [0.165, 0.112, 0.07], [0, 0, 0], 'paint');
-box('Mirror, front', 'taper', [0.862, 0.846, 0.56], [0.165, 0.05, 0.112], [90, 0, 0], 'paint', { t: 0.6 });
-box('Mirror, glass', 'box', [0.86, 0.846, 0.462], [0.14, 0.088, 0.012], [0, 0, 0], 'glass');
-box('Mirror, arm', 'box', [0.79, 0.798, 0.52], [0.09, 0.035, 0.08], [0, -8, -28], 'paint');
-box('Wiper', 'box', [0.05, 0.828, 0.925], [0.6, 0.01, 0.014], [0, 0, 0], 'black', mid);
-box('Washer jet', 'box', [0.24, 0.795, 0.98], [0.024, 0.014, 0.03], [0, 0, 0], 'black');
+box('Mirror', 'box', [0.875, 0.862, 0.53], [0.17, 0.1, 0.11], [0, 0, 0], 'paint');
+box('Mirror, glass', 'box', [0.875, 0.862, 0.472], [0.145, 0.078, 0.012], [0, 0, 0], 'glass');
+box('Mirror, arm', 'box', [0.775, 0.825, 0.54], [0.1, 0.035, 0.08], [0, 0, 0], 'paint');
+box('Wiper', 'box', [0.05, 0.826, 0.905], [0.6, 0.01, 0.014], [0, 0, 0], 'black', mid);
+box('Washer jet', 'box', [0.24, 0.803, 0.985], [0.024, 0.014, 0.03], [0, 0, 0], 'black');
 box('Seat', 'box', [0.36, 0.66, -0.2], [0.44, 0.6, 0.13], [-16, 0, 0], 'black');
 box('Dashboard', 'box', [0, 0.71, 0.62], [1.26, 0.13, 0.34], [0, 0, 0], 'black', mid);
 box('Engine', 'box', [0, 0.68, -0.95], [0.72, 0.2, 0.6], [0, 0, 0], 'trim', mid);
 box('Engine bulkhead', 'box', [0, 0.6, -0.5], [1.34, 0.5, 0.05], [-8, 0, 0], 'black', mid);
-box('Floor', 'box', [0, 0.23, 0], [1.6, 0.06, 1.75], [0, 0, 0], 'black', mid);
-box('Floor, front', 'box', [0, 0.42, 1.27], [1.18, 0.42, 0.78], [0, 0, 0], 'black', mid);
+box('Floor', 'box', [0, 0.23, 0], [1.5, 0.06, 1.75], [0, 0, 0], 'black', mid);
+box('Floor, front', 'box', [0, 0.4, 1.36], [1.18, 0.4, 0.96], [0, 0, 0], 'black', mid);
 box('Floor, rear', 'box', [0, 0.5, -1.38], [1.16, 0.54, 1.2], [0, 0, 0], 'black', mid);
-box('Door lines, dark back', 'box', [0.862, 0.58, 0.21], [0.02, 0.29, 1.24], [0, 0, 0], 'black');
+box('Door lines, dark back', 'box', [0.85, 0.52, 0.215], [0.02, 0.4, 1.25], [0, 0, 0], 'black');
 
 const design = {
   id: 'custom-nsx', name: '1991 Honda NSX', base: 'f355', paint: '#b80f18', parts: parts.map(({ mirror, ...p }) => (mirror ? { ...p, mirror } : p)), sym: true,
-  wheels: { fz: 1.265, rz: -1.265, ft: 1.51, rt: 1.53 }, exhaust: { tips: [0.573, 0.232, -2.16] },
+  wheels: { fz: 1.265, rz: -1.265, ft: 1.51, rt: 1.53 }, exhaust: { tips: [0.573, 0.247, -2.2] },
 };
 for (const p of parts) if (p.m?.v.some((v) => !Number.isFinite(v))) throw new Error(`${p.name}: bad numbers`);
 writeFileSync(new URL('../src/builder/myNSX.js', import.meta.url), `// An NA1 NSX to start from in the Car Builder (made by tools/make-nsx.mjs).\nexport const MY_NSX = ${JSON.stringify(design)};\n`);
