@@ -759,18 +759,11 @@ const ITB = {
     airOn: 0.2, airOff: 0.065, airBand: [6000, 14000], // air on top, on and off the throttle
   },
 };
-// "Airbox" (set({ intake: 'airbox' })): a big carbon airbox feeding all the throttle bodies, as on the
-// S54, heard under the bonnet. Each cylinder's gulp of air (the change in its flow) rings the box,
-// voiced from an S54 engine-bay clip: a strong honk at about 280 Hz on and off the throttle, smaller
-// resonances near 930, 1,200, 1,670 and 2,120 Hz, a growl on the firing note, and some induction roar
-// under load. [Hz, Q, gain]
-const AIRBOX = { level: 0.08, res: [[280, 3, 2.5], [650, 1.6, 6], [930, 4, 14], [1200, 5, 11], [1670, 5, 9], [2120, 5, 7]],
-  growl: [90, 0.7, 5], roar: [700, 4500, 9], width: 60, coast: 0.45,
-  uneven: [1.25, 0.85, 0.75, 1.1, 1.2, 0.85], // no two runners draw quite alike: the half-orders' growl
-  // [rpm, dB]: about as loud all the way up (the firing note crossing the honk around 5,500 would
-  // stand out), a little stronger at idle as on the clip
-  rpmDb: [[850, 14], [2000, 6], [2500, 1.5], [3000, 0], [3500, -2], [4000, -3.5], [4500, -5], [5000, -6], [5500, -7.8],
-    [6000, -9.3], [6500, -10.2], [7000, -10.8], [7500, -11.5], [8500, -11.5]] };
+// "Airbox" (set({ intake: 'airbox' })): the ITB sound, smoothed: the throttle bodies breathe through
+// a big airbox (as on the E46 M3), so the trumpets draw evenly and softly, with less air rush,
+// rasp and bark, and the top end rounded off. Each entry scales that ITB setting.
+const AIRBOX = { uneven: 0.3, jitter: 0.35, spread: 0.4, octave: 0.5, skew: 1, width: 1,
+  roar: 0.4, rasp: 0.3, bark: 0.35, hiss: 0.4, top: [1600, 0.5], level: 1.45, duck: 0.75 }; // top: the trumpets rolled off above this (Hz, + Hz per rpm)
 // how each trumpet differs from the average (firing order), scaled by `uneven`
 const ITB_UNEVEN = [0.26, 0.05, -0.23, -0.22, 0.25, -0.1, 0.15, -0.16];
 
@@ -794,17 +787,11 @@ class M20Dsp {
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
     this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
-    this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
+    this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad(); this.itbTop = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
     this.itbThrSlow = 0; this.itbEqW = 0; this.itbBarkEnv = 0; this.itbBarkSrc = 0;
     this.itbBox = new Delay(2048); this.itbBoxLp = 0; this.itbBoxA = 0; this.itbBoom = new Biquad();
-    this.abOn = 0; this.abPrev = 0; this.abOut = 0; this.abDc = new Biquad(); this.abDc.set('hp', 28, 0.7, 0, fs);
-    this.abRes = AIRBOX.res.map(([f, q]) => { const b = new Biquad(); b.set('bp', f, q, 0, fs); return b; });
-    this.abHi = [new Biquad(), new Biquad()]; this.abHi.forEach((b) => b.set('hp', 450, 0.7, 0, fs));
-    this.abGrowl = new Biquad(); this.abGrowl.set('lp', AIRBOX.growl[0] * 2.5, AIRBOX.growl[1], 0, fs);
-    this.abRoarHp = new Biquad(); this.abRoarHp.set('hp', AIRBOX.roar[0], 0.7, 0, fs);
-    this.abRoarLp = new Biquad(); this.abRoarLp.set('lp', AIRBOX.roar[1], 0.7, 0, fs);
     // turbo state: boost and shaft speed 0..1, lift-off envelopes and oscillator phases
     this.T = { on: 0, boost: 0, shaft: 0, armed: false, flut: 0, flutRate: 0, flutPh: 0,
                flutA: 1, whPh: 0, whPh2: 0, whAmp: 0, poof: 0, poofAtk: 1, bov: 0, bovT: 0, bovAtk: 1 };
@@ -1055,9 +1042,12 @@ class M20Dsp {
       this.rumbleBp.set('bp', E.rumble[0] + rpm0 * E.rumble[1], 0.45, 0, fs);
       this.intakeBp.set('bp', E.intake[0] + rpm0 * E.intake[1], 1.4, 0, fs);
       this.intakeRoar.set('bp', 500 + rpm0 * 0.12, 0.7, 0, fs);
-      const I = this.E.itb ? { ...ITB, ...this.E.itb } : ITB;
-      if (this.itbSet !== this.engine) { // ITB voicing only changes with the engine
-        this.itbSet = this.engine; this.I = I;
+      const ab = this.target.intake === 'airbox', I0 = this.E.itb ? { ...ITB, ...this.E.itb } : ITB;
+      const A = AIRBOX, I = ab ? { ...I0, uneven: I0.uneven * A.uneven, jitter: I0.jitter * A.jitter, spread: I0.spread * A.spread,
+        octave: I0.octave * A.octave, skew: I0.skew * A.skew, width: I0.width * A.width, roar: I0.roar * A.roar,
+        rasp: I0.rasp.map(([f, q, g]) => [f, q, g * A.rasp]), barkGain: I0.barkGain * A.bark, hiss: I0.hiss * A.hiss, level: I0.level * A.level, duck: I0.duck * A.duck } : I0;
+      if (this.itbSet !== this.engine + (ab ? '|airbox' : '')) { // ITB voicing only changes with the engine (and airbox or not)
+        this.itbSet = this.engine + (ab ? '|airbox' : ''); this.I = I;
         this.itbRoarHp.set('hp', I.roarBand[0], 0.6, 0, fs); this.itbRoarLp.set('lp', I.roarBand[1], 0.6, 0, fs);
         this.itbDc.set('hp', 45, 0.7, 0, fs);
         this.itbBoom.set('pk', I.boom[0], I.boom[1], I.boom[2], fs);
@@ -1090,8 +1080,9 @@ class M20Dsp {
         this.soloPost = { lp: lr('lp', 85), hp: lr('hp', 85) }; // the sub cut again after the output stage
       }
     }
+    if (this.I && this.itbOn > 0.001) this.itbTop.set('lp', this.target.intake === 'airbox' ? AIRBOX.top[0] + rpm0 * AIRBOX.top[1] : 20000, 0.6, 0, fs);
     if (this.I && this.itbOn > 0.001) this.itbBark.set('bp', this.I.bark[0] + rpm0 * this.I.bark[1], this.I.bark[2], 0, fs);
-    const itbT = this.target.intake === 'itb' ? 1 : 0;
+    const itbT = this.target.intake === 'itb' || this.target.intake === 'airbox' ? 1 : 0;
 
     const E = this.E, ncyl = E.firing.length;
     const cyc = E.cycleDeg || 720, revs = cyc / 360, sharp = E.pulseSharp || 0, tail = E.tail || 0;
@@ -1160,9 +1151,7 @@ class M20Dsp {
       const vt = this.vtecS;
       const width = E.width[0] - E.width[1] * thr - (V ? V.width * vt : 0); // crank degrees; harder hit under load
 
-      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0, abB = 0;
-      this.abOn += ((this.target.intake === 'airbox' ? 1 : 0) - this.abOn) * 0.0005;
-      const abAct = this.abOn > 0.001;
+      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
       this.itbOn += (itbT - this.itbOn) * 0.0005;
       // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
       // (in at once as it hits, back about 0.2 s after it comes off; the trumpets on their own keep going)
@@ -1228,11 +1217,6 @@ class M20Dsp {
         // intake valve opens ~360 deg later on the same cylinder
         const xi = x - inLag;
         if (xi > 0 && xi < 180) inEnv += Math.sin(Math.PI * xi / 180);
-        if (abAct) { // this cylinder's gulp of air out of the airbox
-          let xs = xi; if (xs < 0) xs += cyc;
-          const u = xs / AIRBOX.width;
-          if (u < 1) { const g = Math.sin(Math.PI * u); abB += g * g * E.cylGain[k] * AIRBOX.uneven[k % 6] * this.jit[k]; }
-        }
         if (itbAct) { // this cylinder's gulp of air through its own trumpet
           let xs = xi - I.spread * ITB_UNEVEN[(k + 3) % 8];
           if (xs < 0) xs += cyc;
@@ -1345,25 +1329,9 @@ class M20Dsp {
         // the same on every engine and exhaust (the output stage scales by their levels)
         // the same on every engine (the output stage scales by its level); a louder exhaust's
         // output stage drives the trumpets harder too: louder, and into the limiter's bite
-        this.itbOut = this.itbDc.run(it) * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
+        this.itbOut = this.itbTop.run(this.itbDc.run(it)) * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
       } else { this.itbOut = 0; this.itbPrev = 0; this.itbBarkSrc = 0; }
 
-      // the airbox: the change in the air drawn out of it rings it (louder on the throttle; on a lift
-      // the plates shut and it drops back, but the box still honks)
-      if (abAct) {
-        const A = AIRBOX, dB = abB - this.abPrev; this.abPrev = abB;
-        const note = dB * A.width / (36000 / fs) * 6000 / Math.max(600, rpm); // (the same loudness at all revs)
-        // (the upper rings fed only from the top of the gulp: the firing note itself stays out of them)
-        const hi = this.abHi[1].run(this.abHi[0].run(note));
-        let r = 0; for (let i = 0; i < A.res.length; i++) r += this.abRes[i].run(i ? hi : note) * A.res[i][2];
-        const growl = this.abGrowl.run(abB) * A.growl[2] * 0.35;
-        const roar = this.abRoarLp.run(this.abRoarHp.run(randn() * abB)) * A.roar[2] * thr * Math.min(1.2, 0.3 + rpm / 6000);
-        const T = A.rpmDb; let gdb = T[T.length - 1][1];
-        if (rpm <= T[0][0]) gdb = T[0][1];
-        else for (let i = 1; i < T.length; i++) if (rpm < T[i][0]) { gdb = T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); break; }
-        const ab = Math.pow(10, gdb / 20) * (r + growl + roar) * (A.coast * Math.min(1, 2200 / Math.max(1, rpm)) + (1 - A.coast * Math.min(1, 2200 / Math.max(1, rpm))) * Math.sqrt(thr));
-        this.abOut = this.abDc.run(ab) * this.abOn * (1 - this.itbLim) * ign * A.level * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
-      } else { this.abOut = 0; this.abPrev = 0; }
 
       // low cut follows the exhaust: louder pipes trade sub mud for punch
       const subT = Math.max(X.sub, E.subMin || 0);
@@ -1532,8 +1500,6 @@ class M20Dsp {
       // the recorded flutter and the blow-off valve: the same loudness whatever the engine and
       // exhaust (they skip its EQ, room and level, which were set for the exhaust note)
       if (this.turboOut) y += this.turboOut * 0.38 / (drive * (E.post || 1));
-      if (this.target.solo === 'airbox') y = 0; // the airbox on its own
-      if (this.abOut) y += this.abOut * 0.38 * E.level / (drive * (E.post || 1));
       let o = Math.tanh(y * drive) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
       // soft knee above 0.9 so loud engines never clip the output
       if (o > 0.9) o = 0.9 + 0.1 * Math.tanh((o - 0.9) / 0.1);
@@ -1719,7 +1685,7 @@ class M20EngineSound {
   /** 'stock' | 'street' | 'race'. Street and race are rowdier and lope at idle. */
   setExhaust(x) { this._send({ set: { exhaust: exhaustName(x) } }); }
   /** 'stock' | 'itb'. ITBs: individual throttle bodies, the stacks' howl and induction air. */
-  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the big S54-style airbox's honk on top
+  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the ITB sound, smoother
 
   /**
    * Turbo: whistle, air rush and compressor flutter on lift-off (no blow-off valve).

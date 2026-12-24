@@ -136,7 +136,7 @@ export class M20EngineSound {
   /** 'stock' | 'street' | 'race'. Street and race are rowdier and lope at idle. */
   setExhaust(x) { this._send({ set: { exhaust: exhaustName(x) } }); }
   /** 'stock' | 'itb'. ITBs: individual throttle bodies, the stacks' howl and induction air. */
-  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the big S54-style airbox's honk on top
+  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the ITB sound, smoother
 
   /**
    * Turbo: whistle, air rush and compressor flutter on lift-off (no blow-off valve).
