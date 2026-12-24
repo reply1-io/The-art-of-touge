@@ -167,7 +167,6 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
           <div class="seg" role="group" aria-label="Intake">
             <button id="iStock" aria-pressed="true">Stock</button>
             <button id="iItb" aria-pressed="false">ITBs</button>
-            <button id="iPod" aria-pressed="false" hidden>Pod filter (24v)</button>
           </div>
         </div>
         <div class="row"><span class="seglabel">Exhaust</span>
@@ -475,19 +474,16 @@ $('eStreet').onclick = () => setExhaust('street');
 $('eRace').onclick = () => setExhaust('race');
 function setIntake(name) {
   intake = name;
-  for (const [id, k] of [['iStock', 'stock'], ['iItb', 'itb'], ['iPod', 'pod']]) $(id).setAttribute('aria-pressed', String(k === name));
+  for (const [id, k] of [['iStock', 'stock'], ['iItb', 'itb']]) $(id).setAttribute('aria-pressed', String(k === name));
   engine?.setIntake(name);
 }
 $('iStock').onclick = () => setIntake('stock');
 $('iItb').onclick = () => setIntake('itb');
-$('iPod').onclick = () => setIntake('pod');
 
 function setEngineChoice(name) {
   eng = name;
   const E = ENGINES[name], C = CARS[name];
   REDLINE = E.redline; IDLE = E.idleRpm; MASS = C.mass;
-  $('iPod').hidden = !E.pod; // the 24-valve intake: only the engines that have it
-  if (!E.pod && intake === 'pod') setIntake('stock');
   $('gM20').setAttribute('aria-pressed', String(name === 'm20'));
   $('gK20').setAttribute('aria-pressed', String(name === 'k20'));
   $('gS14').setAttribute('aria-pressed', String(name === 's14'));
