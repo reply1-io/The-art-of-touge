@@ -256,19 +256,6 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
   vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
 
-// The M20's voice as it was before it lost its air (2026-12): the engines built on it keep it.
-const M20_AIR = { width: [36, 10], sizzle: 1.4, idleNoise: 1, rasp: [1200, 0.15, 1.0], rumble: [260, 0.06, 1.0],
-  flowRoar: 1, intakeRoar: 1, room: 1, diffuse: 1 };
-
-// BMW M52B28 2.8 straight-six (E36 328i): the M20's voice, smoother: a twin-cam 24-valve six with
-// evenly matched cylinders, a steady 700 rpm idle, a deeper body and a cleaner, silkier top end.
-ENGINES.m52 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
-  cylGain: [1.0, 0.95, 1.04, 0.97, 1.02, 0.94], cylTiming: [0, 0.8, -0.5, 1, -0.3, 0.5],
-  idleRpm: 700, redline: 6500, crankFlare: 1350,
-  jitter: 0.05, idleJitter: 0.05, lope: [0.004, 0.002],
-  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
-  sizzle: 0.9, body: [105, 4.5], drone: [220, 1.5], itb: null,
-  zing: { harmonics: [[1, 0.6], [2, 0.5], [3, 0.3]], level: 0.12, from: 3500, to: 6500 } };
 
 // BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
 // VANOS, a throttle body per cylinder and a 6-into-2-into-1 header: evenly matched cylinders, a steady
@@ -298,12 +285,46 @@ ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50 straight-six (E36 M3)',
   flowRoar: 0.2, intakeRoar: 0.1, rumble: [260, 0.06, 0.25], room: 0.5, diffuse: 0.4,
   level: 1.25 };
 
+// BMW M52B28 2.8 straight-six (E36 328i): the S50's clean, low-air voice made a street six. Single
+// VANOS, one throttle and a quieter muffler: a steady 700 rpm idle, a deeper body, smoother cylinders
+// and a softer howl, revving to 6,500.
+ENGINES.m52 = { ...ENGINES.s50, label: 'BMW M52B28 2.8 straight-six (E36 328i)',
+  cylGain: [1.02, 0.95, 1.04, 0.97, 1.01, 0.94], cylTiming: [0, 1, -0.6, 1.2, -0.4, 0.6],
+  idleRpm: 700, redline: 6500, crankFlare: 1350,
+  chop: [1.03, 1, 0.97, 1, 0.98, 1.04, 1, 1, 1.02, 0.98, 1, 1],
+  muff: [420, 800, 0.1, 1500, 1500], body: [105, 4.5], drone: [220, 1.5], itb: null,
+  zing: { harmonics: [[1, 0.5], [2, 0.6], [3, 0.2]], level: 0.11, from: 3500, to: 6500, coast: 0.05 },
+  orderEq: ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 5, 4, 3500, 5500, 0, 0, 'load'] : o)), // a softer 2nd harmonic, in sooner
+  rpmDb: [[700, -3.5], [2000, -1], [4000, 0]], // a quiet street idle
+  rasp: [1300, 0.12, 0.25] };
+
+// BMW S54B32 3.2 straight-six (E46 M3): the S50's clean voice taken further. A throttle body per
+// cylinder, double VANOS, a free-flowing 6-into-2 header and a quicker, lighter crank that revs to
+// 8,000: sharper pulses, so the top end is a hard, metallic rasp on the firing harmonics (engine, not
+// air), and a scream that builds past 5,000 on the 2nd and 3rd harmonics.
+ENGINES.s54 = { ...ENGINES.s50, label: 'BMW S54B32 3.2 straight-six (E46 M3)',
+  cylGain: [1.03, 0.94, 1.04, 0.96, 1.02, 0.93], cylTiming: [0, 1.1, -0.7, 1.4, -0.4, 0.8],
+  idleRpm: 850, redline: 8000, crankFlare: 1700,
+  header: [0.0012, 0.0016], pipe: [2.8, 2.8],
+  width: [26, 8],                            // sharper than the S50: the metallic rasp
+  muff: [480, 1100, 0.14, 1800, 2200], muffRpm: 1.0, // freer-flowing: it opens up more with the revs
+  zing: { harmonics: [[1, 0.45], [2, 1], [3, 0.55], [4, 0.25]], level: 0.22, from: 4500, to: 8000, coast: 0.05 },
+  orderEq: [...ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 9, 4, 4500, 6500, 0, 0, 'load'] : o)),
+    [3, 4, 5, 5000, 7500, 0, 0, 'load']], // the scream: 2nd and 3rd harmonics of the firing note
+  rpmEq: [[1800, 1.0, 3, 4500, 8000]],      // the rasp comes forward up top
+  // tin-can rasp: a thin, metallic ring at fixed frequencies (the same at all revs, so the note and
+  // pitch stay where they were) and a stronger rasp riding on every firing
+  eq: [[1750, 6, 3], [2300, 6, 7], [3400, 7, 7], [4700, 7, 5.5]],
+  rasp: [2100, 0.15, 1.4],
+  pitch: 0.95, // a touch under true-to-rpm: just under a semitone lower
+  level: 1.3 };
+
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
 // than the six at the same revs), through a 4-2-1 header pairing 1+4 and 2+3, so the two pairs pulse
 // a little differently: the hard-edged, once-a-turn bark of a big four. A short-stroke race engine,
 // it idles at 900 and revs to 7,250.
-ENGINES.s14 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
+ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
   firing: [1, 3, 4, 2],
   angles: [0, 180, 360, 540],
   bank: [0, 1, 0, 1],                        // 1+4 and 3+2 share a header pair
@@ -311,7 +332,7 @@ ENGINES.s14 = { ...ENGINES.m20, ...M20_AIR, label: 'BMW S14B23 2.3 inline-four (
   cylTiming: [0, 1.5, -1, 1],
   idleRpm: 900, redline: 7250, crankFlare: 1600, starterRatio: 12,
   header: [0.0013, 0.0016],                  // short, equal-ish primaries
-  width: [30, 8],                            // a little sharper than the six's pulses: a harder bark
+  width: [24, 6],                            // sharper than the six's pulses: a harder bark, and the top end is engine, not air
   chop: [1.1, 0.9, 1.2, 0.5, 1.05, 1, 1.15, 0.8], // its cammed idle over two cycles (8 firings)
   itb: null,                                 // the six's solo ITB trim doesn't fit a four: standard ITB voice
   rpmDb: [[900, -4.5], [3000, -1], [5000, 0.5], [6000, 1.5], [7250, 3]], // as loud as the six low down, then it climbs hard to the top
@@ -586,7 +607,7 @@ export class M20Dsp {
     this.vtecOn = false; this.vtecS = 0; this.vtecWas = false; this.vtecKick = 0; // i-VTEC high cam (engines that have it)
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
-    this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0;
+    this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
     this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
@@ -962,11 +983,19 @@ export class M20Dsp {
       let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
       this.itbOn += (itbT - this.itbOn) * 0.0005;
       // real ITBs also change the exhaust and the whole car's tone; an open filter's tenth only adds
-      const itbFull = Math.max(0, (this.itbOn - 0.1) / 0.9);
-      const itbAct = this.itbOn > 0.001, I = this.I, sp = cyc / ncyl, solo = this.target.solo === 'itb' && itbAct, soloOut = solo;
+      const itbFull0 = Math.max(0, (this.itbOn - 0.1) / 0.9);
+      // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
+      // (only when it is really on the limiter, cutting: not on the way up to it; in at once as it
+      // cuts, held for 0.35 s after each cut so a bouncing limiter stays clean, back over 0.2 s)
+      const atLim = this.target.solo !== 'itb' && (this.target.limOn || this.target.cut);
+      this.itbLimHold = atLim ? 0.35 * fs : Math.max(0, this.itbLimHold - 1);
+      const limT = this.itbLimHold > 0 ? 1 : 0;
+      this.itbLim += (limT - this.itbLim) * (limT ? 1 / (0.01 * fs) : 1 / (0.2 * fs));
+      const itbOnE = this.itbOn * (1 - this.itbLim), itbFull = itbFull0 * (1 - this.itbLim);
+      const itbAct = itbOnE > 0.001, I = this.I, sp = cyc / ncyl, solo = this.target.solo === 'itb' && itbAct, soloOut = solo;
       // mix: how much of the whole ITB effect an engine gets (note, rush, ducking, EQ, bark and hiss), 1 = all
       // (the exhaust is ducked by mix squared: as much as the trumpets' power covers it)
-      const itbMix = solo ? 1 : (I.mix ?? 1) * ITB_LEVEL;
+      const itbMix = solo ? 1 : (I.mix ?? 1) * ITB_LEVEL * (1 - this.itbLim);
       // with a louder exhaust the trumpets get angrier too: 0 stock, 0.5 street, 1 race
       const aggro = Math.min(1, Math.max(0, (X.level - 1) / 0.5));
       for (let k = 0; k < ncyl; k++) {
@@ -1098,7 +1127,7 @@ export class M20Dsp {
       if (X.sizzle > 0.01) y += this.sizzleBp.run(randn() * hit * hit * hit) * 0.035 * X.sizzle * E.sizzle * (1 + 2 * thr);
 
       this.tickEnv *= 0.9;
-      y += this.tickHp.run(randn() * this.tickEnv) * 0.012 * tickAmt * Math.min(1, rpm / 3000) * (1 - this.itbOn * thr * (1 - (this.I?.tick ?? 1))); // ITBs drown it on the throttle // none on a rotary
+      y += this.tickHp.run(randn() * this.tickEnv) * 0.012 * tickAmt * Math.min(1, rpm / 3000) * (1 - itbOnE * thr * (1 - (this.I?.tick ?? 1))); // ITBs drown it on the throttle // none on a rotary
 
 
       // starter motor whine (pinion ~ 11x crank speed) with gear grind
@@ -1123,12 +1152,12 @@ export class M20Dsp {
         // through the airbox: its wall-to-wall ring (a feedback comb, a little damped each bounce)
         // and the snout's boom
         const dry = note * I.level + roar;
-        this.itbBarkSrc = dry * this.itbOn * ign;
+        this.itbBarkSrc = dry * itbOnE * ign;
         const back = this.itbBox.read(I.box * fs);
         this.itbBoxLp += (back - this.itbBoxLp) * this.itbBoxA;
         const inBox = dry + I.boxRing * this.itbBoxLp;
         this.itbBox.write(inBox);
-        const it = this.itbBoom.run(inBox * (1 - 0.2 * I.boxRing)) * this.itbOn * ign * thrI;
+        const it = this.itbBoom.run(inBox * (1 - 0.2 * I.boxRing)) * itbOnE * ign * thrI;
         // the same on every engine and exhaust (the output stage scales by their levels)
         // the same on every engine (the output stage scales by its level); a louder exhaust's
         // output stage drives the trumpets harder too: louder, and into the limiter's bite
@@ -1281,9 +1310,9 @@ export class M20Dsp {
         // air sucking through the trumpets: follows the throttle, not the revs
         const H = this.itbHiss;
         const hissLvl = I.hissFloor * Math.min(1, rpm / 400) + (1 - I.hissFloor) * thr; // fades out only when the engine stops
-        y += H[2].run(H[1].run(H[0].run(randn()))) * I.hiss * this.itbOn * itbMix * hissLvl / E.level;
+        y += H[2].run(H[1].run(H[0].run(randn()))) * I.hiss * itbOnE * itbMix * hissLvl / E.level;
         if (solo) { // a mic over the trumpets
-          const F = this.soloF, S = I.solo, on = Math.min(1, thr * 2.5), off = 1 - on, run = Math.min(1, rpm / 400) * this.itbOn * ign;
+          const F = this.soloF, S = I.solo, on = Math.min(1, thr * 2.5), off = 1 - on, run = Math.min(1, rpm / 400) * itbOnE * ign;
           // the lows: off the throttle everything below 150 Hz drops 10 dB, on it 70-150 Hz drops 5
           const hi = F.hp[1].run(F.hp[0].run(y)), lo = F.lp[1].run(F.lp[0].run(y));
           y = hi + lo * (on + off * Math.pow(10, S.offLowDb / 20));
@@ -1324,7 +1353,7 @@ export class M20Dsp {
       else if (o < -0.9) o = -0.9 - 0.1 * Math.tanh((-o - 0.9) / 0.1);
       // with ITBs: after the output stage (its soft saturation would refill what the EQ takes out),
       // the low cut again, the 400-1000 Hz drone down and the upper-mid rasp up
-      if (this.itbOn > 0.001) {
+      if (itbOnE > 0.001) {
         const Q = this.itbEq;
         const e = Q[4].run(Q[3].run(Q[5].run(Q[2].run(this.itbPost[1].run(this.itbPost[0].run(o))))));
         o += (e - o) * this.itbEqW;

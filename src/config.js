@@ -645,6 +645,48 @@ export const ENGINE_SWAPS = {
       frictionPerRpm: 0.009,
     },
   },
+  s54: {
+    ready: true,
+    name: 'S54B32',
+    code: 'S54B32',
+    donor: 'BMW E46 M3',
+    layout: 'Inline-6, DOHC 24v, double VANOS, individual throttle bodies',
+    displacement: '3.2 L',
+    aspiration: 'Naturally aspirated',
+    hp: 333,
+    hpRpm: 7900,
+    nm: 365,
+    nmRpm: 4900,
+    redline: 8000,
+    kg: 215,
+    blurb: 'The E46 M3\'s six: a throttle body per cylinder and an 8,000 rpm redline. Hard, metallic and raspy, and it screams to the top.',
+    sound: 's54', // matched to clips of a real S54: uneven and raspy, revving to 8,000
+    engine: {
+      idleRpm: 895, // settles about 45 below: an 850 rpm idle
+      idleMaxThrottle: 0.25,
+      redline: 8000,
+      limiterRpm: 8050,
+      limiterResumeRpm: 7800,
+      stallRpm: 450,
+      inertia: 0.11, // a light, very quick-revving crank (lighter than the S50's)
+      // rpm -> N m at full throttle (S54B32: 343 PS at 7,900, 365 N m at 4,900)
+      torqueCurve: [
+        [0, 150],
+        [800, 215],
+        [1500, 270],
+        [2500, 315],
+        [3500, 340],
+        [4900, 365],
+        [6000, 355],
+        [7000, 335],
+        [7900, 302],
+        [8050, 290],
+        [8500, 240],
+      ],
+      frictionTorque: 25,
+      frictionPerRpm: 0.009,
+    },
+  },
   k20: {
     ready: true,
     name: 'K20A',
