@@ -1028,7 +1028,6 @@ export const TUNABLE_DEFAULTS = {
 export const INTAKES = {
   stock: { name: 'Stock airbox', blurb: 'Quiet factory airbox and paper filter.' },
   pod: { name: 'Pod filter', blurb: 'Open cone filter. A few extra Nm up top and an audible gulp of air.' },
-  airbox: { name: 'Airbox', blurb: 'Throttle bodies breathing through a big carbon airbox, as on the E46 M3: the ITB howl, but smoother and softer.' },
   itb: { name: 'ITBs', blurb: 'Individual throttle bodies in a carbon airbox: +20 Nm and +15 hp, razor response, and a deep, hollow trumpet howl that takes over on the throttle. Louder and angrier with a race exhaust.' },
 };
 // Engine internals. The stock bottom end can't take boost: forged internals come before a turbo.

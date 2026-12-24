@@ -21,7 +21,7 @@
 // before any await, or phones keep it silent.
 
 import { FLUTTER_CLIPS } from './flutterClips.js';
-import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, AIRBOX, TAU } from './m20-dsp.js';
+import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, TAU } from './m20-dsp.js';
 export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
 export function workletSource(dspSource) {
@@ -37,7 +37,6 @@ export function workletSource(dspSource) {
         `const ITB = ${JSON.stringify(ITB)};`,
         `const ITB_UNEVEN = ${JSON.stringify(ITB_UNEVEN)};`,
         `const ITB_LEVEL = ${ITB_LEVEL};`,
-        `const AIRBOX = ${JSON.stringify(AIRBOX)};`,
         `const IDLE_RPM = ${IDLE_RPM};`,
         `const CRANK_SECONDS = ${CRANK_SECONDS};`,
         randn, crankRpm, exhaustName, Biquad, Delay, M20Dsp,
@@ -136,7 +135,7 @@ export class M20EngineSound {
   /** 'stock' | 'street' | 'race'. Street and race are rowdier and lope at idle. */
   setExhaust(x) { this._send({ set: { exhaust: exhaustName(x) } }); }
   /** 'stock' | 'itb'. ITBs: individual throttle bodies, the stacks' howl and induction air. */
-  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'airbox' ? x : 'stock' } }); } // 'airbox': the ITB sound, smoother
+  setIntake(x) { this._send({ set: { intake: x === 'itb' ? 'itb' : 'stock' } }); }
 
   /**
    * Turbo: whistle, air rush and compressor flutter on lift-off (no blow-off valve).

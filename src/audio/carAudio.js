@@ -980,7 +980,7 @@ export class CarAudio {
     this.intakeGain.gain.setTargetAtTime(running ? load * 0.12 * clamp(rpm / 6000, 0.2, 1) * (1 + inCar) * (this.m20 ? 0.5 : 1) : 0, t, 0.04);
     // Induction roar: louder with ITBs, louder still from inside the car.
     // (with the engine synth, ITBs are part of it: their stacks are synthesized with the engine)
-    const indLevel = { stock: 0.04, pod: 0.22, airbox: 0.04, itb: this.m20 ? 0.04 : 0.18 }[this.intake || 'stock'] * (1 + inCar * 1.4);
+    const indLevel = { stock: 0.04, pod: 0.22, itb: this.m20 ? 0.04 : 0.18 }[this.intake || 'stock'] * (1 + inCar * 1.4);
     // ITB grumble: strongest at low and middle revs and on the throttle, louder in the car.
     const isItb = this.intake === 'itb' && running && !this.m20;
     this.itb.frequency.setTargetAtTime(f / 2, t, 0.015);
