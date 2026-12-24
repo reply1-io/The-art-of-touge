@@ -400,14 +400,14 @@ ENGINES.s54 = { ...ENGINES.s50, label: 'BMW S54B32 3.2 straight-six (E46 M3)',
   cylGain: [1.03, 0.94, 1.04, 0.96, 1.02, 0.93], cylTiming: [0, 1.1, -0.7, 1.4, -0.4, 0.8],
   idleRpm: 850, redline: 8000, crankFlare: 1700,
   header: [0.0012, 0.0016], pipe: [2.8, 2.8],
-  width: [20, 6],                            // much sharper than the S50: the metallic rasp
+  width: [26, 8],                            // sharper than the S50: the metallic rasp
   muff: [480, 1100, 0.14, 1800, 2200], muffRpm: 1.0, // freer-flowing: it opens up more with the revs
   zing: { harmonics: [[1, 0.45], [2, 1], [3, 0.55], [4, 0.25]], level: 0.22, from: 4500, to: 8000, coast: 0.05 },
   orderEq: [...ENGINES.s50.orderEq.map((o) => (o[0] === 2 ? [2, 9, 4, 4500, 6500, 0, 0, 'load'] : o)),
     [3, 4, 5, 5000, 7500, 0, 0, 'load']], // the scream: 2nd and 3rd harmonics of the firing note
-  rpmEq: [[1800, 0.9, 6, 3000, 6000], [2800, 1.0, 6, 4000, 8000]], // the rasp: forward through the mids, harder up top
-  rasp: [1500, 0.12, 0.55],
-  level: 1.05 };
+  rpmEq: [[1800, 1.0, 3, 4500, 8000]],      // the rasp comes forward up top
+  rasp: [1500, 0.12, 0.4],
+  level: 1.2 };
 
 // BMW S14B23 2.3 inline-four (E30 M3): the M20's voice (its muffler, manifold ring and lumpy,
 // uneven cylinders) made a four. It fires 1-3-4-2, every 180 deg (pitch = rpm / 30, a third lower
