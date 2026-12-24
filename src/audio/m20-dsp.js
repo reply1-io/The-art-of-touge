@@ -281,6 +281,7 @@ ENGINES.s50 = { ...ENGINES.m20, label: 'BMW S50 straight-six (E36 M3)',
     [3, 3, 5, 2500, 4500, 0, 0, 'load'], [4, -3, 3, 2500, 4500, 0, 0, 'load']],
   rpmEq: [[2800, 0.8, -3, 2500, 6000]], // less fizz on top than the M20: a clean howl
   rasp: [1400, 0.12, 0.35], intake: [480, 0.09, 0.12],
+  pod: {},                                   // with a pod filter: the 24-valve intake honk and howl (POD)
   // not airy: the clip is mostly engine note, so very little rush of air through the pipes and intake
   flowRoar: 0.2, intakeRoar: 0.1, rumble: [260, 0.06, 0.25], room: 0.5, diffuse: 0.4,
   level: 1.25 };
@@ -552,6 +553,20 @@ export const ITB = {
     airOn: 0.2, airOff: 0.065, airBand: [6000, 14000], // air on top, on and off the throttle
   },
 };
+// The 24-valve intake (BMW M50 / M52 / S50 with an open pod filter, set({ intake: 'pod' })): each
+// cylinder's long runner gulps air off a shared plenum. The flow change through the runners is a
+// note on the firing harmonics, coloured by the runners' standing waves and the airbox's boom: as
+// the revs climb, the harmonics sweep through those resonances and it honks and howls. A breathy
+// rasp of air rides on every gulp. It comes with the throttle; off it, it's gone. An engine has it
+// only with its own `pod: {...}` (overriding any of these).
+export const POD = {
+  width: 230,     // crank degrees each intake valve breathes
+  uneven: 0.12,   // runners differ a little: some growl under the note
+  res: [[230, 3, 0.8], [680, 4.5, 2.0], [1150, 4, 0.8], [1900, 3, 0.2]], // runner modes: Hz, Q, gain (the honk lives at 680)
+  boom: [115, 2.2, 0.3],  // the airbox's Helmholtz boom: Hz, Q, gain
+  rasp: [2200, 0.8, 0.015], // a trace of air rushing past the filter on each gulp: Hz, Q, gain (not airy)
+  level: 1.8,
+};
 // how each trumpet differs from the average (firing order), scaled by `uneven`
 export const ITB_UNEVEN = [0.26, 0.05, -0.23, -0.22, 0.25, -0.1, 0.15, -0.16];
 
@@ -575,6 +590,7 @@ export class M20Dsp {
     this.roarLp = new Biquad().set('lp', 3400, 0.6, 0, fs);   // exhaust flow roar (before the muffler)
     this.intakeRoar = new Biquad(); this.zj = 0;
     this.itbOn = 0; this.itbSet = ''; this.itbPrev = 0; this.itbLim = 0; this.itbLimHold = 0;
+    this.podOn = 0; this.podPrev = 0; this.podOut = 0; this.podSet = ''; this.podRes = [new Biquad(), new Biquad(), new Biquad(), new Biquad()]; this.podBoom = new Biquad(); this.podRasp = new Biquad(); this.podDc = new Biquad();
     this.itbRoarHp = new Biquad(); this.itbRoarLp = new Biquad(); this.itbDc = new Biquad();
     this.itbEq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()]; // low cut x2, drone, rasp x2, drone
     this.itbHiss = [new Biquad(), new Biquad(), new Biquad()]; this.itbPost = [new Biquad(), new Biquad()]; this.itbBark = new Biquad();
@@ -935,7 +951,17 @@ export class M20Dsp {
       const vt = this.vtecS;
       const width = E.width[0] - E.width[1] * thr - (V ? V.width * vt : 0); // crank degrees; harder hit under load
 
-      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0;
+      let a = 0, b = 0, env = 0, inEnv = 0, hit = 0, itbB = 0, podB = 0;
+      // the 24-valve intake (pod filter): only engines with their own voice for it
+      const P = E.pod ? { ...POD, ...E.pod } : null;
+      this.podOn += ((P && this.target.intake === 'pod' ? 1 : 0) - this.podOn) * 0.0005;
+      const podAct = P && this.podOn > 0.001 && this.target.solo !== 'itb';
+      if (podAct && this.podSet !== this.engine) { // its voice only changes with the engine
+        this.podSet = this.engine;
+        P.res.forEach(([hz, q], i) => this.podRes[i].set('bp', hz, q, 0, fs));
+        this.podBoom.set('bp', P.boom[0], P.boom[1], 0, fs); this.podRasp.set('bp', P.rasp[0], P.rasp[1], 0, fs);
+        this.podDc.set('hp', 60, 0.7, 0, fs);
+      }
       this.itbOn += (itbT - this.itbOn) * 0.0005;
       // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
       // (in at once as it hits, back about 0.2 s after it comes off; the trumpets on their own keep going)
@@ -1001,6 +1027,10 @@ export class M20Dsp {
         // intake valve opens ~360 deg later on the same cylinder
         const xi = x - inLag;
         if (xi > 0 && xi < 180) inEnv += Math.sin(Math.PI * xi / 180);
+        if (podAct) { // this cylinder's gulp down its runner
+          let xp = xi; if (xp < 0) xp += cyc;
+          if (xp < P.width) { const g = Math.sin(Math.PI * xp / P.width); podB += g * g * (1 + P.uneven * ITB_UNEVEN[k % 8]); }
+        }
         if (itbAct) { // this cylinder's gulp of air through its own trumpet
           let xs = xi - I.spread * ITB_UNEVEN[(k + 3) % 8];
           if (xs < 0) xs += cyc;
@@ -1115,6 +1145,16 @@ export class M20Dsp {
         // output stage drives the trumpets harder too: louder, and into the limiter's bite
         this.itbOut = this.itbDc.run(it) * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
       } else { this.itbOut = 0; this.itbPrev = 0; this.itbBarkSrc = 0; }
+      if (podAct) { // the 24-valve intake: the runners' note through their modes and the airbox, and the rasp
+        const dP = podB - this.podPrev; this.podPrev = podB;
+        const note = dP * P.width / (36000 / fs) * Math.pow(6000 / Math.max(600, rpm), 0.6); // ~1 at 6,000 rpm, gently rising
+        let r = this.podBoom.run(note) * P.boom[2];
+        for (let i = 0; i < P.res.length; i++) r += this.podRes[i].run(note) * P.res[i][2];
+        r += this.podRasp.run(randn() * podB * podB) * P.rasp[2] * Math.min(1.3, rpm / 5000);
+        // on the throttle, louder with the revs; out of the way on the limiter, like the ITBs
+        const gain = Math.pow(thr, 1.3) * Math.min(1.2, 0.3 + rpm / 6000) * this.podOn * (1 - this.itbLim) * ign;
+        this.podOut = this.podDc.run(r) * gain * P.level * (1 - 0.35 * Math.min(1, this.target.cabin || 0)) / E.level;
+      } else { this.podOut = 0; this.podPrev = 0; }
 
       // low cut follows the exhaust: louder pipes trade sub mud for punch
       const subT = Math.max(X.sub, E.subMin || 0);
@@ -1232,6 +1272,8 @@ export class M20Dsp {
       // through the ground reflection would swell and vanish as the revs sweep past its notches
       // the trumpets on their own (set({ solo: 'itb' })): no exhaust, starter, tick or turbo
       if (solo) y = 0;
+      if (this.target.solo === 'pod') y = 0; // the intake on its own
+      y += this.podOut;          // the 24-valve intake, in front of you like the trumpets
       if (itbAct) {
         y += this.itbOut * itbMix;
         // the whole car with ITBs on the throttle: low cut here, the rest after the output stage

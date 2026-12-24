@@ -10,7 +10,7 @@
 //   engine.setThrottle(car.throttle);  // 0..1; 0 above idle = overrun (fuel cut)
 //   engine.setTurbo(true);             // 48 mm turbo: whistle, spool, flutter on lift-off
 //   engine.setExhaust('street');       // 'stock' | 'street' | 'race'
-//   engine.setIntake('itb');           // individual throttle bodies
+//   engine.setIntake('itb');           // individual throttle bodies ('pod': open filter, the 24-valve intake honk)
 //   engine.stop();
 //
 // Where it runs: an AudioWorklet built from the DSP code in memory (no extra file
@@ -21,7 +21,7 @@
 // before any await, or phones keep it silent.
 
 import { FLUTTER_CLIPS } from './flutterClips.js';
-import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, TAU } from './m20-dsp.js';
+import { M20Dsp, Biquad, Delay, randn, crankRpm, exhaustName, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS, ITB, ITB_UNEVEN, ITB_LEVEL, POD, TAU } from './m20-dsp.js';
 export { crankRpm, CRANK_SECONDS, IDLE_RPM, ENGINES, EXHAUSTS, TURBOS };
 
 export function workletSource(dspSource) {
@@ -37,6 +37,7 @@ export function workletSource(dspSource) {
         `const ITB = ${JSON.stringify(ITB)};`,
         `const ITB_UNEVEN = ${JSON.stringify(ITB_UNEVEN)};`,
         `const ITB_LEVEL = ${ITB_LEVEL};`,
+        `const POD = ${JSON.stringify(POD)};`,
         `const IDLE_RPM = ${IDLE_RPM};`,
         `const CRANK_SECONDS = ${CRANK_SECONDS};`,
         randn, crankRpm, exhaustName, Biquad, Delay, M20Dsp,
@@ -135,7 +136,7 @@ export class M20EngineSound {
   /** 'stock' | 'street' | 'race'. Street and race are rowdier and lope at idle. */
   setExhaust(x) { this._send({ set: { exhaust: exhaustName(x) } }); }
   /** 'stock' | 'itb'. ITBs: individual throttle bodies, the stacks' howl and induction air. */
-  setIntake(x) { this._send({ set: { intake: x === 'itb' ? 'itb' : 'stock' } }); }
+  setIntake(x) { this._send({ set: { intake: x === 'itb' || x === 'pod' ? x : 'stock' } }); } // 'pod': the 24-valve intake on engines that have it
 
   /**
    * Turbo: whistle, air rush and compressor flutter on lift-off (no blow-off valve).
