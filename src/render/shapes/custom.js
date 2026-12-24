@@ -888,8 +888,14 @@ function maxOf(list, k) {
   return m;
 }
 
+// The game's own E36s: their stock front bumper (parts tagged 'front') is fitted with the body kit
+// (render/aero.js), so another can take its place. The body is still measured with it on.
+const SWAP_FRONT = new Set(['custom-e36', 'custom-e36m3']);
+
 export function customShape(design) {
   const polys = designPolys(design);
+  const stockFront = SWAP_FRONT.has(design.id) ? design.parts.filter((p) => p.tag === 'front') : [];
+  const shown = stockFront.length ? designPolys({ ...design, parts: design.parts.filter((p) => p.tag !== 'front') }) : polys;
   const all = [...polys.paint, ...polys.trim, ...polys.glass, ...polys.head, ...polys.tail, ...polys.grille, ...polys.kidney, ...polys.tailLens].flatMap((p) => p.pts);
   let nose = 2.1;
   let tail = -2.1;
@@ -938,10 +944,11 @@ export function customShape(design) {
   return {
     id: design.id,
     custom: true,
+    stockFront,
     build: () => ({
-      shell: { paint: polys.paint, cabinTop: [], trim: polys.trim },
-      cabin: { paint: [], trim: [], glass: polys.glass },
-      detail: { trim: [], tail: polys.tail, head: polys.head, grille: polys.grille, kidney: polys.kidney, tailLens: polys.tailLens, factoryWing: polys.wing, decals: polys.decals },
+      shell: { paint: shown.paint, cabinTop: [], trim: shown.trim },
+      cabin: { paint: [], trim: [], glass: shown.glass },
+      detail: { trim: [], tail: shown.tail, head: shown.head, grille: shown.grille, kidney: shown.kidney, tailLens: shown.tailLens, factoryWing: shown.wing, decals: shown.decals },
     }),
     // Round headlamps carried over from a stock body: centre, radius.
     lamps: [...polys.lamps.values()].map((L) => {
