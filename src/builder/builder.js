@@ -2401,6 +2401,8 @@ window.__builder = {
     camera.position.set(x, y, z);
     controls.update();
   },
+  camera,
+  controls,
   get design() {
     return design;
   },
