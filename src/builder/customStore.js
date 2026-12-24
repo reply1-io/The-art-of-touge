@@ -77,7 +77,15 @@ export async function initStore() {
     const oldDraft = readLocal(DRAFT_KEY);
     const have = new Set(all.map((d) => d.id));
     const moved = Array.isArray(old) ? old.filter((d) => d && d.id && Array.isArray(d.parts) && !have.has(d.id)) : [];
-    if (!draft && oldDraft?.parts) draft = oldDraft;
+    // (cars only land in localStorage when the database wouldn't open, so these are newer: a car
+    // that is in both keeps both, and the newer work in progress is the one that opens)
+    for (const d of Array.isArray(old) ? old : [])
+      if (d && have.has(d.id) && Array.isArray(d.parts) && JSON.stringify(d) !== JSON.stringify(all.find((x) => x.id === d.id)))
+        moved.push({ ...d, id: newId(), name: `${d.name || 'My car'} (newer)` });
+    if (oldDraft?.parts) {
+      if (draft?.parts && draft.id !== oldDraft.id && !have.has(draft.id)) moved.push(draft);
+      draft = oldDraft;
+    }
     if (moved.length || (draft && oldDraft)) {
       const w = db.transaction(['designs', 'kv'], 'readwrite');
       for (const d of moved) w.objectStore('designs').put(d);
@@ -137,6 +145,7 @@ function removeFromDb(id) {
 // Saves a car. Resolves true once it is safely written, false if the browser refused.
 export async function saveDesign(design) {
   if (!cache) await initStore();
+  if (!db) await reopen();
   const copy = structuredClone(design);
   if (db) {
     try {
@@ -183,32 +192,93 @@ export async function deleteDesign(id) {
 export function loadDraft() {
   return draft && Array.isArray(draft.parts) ? structuredClone(draft) : null;
 }
+// Written as you work, not when you leave: a page being refreshed or closed gets no time to finish
+// writing. With car: true (it has been changed) it goes into MY CARS as well. onState hears
+// 'saving', then 'saved' or 'failed'.
 let draftTimer = 0;
-export function saveDraft(design) {
+let draftAsCar = false;
+let onState = () => {};
+export function onSaveState(fn) {
+  onState = fn;
+}
+export function saveDraft(design, car = false) {
+  if (draft?.id !== design.id) draftAsCar = false;
   draft = design;
+  draftAsCar ||= car;
+  if (car) onState('saving');
   // (written a moment later, so a drag that changes the car 60 times a second writes it once)
   clearTimeout(draftTimer);
   draftTimer = setTimeout(writeDraft, 400);
 }
 export function flushDraft() {
   clearTimeout(draftTimer);
-  writeDraft();
+  return writeDraft();
 }
-function writeDraft() {
-  if (!draft) return;
+export function dropDraftCar() {
+  draftAsCar = false; // (the open car was deleted: don't put it straight back)
+}
+
+// Earlier versions: a copy every few minutes of work, the newest KEEP of them.
+const KEEP = 12;
+const EVERY = 3 * 60 * 1000;
+let lastCopy = 0;
+export async function loadVersions() {
+  if (!db) return [];
+  const s = db.transaction('kv', 'readonly').objectStore('kv');
+  const range = IDBKeyRange.bound('version:', 'version;');
+  const get = (r) => new Promise((ok) => { r.onsuccess = () => ok(r.result); r.onerror = () => ok([]); });
+  const list = await get(s.getAll(range));
+  return list.filter((v) => v?.car?.parts).sort((a, b) => b.at - a.at);
+}
+
+async function writeDraft() {
+  if (!draft) return true;
+  const asCar = draftAsCar;
+  const d = structuredClone(draft);
+  if (asCar && !d.name?.trim()) d.name = 'My car';
+  if (!db) await reopen();
   if (db) {
     try {
-      db.transaction('kv', 'readwrite').objectStore('kv').put(structuredClone(draft), 'draft');
+      const tx = db.transaction(['kv', 'designs'], 'readwrite');
+      const kv = tx.objectStore('kv');
+      kv.put(d, 'draft');
+      if (asCar) {
+        tx.objectStore('designs').put(d);
+        const now = Date.now();
+        if (now - lastCopy > EVERY) {
+          lastCopy = now;
+          kv.put({ at: now, car: d }, 'version:' + now);
+          const keys = kv.getAllKeys(IDBKeyRange.bound('version:', 'version;'));
+          keys.onsuccess = () => keys.result.slice(0, -KEEP).forEach((k) => kv.delete(k));
+        }
+      }
+      await done(tx);
+      if (asCar) {
+        cache = [...(cache || []).filter((x) => x.id !== d.id), d];
+        onState('saved');
+      }
+      return true;
     } catch {
-      // (kept in memory; the next change tries again)
+      // (Safari can drop the connection while the phone is locked: open it again next time)
+      db = null;
+      if (asCar) onState('failed');
+      return false;
     }
-    return;
   }
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    if (asCar) onState('saved');
+    return true;
   } catch {
-    // The draft just isn't kept between visits.
+    if (asCar) onState('failed');
+    return false;
   }
+}
+// The database didn't open when the page did (or the connection was lost): try again.
+let reopening = null;
+function reopen() {
+  reopening ||= openDb().then((x) => (db = x), () => null).finally(() => (reopening = null));
+  return reopening;
 }
 
 export function newId() {

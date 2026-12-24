@@ -15,7 +15,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CARS } from '../config.js';
 import { CarModel } from '../render/carModel.js';
 import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh, bakeCut } from '../render/shapes/custom.js';
-import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft } from './customStore.js';
+import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft, dropDraftCar, loadVersions, onSaveState } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
 import { place, snapshot, turnAbout, stretchFrom } from './solidGroup.js';
@@ -56,7 +56,16 @@ try {
   // car-builder.html?start=s13 (or civic, e30, plain) opens a fresh car of that kind.
   const start = new URLSearchParams(location.search).get('start');
   // ?start=mym3 opens the game's own My M3, exactly as it ships, to carry on from.
-  design = (start && blank(start)) || loadDraft() || blank();
+  const was = loadDraft();
+  design = (start && blank(start)) || was || blank();
+  if (start) {
+    // The link is used up: from here on a refresh opens the car you're working on, not a new one.
+    const url = new URL(location.href);
+    url.searchParams.delete('start');
+    history.replaceState(null, '', url);
+    // The car that was open before, if it never made it into MY CARS, goes there now.
+    if (was && !loadDesigns().some((d) => d.id === was.id)) saveDesign(was);
+  }
 } catch {
   design = blank();
 }
@@ -66,13 +75,15 @@ const steps = { move: 0.05, size: 0.05, turn: 5, tilt: 5 };
 const undoStack = [];
 const redoStack = []; // what UNDO took back, for REDO
 
+let changed = false; // by you, since it was opened: only then is it kept in MY CARS as you go
 function remember() {
+  changed = true;
   undoStack.push(JSON.stringify(design));
   if (undoStack.length > 80) undoStack.shift();
   redoStack.length = 0; // a new change: what was undone can't be redone any more
 }
 function saveDraft() {
-  keepDraft(design);
+  keepDraft(design, changed);
 }
 
 // ---------- Scene ----------
@@ -1991,16 +2002,19 @@ function syncTop() {
 }
 $('name').oninput = (e) => {
   design.name = e.target.value;
+  changed = true;
   saveDraft();
 };
 $('base').onchange = (e) => {
   design.base = e.target.value;
   buildWheels();
+  changed = true;
   saveDraft();
 };
 $('paint').oninput = (e) => {
   design.paint = e.target.value;
   paintMat.color.set(design.paint);
+  changed = true;
   saveDraft();
 };
 $('b-undo').onclick = () => {
@@ -2201,13 +2215,32 @@ $('b-back').onclick = async () => {
   await autosave();
   location.href = './index.html';
 };
-// Closing the builder (leaving it, switching away, closing the tab) saves the car to MY CARS.
+// The car is saved to MY CARS as you work (customStore saveDraft). Leaving writes the last bit.
 function autosave() {
-  flushDraft();
-  if (!design?.parts?.length) return;
-  if (!design.name.trim()) design.name = 'My car';
-  return saveDesign(design).catch(() => false);
+  return flushDraft();
 }
+// Opening another car: this one is put away safely first.
+async function switchTo(next) {
+  await flushDraft();
+  remember();
+  design = next;
+  changed = false;
+  selected = -1;
+  syncTop();
+  buildWheels();
+  rebuild();
+  $('modal').classList.remove('open');
+}
+// The SAVE button shows where things stand.
+let failTold = 0;
+onSaveState((state) => {
+  $('b-save').textContent = state === 'saved' ? 'SAVED \u2713' : state === 'saving' ? 'SAVING' : 'NOT SAVED';
+  $('b-save').classList.toggle('go', state === 'failed');
+  if (state === 'failed' && Date.now() - failTold > 60000) {
+    failTold = Date.now();
+    toast('Your phone refused to save this car. Tap CODE, then COPY, and paste it somewhere safe');
+  }
+});
 window.addEventListener('pagehide', autosave);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && autosave());
 
@@ -2245,33 +2278,37 @@ function modal(html) {
 $('modal').onclick = (e) => e.target === $('modal') && $('modal').classList.remove('open');
 $('b-cars').onclick = () => {
   const list = loadDesigns();
-  modal(`<div class="row"><strong style="flex:1">MY CARS</strong><button type="button" id="m-new">NEW CAR</button></div>
+  modal(`<div class="row"><strong style="flex:1">MY CARS</strong><button type="button" id="m-old">EARLIER VERSIONS</button><button type="button" id="m-new">NEW CAR</button></div>
     ${list.length ? '' : '<p class="lbl">Nothing saved yet. Tap SAVE to keep the car you are building.</p>'}
     ${list.map((d) => `<div class="car"><span></span><button type="button" data-open="${d.id}">OPEN</button><button type="button" data-del="${d.id}">DELETE</button></div>`).join('')}`);
   [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${list[i].name} · ${list[i].parts.length} shapes`));
+  $('m-old').onclick = async () => {
+    const old = await loadVersions().catch(() => []);
+    modal(`<div class="row"><strong style="flex:1">EARLIER VERSIONS</strong><button type="button" id="m-close">CLOSE</button></div>
+      <p class="lbl">${old.length ? 'Copies made every few minutes while you build. Opening one adds it as a separate car: the one you have now stays.' : 'None yet. A copy is made every few minutes while you build.'}</p>
+      ${old.map((_, i) => `<div class="car"><span></span><button type="button" data-old="${i}">OPEN</button></div>`).join('')}`);
+    [...$('modal-box').querySelectorAll('.car span')].forEach((s, i) => (s.textContent = `${old[i].car.name} \u00b7 ${old[i].car.parts.length} shapes \u00b7 ${new Date(old[i].at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`));
+    $('m-close').onclick = () => $('modal').classList.remove('open');
+    for (const b of $('modal-box').querySelectorAll('[data-old]'))
+      b.onclick = () => {
+        const v = old[+b.dataset.old].car;
+        switchTo({ ...v, id: newId(), name: `${v.name} (earlier)`.slice(0, 24) }).then(() => {
+          changed = true;
+          saveDraft();
+        });
+      };
+  };
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
       <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="e36">1995 BMW 328i</button><button type="button" data-start="e36m3">1995 BMW M3</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     for (const s of $('modal-box').querySelectorAll('[data-start]'))
       s.onclick = () => {
-        remember();
-        design = blank(s.dataset.start);
-        selected = -1;
-        syncTop();
-        buildWheels();
-        rebuild();
-        $('modal').classList.remove('open');
+        switchTo(blank(s.dataset.start));
       };
   };
   for (const b of $('modal-box').querySelectorAll('[data-open]'))
     b.onclick = () => {
-      remember();
-      design = JSON.parse(JSON.stringify(list.find((d) => d.id === b.dataset.open)));
-      selected = -1;
-      syncTop();
-      buildWheels();
-      rebuild();
-      $('modal').classList.remove('open');
+      switchTo(JSON.parse(JSON.stringify(list.find((d) => d.id === b.dataset.open))));
     };
   for (const b of $('modal-box').querySelectorAll('[data-del]'))
     b.onclick = () => {
@@ -2281,6 +2318,10 @@ $('b-cars').onclick = () => {
         b.textContent = 'SURE?';
         b.classList.add('go');
         return;
+      }
+      if (d.id === design.id) {
+        changed = false;
+        dropDraftCar();
       }
       deleteDesign(d.id).then(() => $('b-cars').onclick());
     };
@@ -2305,13 +2346,11 @@ $('b-code').onclick = () => {
     try {
       const d = JSON.parse($('m-code').value);
       if (!Array.isArray(d.parts)) throw new Error('no parts');
-      remember();
-      design = { ...blank(), ...d, id: d.id && !loadDesigns().some((x) => x.id === d.id && x.name !== d.name) ? d.id : newId() };
-      selected = -1;
-      syncTop();
-      buildWheels();
-      rebuild();
-      $('modal').classList.remove('open');
+      const next = { ...blank(), ...d, id: d.id && !loadDesigns().some((x) => x.id === d.id && x.name !== d.name) ? d.id : newId() };
+      switchTo(next).then(() => {
+        changed = true; // (a pasted car is kept straight away)
+        saveDraft();
+      });
     } catch {
       toast('That is not a car code');
     }
