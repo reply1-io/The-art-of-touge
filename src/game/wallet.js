@@ -32,7 +32,7 @@ export const PRICES = {
   rim: { 14: 0, 15: 350, 16: 600, 17: 850, 18: 1100, 19: 1400, 20: 1800 },
   stretch: { false: 0, true: 120 },
   exhaust: { stock: 0, street: 650, race: 1100 },
-  intake: { stock: 0, pod: 120, itb: 2800 },
+  intake: { stock: 0, pod: 120, airbox: 900, itb: 2800 },
   internals: { stock: 0, forged: 2500 },
   ecu: { stock: 0, tuned: 1800 },
   turbo: { none: 0, small: 3500, big: 5500 },
