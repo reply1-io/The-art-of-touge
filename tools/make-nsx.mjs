@@ -16,9 +16,18 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => a.map((v, k) => lerp(v, b[k], t));
 const L = [1, 0, 0], U = [0, 1, 0], F = [0, 0, 1], B = [0, 0, -1];
 
+// The shape below is laid out at the real car's size (wheels 2.53 m apart), then brought down to sit
+// with the F355: its wheelbase, 2.28 m, and the width and overhangs down by the same share. The
+// stretch round each wheel only slides, so the arches stay big enough for the tyres.
+const K = 2.28 / 2.53;
+const ZMAP = [[2.115, 1.28 + 0.85 * K], [1.622, 1.637], [0.905, 0.923], [-0.905, -0.643], [-1.62, -1.358], [-2.26, -1 - 0.995 * K]];
+const fz = (z) => { let k = 0; while (k < ZMAP.length - 2 && z < ZMAP[k + 1][0]) k++; const [a, b] = [ZMAP[k], ZMAP[k + 1]]; return b[1] + ((z - b[0]) * (a[1] - b[1])) / (a[0] - b[0]); };
+const fit = ([x, y, z]) => [x * K, y, fz(z)];
+
 // A flat slab: a polygon (it may have notches) given thickness. `out` says which way it faces;
 // it's thick the other way, by t, or along `d` when that's given.
 function slab(name, pts, mat, out, { t = 0.04, d, ...extra } = {}) {
+  pts = pts.map(fit);
   let n = [0, 0, 0];
   pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; n = add(n, [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]); });
   if (dot(n, out) < 0) { pts = [...pts].reverse(); n = n.map((v) => -v); }
@@ -35,14 +44,20 @@ function slab(name, pts, mat, out, { t = 0.04, d, ...extra } = {}) {
   const p = lo.map((v, k) => R((v + hi[k]) / 2));
   parts.push({ type: 'mesh', m: { id: `nsxc${ids++}`, v: verts.flatMap((v) => v.map((c, k) => R(c - p[k]))), f: faces.flat() }, p, s: [1, 1, 1], r: [0, 0, 0], mat, name, mirror: true, ...extra });
 }
-const box = (name, type, p, s, r, mat, extra = {}) => parts.push({ type, p: p.map(R), s: s.map(R), r, mat, name, mirror: true, ...extra });
+const put = (name, type, p, s, r, mat, extra = {}) => parts.push({ type, p: p.map(R), s: s.map(R), r, mat, name, mirror: true, ...extra });
+const box = (name, type, p, s, r, mat, extra) => {
+  if (Math.abs(r[0]) > 2 || r[1] || r[2]) return put(name, type, fit(p), [s[0] * K, s[1], s[2]], r, mat, extra); // turned: just moved
+  const a = fz(p[2] - s[2] / 2), b = fz(p[2] + s[2] / 2);
+  put(name, type, [p[0] * K, p[1], (a + b) / 2], [s[0] * K, s[1], b - a], r, mat, extra);
+};
 const mid = { mirror: false };
 // a straight bar from a to b, as a real turned box: w across, h thick, `up` the way it faces
 function bar(name, a, b, w, h, up, mat) {
+  [a, b] = [fit(a), fit(b)];
   const z = new THREE.Vector3(...sub(b, a)), len = z.length(); z.normalize();
   const y = new THREE.Vector3(...up); y.addScaledVector(z, -y.dot(z)).normalize();
   const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z), 'YXZ');
-  box(name, 'box', mix(a, b, 0.5), [w, h, len], [e.x, e.y, e.z].map((v) => +((v * 180) / Math.PI).toFixed(2)), mat);
+  put(name, 'box', mix(a, b, 0.5), [w, h, len], [e.x, e.y, e.z].map((v) => +((v * 180) / Math.PI).toFixed(2)), mat);
 }
 
 // ---------- The lines that make the car: straight ones, the same distance out all the way along ----------
@@ -149,7 +164,7 @@ box('Rear vents, slat 2', 'box', [0.24, 0.3, -2.125], [0.34, 0.014, 0.05], [0, 0
 box('Rear vents, fin', 'box', [0.435, 0.305, -2.14], [0.035, 0.11, 0.09], [0, 0, 0], 'black');
 box('Rear lip', 'box', [0, 0.24, -2.09], [0.9, 0.03, 0.16], [0, 0, 0], 'black', mid);
 box('Exhaust tip', 'cyl', [0.573, 0.247, -2.1], [0.15, 0.2, 0.075], [90, 0, 0], 'chrome');
-box('Exhaust tip, dark inside', 'cyl', [0.573, 0.247, -2.2005], [0.125, 0.004, 0.054], [90, 0, 0], 'black');
+put('Exhaust tip, dark inside', 'cyl', [0.573 * K, 0.247, fz(-2.1) - 0.1005], [0.125 * K, 0.004, 0.054], [90, 0, 0], 'black');
 
 // ---------- Mirrors and small things ----------
 box('Mirror', 'box', [0.875, 0.862, 0.53], [0.17, 0.1, 0.11], [0, 0, 0], 'paint');
@@ -168,7 +183,7 @@ box('Door lines, dark back', 'box', [0.85, 0.52, 0.215], [0.02, 0.4, 1.25], [0, 
 
 const design = {
   id: 'custom-nsx', name: '1991 Honda NSX', base: 'f355', paint: '#b80f18', parts: parts.map(({ mirror, ...p }) => (mirror ? { ...p, mirror } : p)), sym: true,
-  wheels: { fz: 1.265, rz: -1.265, ft: 1.51, rt: 1.53 }, exhaust: { tips: [0.573, 0.247, -2.2] },
+  wheels: { fz: 1.28, rz: -1, ft: 1.35, rt: 1.37 }, exhaust: { tips: [R(0.573 * K), 0.247, R(fz(-2.1) - 0.1)] },
 };
 for (const p of parts) if (p.m?.v.some((v) => !Number.isFinite(v))) throw new Error(`${p.name}: bad numbers`);
 writeFileSync(new URL('../src/builder/myNSX.js', import.meta.url), `// An NA1 NSX to start from in the Car Builder (made by tools/make-nsx.mjs).\nexport const MY_NSX = ${JSON.stringify(design)};\n`);

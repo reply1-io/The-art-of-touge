@@ -140,6 +140,7 @@ test('the NSX to start from: about a hundred separate closed shapes, at the real
     for (const f of m.faces) for (let k = 0; k < 3; k++) { const e = [f[k], f[(k + 1) % 3]].sort((a, b) => a - b).join(); edges.set(e, (edges.get(e) || 0) + 1); }
     assert.ok([...edges.values()].every((c) => c % 2 === 0), `${p.name} is open`);
   }
-  assert.ok(Math.abs(hi[2] - lo[2] - 4.43) < 0.06, `length ${hi[2] - lo[2]}`);
+  assert.ok(Math.abs(hi[2] - lo[2] - 3.94) < 0.06, `length ${hi[2] - lo[2]}`);
+  assert.ok(Math.abs(MY_NSX.wheels.fz - MY_NSX.wheels.rz - 2.28) < 0.001, 'same wheelbase as the F355');
   assert.ok(Math.abs(hi[1] - 1.17) < 0.02, `height ${hi[1]}`);
 });
