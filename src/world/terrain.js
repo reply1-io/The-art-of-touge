@@ -57,7 +57,7 @@ export class Terrain {
   // lakes: optional (road) => [{ x, z, r, level }] in place of the lake behind the start;
   // peak: optional { x, z, r, rise } cone that tops out the mountain the road circles.
   // links: other roads joining this one ([{ road, a, b }]); the ground is shaped round them too.
-  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, town = null, links = [], bridges = [], creek = null, valleys = [] } = {}) {
+  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, blend = false, town = null, links = [], bridges = [], creek = null, valleys = [] } = {}) {
     // A creek beside the road ({ i0, i1, side, off }), and deep valleys (bowls) on one side.
     this.creek = creek;
     this.valleys = valleys;
@@ -120,7 +120,8 @@ export class Terrain {
     // On a looping route the road heights differ a lot across the map, so the local lookup above
     // (which only reaches about 200 m) would leave cliffs where it runs out. Instead blend every
     // road sample into a smooth 32 m grid covering the whole map.
-    if (level) this.#buildCoarse();
+    // (blend: the same, but keeping the tilt of the land.)
+    if (level || blend) this.#buildCoarse();
 
     // Features: the lake behind the summit start and the town around the finish.
     const h0 = road.heading[0];
@@ -321,8 +322,30 @@ export class Terrain {
     return { d: Math.sqrt(bestD), i: best, h: road.y[best] + clamp(lat, -VERGE, VERGE) * Math.tan(road.bank[best]) };
   }
 
+  // In front of an overlook the land falls away and stays low, out to the far mountains.
+  openView(x, z, h) {
+    if (!this.zones) return h;
+    this.views ??= this.zones
+      .filter((q) => q.lot?.view)
+      .map((q) => {
+        const i = Math.round((q.i0 + q.i1) / 2);
+        const hd = this.main.heading[i];
+        return { x: this.main.x[i], z: this.main.z[i], y: this.main.y[i], ox: Math.cos(hd) * q.side, oz: -Math.sin(hd) * q.side };
+      });
+    for (const v of this.views) {
+      const out = (x - v.x) * v.ox + (z - v.z) * v.oz;
+      if (out < 4 || out > 5200) continue;
+      const across = Math.abs((x - v.x) * v.oz - (z - v.z) * v.ox);
+      const half = 45 + out * 0.55;
+      const w = smoothstep(half * 1.5, half, across) * smoothstep(4, 22, out) * smoothstep(5200, 3400, out);
+      const target = v.y - 4 - 235 * (1 - Math.exp(-out / 260)) + fbm(x, z) * 10;
+      if (w > 0 && target < h) h += (target - h) * w;
+    }
+    return h;
+  }
+
   #height(x, z, near) {
-    let h = this.natural(x, z) + this.reliefAt(x, z);
+    let h = this.openView(x, z, this.natural(x, z) + this.reliefAt(x, z));
     // Valleys: the land falls away steeply into a deep bowl beside the road.
     for (const v of this.valleys) {
       const dx = x - v.x;

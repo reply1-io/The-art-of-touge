@@ -114,6 +114,12 @@ export const SCENES = {
   // the views stay open) and the creek valley (thick, ferny, rhododendron).
   cliff: { forest: 'hardwood', trees: 0.55, ground: 'hardwood', rock: 1, bush: 0.6, maple: 0.25 },
   skyway: { forest: 'hardwood', trees: 0.3, ground: 'hardwood', rock: 0.5, bush: 0.7, maple: 0.35 },
+  // Mt. Haruna: the lake shore and the open marsh on top, the birch and maple woods under them, and
+  // the darker, mixed forest further down.
+  caldera: { forest: 'hardwood', trees: 0.5, ground: 'hardwood', rock: 0.1, bush: 1, maple: 0.35 },
+  marsh: { forest: 'oak', trees: 0.05, ground: 'grass', rock: 0, bush: 0.5, maple: 0 },
+  beech: { forest: 'hardwood', trees: 1.3, ground: 'hardwood', rock: 0.45, bush: 1.7, maple: 0.4, ferns: true },
+  ikaho: { forest: 'cedar', trees: 1.2, ground: 'forest', rock: 0.4, bush: 1.4, maple: 0.2, ferns: true },
   creek: { forest: 'hardwood', trees: 1.25, ground: 'hardwood', rock: 0.55, bush: 1.6, maple: 0.25, rhodo: true, ferns: true },
 };
 
@@ -145,7 +151,9 @@ function realTrack(def, reverse = false) {
             return r.y[i] + (r.y[i + 1] - r.y[i]) * (s - i);
           };
       const bank = def.superelevation != null ? { superAt: def.bankByPiece ? (f) => def.superelevation * per(f)[1] : () => def.superelevation } : { bankAt: (f) => per(f)[1] };
-      return new Road(pts, 0, { world: true, width: def.width || 'wide', profile: yAt, ...bank });
+      const mk = (k) => r.marks[k] / r.length;
+      const extras = { gutterSpans: def.gutters?.map(([a, b]) => [fb(mk(a)), fb(mk(b))]), bumps: def.bumps?.flatMap(([k, back]) => [0, 12, 24].map((d) => fb(mk(k) - (back - d) / r.length))) };
+      return new Road(pts, 0, { world: true, width: def.width || 'wide', profile: yAt, ...bank, ...extras });
     },
     sceneAt: (f) => SCENES[per(f)[2]] || SCENES.pine,
     cornerLights: false,
@@ -156,6 +164,7 @@ function realTrack(def, reverse = false) {
     waterfalls: def.waterfalls ?? 0,
     rockCuts: true,
     town: def.town ?? false,
+    blend: def.blend,
     lakes: def.lakes ? (road) => def.lakes(road, reverse) : () => [],
     // Fractions along the road as driven.
     landmarks: () =>
@@ -176,6 +185,7 @@ function realTrack(def, reverse = false) {
     const f1 = r.marks[b] / r.length;
     return reverse ? [1 - f1, 1 - f0] : [f0, f1];
   };
+  t.markAt = (k) => get().marks[k]; // (metres along the road as built)
   if (def.tunnel) t.tunnelsAt = () => [span(...def.tunnel)];
   if (def.creek) t.creek = () => ({ ...def.creek, f: span(def.creek.from, def.creek.to), side: reverse ? -def.creek.side : def.creek.side });
   if (def.valley) t.valley = () => ({ f: span(def.valley.from, def.valley.to), side: reverse ? -def.valley.side : def.valley.side });
@@ -206,6 +216,7 @@ function realTrack(def, reverse = false) {
 }
 
 import { Road } from './road.js';
+import { PIECES as HARUNA_PIECES, HEIGHTS as HARUNA_HEIGHTS } from './haruna.js';
 
 // Height (m above sea level) at fraction f along a real road, from its surveyed profile:
 // [[km along the real road, metres], ...] in the direction the road is built. The game road is
@@ -428,10 +439,66 @@ const DRAGON = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------
+// Mt. Haruna, Gunma (see haruna.js): the lake, the marsh straight, the pass and 30 corners down.
+
+const HARUNA = {
+  name: 'Mt. Haruna',
+  seed: 33,
+  width: 'narrow',
+  peaks: 620,
+  relief: 130,
+  superelevation: 0.07,
+  bankByPiece: true,
+  pieces: HARUNA_PIECES,
+  get elev() {
+    const r = (this.route ??= layRoute(HARUNA_PIECES, 33));
+    return HARUNA_HEIGHTS.map(([m, y]) => [(m === 'end' ? r.length : m === 'lake' ? 0 : r.marks[m]) / 1000, y]);
+  },
+  town: { r: 130 }, // Ikaho
+  // The deep gutters on the inside of 13 and 12.
+  gutters: [['c13', 'e13'], ['c12', 'e12']],
+  // Speed bumps after the hairpins, on the way into the next corners.
+  bumps: [['c13', 62], ['c12', 60], ['c11', 60], ['c9', 60]],
+  blend: true,
+  lots: [
+    { at: 60, len: 60, side: -1, width: 13, label: ['榛名湖', 'LAKE HARUNA'], surface: 'asphalt', cars: 1 },
+    { at: 'pass', len: 54, side: -1, width: 13, label: ['ヤセオネ峠', 'YASEONE PASS'], surface: 'asphalt', cars: 2 },
+    { at: 'e23', len: 50, side: -1, width: 13, view: true, label: ['高根展望台', 'TAKANE OVERLOOK 1029m'], surface: 'asphalt', stone: true, cars: 1 },
+    { at: 1e9, len: 60, side: -1, width: 15, label: ['市営駐車場', 'IKAHO PARKING'], surface: 'asphalt', cars: 3, vending: true },
+  ],
+  stages: (get) => {
+    const r = get();
+    const m = (k) => r.marks[k] / r.length;
+    return {
+      list: [
+        { name: 'Lakeside', f0: 0, f1: m('pass'), blurb: 'Round the lake, flat out across the marsh, and up to the pass' },
+        { name: 'Upper Pass', f0: m('pass'), f1: m('pins'), blurb: 'Corners 30 to 18: off the top and past the overlook' },
+        { name: 'The Hairpins', f0: m('pins'), f1: m('e12'), blurb: 'Four hairpins in a row, the speed bumps, then the gutter corners' },
+        { name: 'Down to Ikaho', f0: m('e12'), f1: 1, blurb: 'Corners 11 to 1: quicker bends down to the hot spring town' },
+      ],
+    };
+  },
+  // The crater lake, on the left as you set off.
+  lakes: (road) => {
+    const i = 45;
+    const h = road.heading[i];
+    const d = 330;
+    return [{ x: road.x[i] + Math.cos(h) * d - Math.sin(h) * 120, z: road.z[i] - Math.sin(h) * d - Math.cos(h) * 120, r: 300, level: road.y[i] - 3 }];
+  },
+};
+
 // Each road is offered in its best direction only (downhill, the touge way). The other direction
 // is still built here (and tested) but marked hidden: it never appears in the game, and an old
 // save that names it is moved to the road's best direction (see `best`).
 export const REAL_TRACKS = {
+  haruna: Object.assign(realTrack(HARUNA), {
+    haruna: true,
+    name: 'Mt. Haruna',
+    blurb: 'Gunma, Japan · the lake, the pass and 30 corners down to Ikaho',
+    region: 'Gunma, Japan',
+    desc: 'The real mountain behind Akina. Round the crater lake, flat out over the marsh on the road that plays a tune, up to the pass, then 30 numbered corners down: the night-view overlook, the hairpins, the speed bumps and the gutters, to the hot spring town.',
+  }),
   dragon: Object.assign(realTrack(DRAGON), {
     name: "Dragon's Tail",
     blurb: '17 km · five roads: the gap, the cliffs, the skyway, the creek, the lake',

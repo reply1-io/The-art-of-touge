@@ -621,6 +621,34 @@ export class CarAudio {
   }
 
   // A tyre thumping over a seam or joint in the road; strength 0..1, after delay seconds.
+  // The road that plays a tune: the hum of the tyres over the grooves (hz = 0: none).
+  roadNote(hz) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || (!hz && !this.noteGain)) return;
+    if (!this.noteGain) {
+      this.noteOsc = ctx.createOscillator();
+      this.noteOsc.type = 'triangle';
+      const buzz = ctx.createOscillator(); // (an octave up: the edge of the grooves)
+      buzz.type = 'sawtooth';
+      const bg = ctx.createGain();
+      bg.gain.value = 0.12;
+      this.noteBuzz = buzz;
+      this.noteGain = ctx.createGain();
+      this.noteGain.gain.value = 0;
+      this.noteOsc.connect(this.noteGain);
+      buzz.connect(bg).connect(this.noteGain);
+      this.noteGain.connect(this.master);
+      this.noteOsc.start();
+      buzz.start();
+    }
+    const at = ctx.currentTime;
+    if (hz) {
+      this.noteOsc.frequency.setTargetAtTime(hz, at, 0.012);
+      this.noteBuzz.frequency.setTargetAtTime(hz * 2, at, 0.012);
+    }
+    this.noteGain.gain.setTargetAtTime(hz ? 0.3 : 0, at, 0.025);
+  }
+
   thump(strength, delay = 0) {
     const ctx = this.ctx;
     if (!ctx || this.muted || !this.master) return;

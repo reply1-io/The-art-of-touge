@@ -89,7 +89,7 @@ export class Road {
   constructor(points, targetLength = 5000, opts = {}) {
     // profile(f): the road's height (m) at fraction f (0..1) of the way along it, for roads built
     // to a real climb. bankAt(f): how much of the usual banking the road has there (0 = flat).
-    const { world: inMetres = false, gradeBase = 0.058, twistGain = 1.1, width = 'wide', gradeAt = null, heightAt = null, loop = false, ends = null, profile = null, bankAt = null, superAt = null } = opts;
+    const { world: inMetres = false, gradeBase = 0.058, twistGain = 1.1, width = 'wide', gradeAt = null, heightAt = null, loop = false, ends = null, profile = null, bankAt = null, superAt = null, gutterSpans = null, bumps = null } = opts;
     this.w = WIDTHS[width] || WIDTHS.wide;
     // ---- Plan view: spline, scale to length, resample at STEP ----
     const dense = inMetres ? points : catmullRom(points);
@@ -259,6 +259,21 @@ export class Road {
       }
       i = e;
     }
+
+    // A real road says where its gutters are: [[f0, f1]] stretches, on the inside of the corner.
+    if (gutterSpans) {
+      this.gutterLeft.fill(0);
+      this.gutterRight.fill(0);
+      for (const [f0, f1] of gutterSpans) {
+        const a = Math.round(f0 * (n - 1)) - 3;
+        const e = Math.round(f1 * (n - 1)) + 3;
+        const arr = corner[(a + e) >> 1] > 0 ? this.gutterLeft : this.gutterRight;
+        for (let q = a; q < e; q++) arr[q] = GUTTER_DEPTH * Math.min(1, (q - a) / 4, (e - q) / 4);
+      }
+    }
+    // Speed bumps across the road, at these fractions of the way along: low humps about 4 m long.
+    this.bumps = (bumps ?? []).map((f) => Math.round(f * (n - 1)));
+    for (const i of this.bumps) this.y[i] += 0.06;
 
     // Start and finish lines.
     this.startIndex = Math.round(60 / STEP);

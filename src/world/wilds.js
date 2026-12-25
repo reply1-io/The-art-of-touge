@@ -134,7 +134,7 @@ export class Ranges {
     const peaks = (ridged(x, z, [2600, 1250, 560, 240], 1.3) * 1.2 - 0.15) * this.height * open;
     const rise = smoothstep(0, 1500, e);
     const shoulder = (170 * open - 130) * smoothstep(0, 900, e);
-    return base - 2.5 + peaks * rise + shoulder;
+    return t.openView(x, z, base - 2.5 + peaks * rise + shoulder);
   }
 }
 

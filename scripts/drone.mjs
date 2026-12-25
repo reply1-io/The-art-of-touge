@@ -15,6 +15,7 @@ const SHOTS = {
   dragon: { at: 0.3, time: 'sunset' },
   berthoud: { at: 0.6, time: 'day' }, // above the trees
   'tunitas-down': { at: 0.86, time: 'sunset' }, // out of the redwoods, the grass hills to the sea
+  haruna: { at: 0.007, time: 'day' }, // off the lake
   'us276-down': { at: 0.4, time: 'day' },
   'chiefjoseph-east': { at: 0.55, time: 'sunset' },
 };

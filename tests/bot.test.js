@@ -13,7 +13,7 @@ import { RIVALS, rivalFor, streetRival } from '../src/game/rivals.js';
 async function botRun(id, level, street = null) {
   await RAPIER.init();
   const road = TRACKS[id].road();
-  const terrain = new Terrain(road, { margin: road.length > 6000 ? 180 : 260, relief: TRACKS[id].relief });
+  const terrain = new Terrain(road, { margin: road.length > 6000 ? 180 : 260, relief: TRACKS[id].relief, ...(id === 'haruna' ? { blend: true, lakes: TRACKS[id].lakes, stops: TRACKS[id].stopsOpts, town: { i: road.count - 1, ...TRACKS[id].town } } : {}) });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = 1 / 60;
   const layout = buildMountainPhysics(world, road, terrain);
@@ -57,7 +57,7 @@ async function botRun(id, level, street = null) {
   return { done: q.index >= road.finishIndex, t, railHits, s: q.s };
 }
 
-for (const [id, level] of [['dragon', 'hard'], ['dragon', 'medium']]) {
+for (const [id, level] of [['dragon', 'hard'], ['dragon', 'medium'], ['haruna', 'hard'], ['haruna', 'medium']]) {
   test(`the ${level} rival drives ${id} top to bottom cleanly`, async () => {
     const r = await botRun(id, level);
     console.log(id, level, JSON.stringify(r));

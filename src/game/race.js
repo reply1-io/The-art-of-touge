@@ -16,6 +16,7 @@ const GHOST_DT = 0.1; // seconds between ghost samples
 
 // Prize money per road: time attack base (scaled by pace) and battle win / loss.
 const PRIZES = {
+  haruna: { par: 480, base: 900, win: 2400, lose: 300 },
   dragon: { par: 540, base: 800, win: 2200, lose: 300 },
 };
 

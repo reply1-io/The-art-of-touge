@@ -3,6 +3,7 @@ import './game/freshStart.js'; // (first: resets saves once for the money update
 import './styles.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { tuneAt, TUNE_SPEED } from './world/haruna.js';
 import { CAR, engineVoice, partsSetup, wheelSetup, revExtra } from './config.js';
 import { Vehicle } from './physics/vehicle.js';
 import { Engine } from './physics/engine.js';
@@ -1960,6 +1961,13 @@ function soundPlace(dt) {
     echoNow = walls / 2;
   }
   audio.setEnvironment({ wet: timePreset.rain ? 1 : 0, offroad: off, echo: echoNow, tunnel: mountain.tunnelAt?.(roadQ.s ?? -1) ?? 0 });
+  // Mt. Haruna's melody line: the grooves in the left lane hum a tune, in tune at 50 km/h.
+  const mk = mountain.track.haruna ? mountain.track.markAt : null;
+  if (mk) {
+    const inLane = onMain && roadQ.lateral > -0.6 && speed > 4;
+    const note = inLane ? tuneAt((roadQ.s - mk('tune0')) / (mk('tune1') - mk('tune0'))) : null;
+    audio.roadNote(note?.hz ? (note.hz * speed) / TUNE_SPEED : 0);
+  } else audio.roadNote(0);
   // The tar seams across the road every 40 m: a thump from the front tyres, then the rears.
   const k = onMain ? Math.floor(roadQ.s / 40) : null;
   if (k !== null && lastSeam !== null && k !== lastSeam && speed > 3) {
@@ -2521,6 +2529,16 @@ function droneFrame(s) {
   const a = Math.min(r.count - 2, i + 55);
   camera.position.set(at(r.x, i, 40), Math.max(at(r.y, i, 40), r.y[i]) + 34, at(r.z, i, 40));
   camera.lookAt(at(r.x, a, 15), at(r.y, a, 15) + 2, at(r.z, a, 15));
+  return shotFrame(s / 10);
+}
+// (For checking a place on a road: one picture from a spot, looking at another.)
+function debugShot(from, to) {
+  camera.position.set(...from);
+  camera.lookAt(...to);
+  shotFrame(0);
+  return shotFrame(0);
+}
+function shotFrame(t) {
   camera.fov = 58;
   camera.updateProjectionMatrix();
   sky.update(camera);
@@ -2529,7 +2547,7 @@ function droneFrame(s) {
   vhs.barrel = 0;
   Object.assign(vhs.lens, { fish: 0, hood: 0, circle: 0, cy: 0.5 });
   vhs.blur.amount = 0;
-  vhs.render(scene, camera, s / 10);
+  vhs.render(scene, camera, t);
   return renderer.domElement.toDataURL('image/jpeg', 0.86);
 }
 function droneStart() {
@@ -2898,7 +2916,7 @@ async function boot() {
   }
   $('btn-drive').disabled = false;
   // Testing hook for automated browser checks.
-  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get soloGhost() { return soloGhost; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
+  window.__touge = { get smokeDbg() { return smoke; }, get damageDbg() { return damage; }, get trafficDbg() { return traffic; }, THREE, vhs, get puddleDbg() { return { puddles, mesh: puddleMesh, roadQ }; }, get directorDbg() { return director; }, droneFrame, debugShot, droneStart, recorder, freeCam, replayState: rp, get recorderSeconds() { return recorder.seconds; }, get revCar() { return revCar; }, get onRoad() { return onRoad; }, get wildlifeDbg() { return wildlife; }, get raceDbg() { return race; }, get soloGhost() { return soloGhost; }, get barrierDbg() { return barrier; }, get online() { return online; }, get sparksDbg() { return sparks; }, get deerDbg() { return deer; }, drift, shop, audio, sunDir, flare, camera, RAPIER, applySettings: () => applySettings(), vehicle, world, settings, tune, input, shifter, resetCar, recoverCar, mountain, run, scene, carModel, headlight, menuAudio, renderer };
 }
 
 $('btn-drive').disabled = true;

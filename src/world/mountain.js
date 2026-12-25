@@ -5,6 +5,7 @@ import { cssGlow, softTexture } from '../render/softTexture.js';
 import { crossSection, STEP, JUNCTION } from './road.js';
 import { TRACKS } from './tracks.js';
 import { Terrain, noise2 } from './terrain.js';
+import { CORNERS, TUNE_NOTES, tuneAt } from './haruna.js';
 import { buildMountainPhysics, addCrowdColliders } from './mountainPhysics.js';
 import { crowdsFor, SHIRTS, PANTS, SKIN } from './crowds.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -408,7 +409,7 @@ export class Mountain {
     const creek = cr ? { i0: Math.round(cr.f[0] * n1), i1: Math.round(cr.f[1] * n1), side: cr.side, off: cr.off } : null;
     this.creek = creek;
     const valleys = this.#valleys(this.track.valley?.());
-    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges, creek, valleys });
+    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, blend: !!this.track.blend, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges, creek, valleys });
     // The scenery changes along a real road: which part of it is nearest, on a coarse grid.
     if (this.track.sceneAt) this.#buildNearGrid();
     this.layout = buildMountainPhysics(world, this.road, this.terrain, this.links, { rails: this.track.rails !== false });
@@ -425,6 +426,7 @@ export class Mountain {
     this.#buildTrees();
     this.#buildRoadside();
     this.#buildLandmarks();
+    if (this.track.haruna) this.#buildHaruna();
     this.#buildLonelyStops();
     this.#buildRoadSigns();
     this.#buildJunctionSigns();
@@ -441,6 +443,17 @@ export class Mountain {
     this.ranges = new Ranges(scene, this.terrain, { height: this.track.peaks ?? 800, sunAz: this.sunAz });
     let lowest = Infinity;
     for (let i = 0; i < this.road.count; i++) lowest = Math.min(lowest, this.road.y[i]);
+    // (Haruna's night view: the lights sit on the land out there.)
+    if (this.nightView) {
+      const v = this.nightView.pts.geometry.getAttribute('position');
+      for (let k = 0; k < v.count; k++) {
+        const x = v.getX(k);
+        const z = v.getZ(k);
+        const T = this.terrain;
+        const inside = x > T.x0 && z > T.z0 && x < T.x0 + (T.nx - 1) * T.cell && z < T.z0 + (T.nz - 1) * T.cell;
+        v.setY(k, (inside ? T.heightAt(x, z) : this.ranges.heightAt(x, z)) + 9);
+      }
+    }
     this.cloudSea = new CloudSea(scene, [this.ranges.cx, this.ranges.cz], this.ranges.half * 2, lowest - 22);
     this.waterfalls = buildWaterfalls(this.road, this.terrain, this.#waterfallSpots(), (g, x, z, r) => this.#addChunk(g, x, z, r));
   }
@@ -1859,7 +1872,7 @@ export class Mountain {
         if (near0.d < 5.2 || near0.d > 58) continue;
         // Near a link road, group with the loop at its junction.
         const near = { d: near0.d, i: t.road.mainIdx ? t.road.mainIdx[near0.i] : near0.i };
-        if (this.#onLot(jx, jz, near.i, 5)) continue;
+        if (this.#onLot(jx, jz, near.i, 5) || this.#inView(jx, jz)) continue;
         if (!t.road.mainIdx && this.inTunnel(near0.i, near0.d)) continue;
         // Here and there the trees open up on the downhill side: a view out over the valley.
         if (near.d < 46 && t.natural(jx, jz) < t.road.y[near0.i] - 4 && noise2(near.i / 70, 3.3) > 0.55) {
@@ -1919,7 +1932,7 @@ export class Mountain {
         const d = t.roadDistance(jx, jz);
         if (d < 62 || d > 165) continue;
         if (t.inLake(jx, jz) || Math.hypot(jx - t.town.x, jz - t.town.z) < t.town.r) continue;
-        if (t.nearestRoad(jx, jz, 56).d < 56) continue;
+        if (t.nearestRoad(jx, jz, 56).d < 56 || this.#inView(jx, jz)) continue;
         if (noise2(jx / 30, jz / 30) < 0.16) continue;
         const key = `${Math.floor(jx / FT)},${Math.floor(jz / FT)}`;
         let hh = 11 + noise2(jx, jz) * 12;
@@ -2504,7 +2517,28 @@ export class Mountain {
     if (t.town.none) return;
     const road = this.road;
     const win = windowsTexture();
-    const wallMats = [0x4a4740, 0x5a5048, 0x3e434a, 0x55534d].map((c) => new THREE.MeshLambertMaterial({ color: c, emissive: 0xffffff, emissiveMap: win, emissiveIntensity: 0.9 }));
+    // By day: plaster walls with dark windows and a timber band; at night the windows light up.
+    const day = document.createElement('canvas');
+    day.width = win.image.width;
+    day.height = win.image.height;
+    const dg = day.getContext('2d');
+    dg.drawImage(win.image, 0, 0);
+    const px = dg.getImageData(0, 0, day.width, day.height);
+    for (let k = 0; k < px.data.length; k += 4) {
+      const lit = px.data[k] + px.data[k + 1] + px.data[k + 2] > 60;
+      const y = Math.floor(k / 4 / day.width);
+      const wall = y % (day.height / 2) < 2 ? [92, 70, 52] : [255, 250, 238];
+      const rgb = lit ? [58, 66, 78] : wall;
+      for (let c = 0; c < 3; c++) px.data[k + c] = rgb[c];
+      px.data[k + 3] = 255;
+    }
+    dg.putImageData(px, 0, 0);
+    const dayTex = new THREE.CanvasTexture(day);
+    dayTex.wrapS = dayTex.wrapT = THREE.RepeatWrapping;
+    dayTex.magFilter = THREE.NearestFilter;
+    dayTex.colorSpace = THREE.SRGBColorSpace;
+    const wallMats = [0xd8ccb4, 0xb99f80, 0xc9c8c0, 0xa8987f].map((c) => new THREE.MeshLambertMaterial({ color: c, map: dayTex, emissive: 0xffffff, emissiveMap: win, emissiveIntensity: 0.9 }));
+    this.townMats = wallMats;
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x2a2f38, flatShading: true });
     let placed = 0;
     for (let k = 0; k < 160 && placed < 34; k++) {
@@ -2543,6 +2577,7 @@ export class Mountain {
     glowSprite.scale.set(8, 8, 1);
     glowSprite.position.copy(vend.position);
     this.scene.add(vend, glowSprite);
+    this.lampGlows?.push(glowSprite);
   }
 
   #buildLines() {
@@ -2881,6 +2916,242 @@ export class Mountain {
     }
   }
 
+  // In front of an overlook the trees are cut back, so there is something to look at.
+  #inView(x, z) {
+    this.views ??= this.terrain.zones
+      .filter((q) => q.lot?.view)
+      .map((q) => {
+        const i = Math.round((q.i0 + q.i1) / 2);
+        const h = this.road.heading[i];
+        return { x: this.road.x[i], z: this.road.z[i], ox: Math.cos(h) * q.side, oz: -Math.sin(h) * q.side };
+      });
+    for (const v of this.views) {
+      const out = (x - v.x) * v.ox + (z - v.z) * v.oz;
+      const across = Math.abs((x - v.x) * v.oz - (z - v.z) * v.ox);
+      if (out > 10 && out < 150 && across < 30 + out * 0.6) return true;
+    }
+    return false;
+  }
+
+  // Mt. Haruna's own things: a numbered sign at each corner, the speed bumps' yellow triangles, the
+  // road that plays a tune, the water tank at the pass, the deck and night view at the overlook, and
+  // the cone of Haruna-Fuji over the lake.
+  #buildHaruna() {
+    const road = this.road;
+    const t = this.terrain;
+    const at = (k) => Math.min(road.count - 2, Math.round(this.track.markAt(k) / STEP));
+    const tex = (w, h, draw) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const tx = new THREE.CanvasTexture(c);
+      tx.colorSpace = THREE.SRGBColorSpace;
+      return tx;
+    };
+    const mat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+    const grey = mat(0x8a8d8c);
+    const post = new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6);
+    post.translate(0, 1.35, 0);
+    // A board on a post at the roadside, facing the cars coming down.
+    const board = (map, w, h, i, side, off = 3.95) => {
+      const g = new THREE.Group();
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.32, side: THREE.DoubleSide }));
+      face.position.set(0, 2.35, 0.06);
+      g.add(new THREE.Mesh(post, grey), face);
+      const p = road.pointAt(i, side * off);
+      g.position.set(p[0], Math.max(p[1], t.heightAt(p[0], p[2])) - 0.05, p[2]);
+      g.rotation.y = road.heading[i] + Math.PI;
+      this.#addChunk(g, p[0], p[2], 6);
+    };
+
+    // The corner signs, on the outside where you look as you turn in.
+    for (const [n, deg, r] of CORNERS) {
+      const map = tex(96, 80, (g) => {
+        g.fillStyle = '#f4f2e8';
+        g.fillRect(0, 0, 96, 80);
+        g.strokeStyle = '#1f6b3d';
+        g.lineWidth = 5;
+        g.strokeRect(4, 4, 88, 72);
+        g.fillStyle = '#15512c';
+        g.textAlign = 'center';
+        g.font = 'bold 38px sans-serif';
+        g.fillText(String(n), 48, 44);
+        g.font = 'bold 17px sans-serif';
+        g.fillText(`R=${r}`, 48, 66);
+      });
+      const i = at(`c${n}`);
+      const side = deg > 0 ? -1 : 1;
+      board(map, 1.25, 1.04, zoneAt(t.zones, i, side) ? Math.max(0, i - 22) : i, side);
+    }
+
+    // Paint lying on the road from sample i, `len` metres long: follows the camber and the bumps.
+    const paint = (i, len, l0, l1, material) => {
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      const m = Math.max(1, Math.round(len / STEP));
+      for (let q = 0; q <= m; q++) {
+        for (const [l, u] of [[l0, 0], [l1, 1]]) {
+          pos.push(...road.pointAt(i + q, l, 0.02));
+          uv.push(u, q / m);
+        }
+        if (q < m) idx.push(q * 2, q * 2 + 1, q * 2 + 2, q * 2 + 1, q * 2 + 3, q * 2 + 2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.receiveShadow = true;
+      this.#addChunk(mesh, road.x[i], road.z[i], len, 'ground');
+    };
+    const paintMat = (map) => new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+    const tri = paintMat(tex(128, 48, (g) => {
+      g.fillStyle = '#d9a92a';
+      for (let k = 0; k < 6; k++) {
+        g.beginPath();
+        g.moveTo(k * 21.3 + 2, 46);
+        g.lineTo(k * 21.3 + 19, 46);
+        g.lineTo(k * 21.3 + 10.6, 4);
+        g.fill();
+      }
+    }));
+    for (const i of road.bumps) paint(i - 1, 2 * STEP, 2.5, -2.5, tri);
+
+    // The tune: a band of grooves for every note, close together for a high one.
+    const s0 = this.track.markAt('tune0');
+    const len = this.track.markAt('tune1') - s0;
+    const bands = new Map();
+    for (let k = 0; k < TUNE_NOTES; k++) {
+      const { hz } = tuneAt((k + 0.5) / TUNE_NOTES);
+      if (!hz) continue;
+      if (!bands.has(hz)) {
+        const lines = Math.round(hz / 26);
+        bands.set(hz, paintMat(tex(8, 256, (g) => {
+          g.fillStyle = '#26272a';
+          for (let q = 0; q < lines; q++) g.fillRect(0, (q * 256) / lines, 8, Math.max(3, 256 / lines / 2.4));
+        })));
+      }
+      paint(Math.round((s0 + (k * len) / TUNE_NOTES) / STEP), len / TUNE_NOTES - 1.5, 2.35, 0.2, bands.get(hz));
+    }
+    board(tex(192, 112, (g) => {
+      g.fillStyle = '#1d5fa8';
+      g.fillRect(0, 0, 192, 112);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 4;
+      g.strokeRect(5, 5, 182, 102);
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.font = 'bold 22px sans-serif';
+      g.fillText('メロディーライン', 96, 40);
+      g.font = 'bold 30px sans-serif';
+      g.fillText('♪ 50 km/h', 96, 82);
+    }), 2.1, 1.22, Math.round(s0 / STEP) - 20, 1, 4.6);
+
+    // The pass: the round water tank among the trees, on the other side of the road from the lay-by.
+    {
+      const i = at('pass') + 16;
+      const p = road.pointAt(i, 13);
+      const g = new THREE.Group();
+      const steel = mat(0x9fb0a6);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 4.6, 14), steel);
+      tank.position.y = 2.6;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 0.9, 14), mat(0x7d8d84));
+      cap.position.y = 5.35;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 3.7, 1.4, 14), mat(0x8b8a84));
+      base.position.y = -0.3;
+      const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.6, 0.1), mat(0x5a625e));
+      ladder.position.set(0, 2.6, 3.25);
+      g.add(tank, cap, base, ladder);
+      g.position.set(p[0], t.heightAt(p[0], p[2]) + 0.2, p[2]);
+      g.rotation.y = road.heading[i] - Math.PI / 2;
+      this.#addChunk(g, p[0], p[2], 8);
+    }
+
+    // The overlook: a wooden deck with a railing off the edge of the car park, and the lights of
+    // Ikaho and the plain far below it at night.
+    const z = t.zones.find((q) => q.lot?.label?.[0] === '高根展望台');
+    if (z) {
+      const i = Math.round((z.i0 + z.i1) / 2);
+      const p = road.pointAt(i, z.side * (z.outerAt(i) + 3.4));
+      const g = new THREE.Group();
+      const wood = mat(0x7a5a3a);
+      const dark = mat(0x55402b);
+      const box = (w, h, d, m, x, y, zz) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        b.position.set(x, y, zz);
+        g.add(b);
+      };
+      box(12, 0.25, 5.4, wood, 0, 0.35, 0); // x along the road, z out over the drop
+      for (const y of [0.9, 1.35]) {
+        box(12, 0.1, 0.1, dark, 0, y, 2.6);
+        for (const x of [-5.95, 5.95]) box(0.1, 0.1, 5.2, dark, x, y, 0);
+      }
+      for (let x = -6; x <= 6; x += 2) {
+        box(0.14, 1.2, 0.14, dark, x, 0.85, 2.6);
+        box(0.22, 9, 0.22, dark, x, -4.2, 2.3);
+      }
+      box(3, 0.1, 0.5, wood, -2.5, 0.85, -0.4);
+      box(3, 0.1, 0.5, wood, 2.5, 0.85, -0.4);
+      const h = road.heading[i];
+      g.position.set(p[0], road.y[i], p[2]);
+      const out = [Math.cos(h) * z.side, -Math.sin(h) * z.side];
+      g.rotation.y = Math.atan2(out[0], out[1]);
+      this.#addChunk(g, p[0], p[2], 12);
+
+      const pos = [];
+      const col = [];
+      const c = new THREE.Color();
+      for (let k = 0; k < 900; k++) {
+        // Thickest around the town, thinning out over the plain.
+        const far = 420 + noise2(k * 0.73, 2.1) ** 1.6 * 2600;
+        const a = (noise2(k * 1.31, 8.4) - 0.5) * 1.7;
+        const dx = out[0] * Math.cos(a) - out[1] * Math.sin(a);
+        const dz = out[0] * Math.sin(a) + out[1] * Math.cos(a);
+        pos.push(p[0] + dx * far, road.y[i] - 70 - far * 0.035 - noise2(k, 5) * 14, p[2] + dz * far);
+        c.setHex([0xffc37a, 0xffe2b0, 0xffb060, 0xdfeaff][k % 4]).multiplyScalar(0.55 + noise2(k, 3) * 0.45);
+        col.push(c.r, c.g, c.b);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      pts.frustumCulled = false;
+      this.scene.add(pts);
+      this.nightView = { pts, x: p[0], z: p[2] };
+    }
+
+    // Haruna-Fuji: the round green cone standing over the lake and the marsh.
+    {
+      const i = at('straight');
+      const p = road.pointAt(i, 1150);
+      const x = p[0] + Math.sin(road.heading[i]) * 520;
+      const zz = p[2] + Math.cos(road.heading[i]) * 520;
+      const geo = new THREE.ConeGeometry(760, 330, 40, 12);
+      const v = geo.getAttribute('position');
+      const cols = [];
+      const c = new THREE.Color();
+      for (let k = 0; k < v.count; k++) {
+        const f = (v.getY(k) + 165) / 330; // 0 at the foot, 1 at the top
+        const ang = Math.atan2(v.getZ(k), v.getX(k));
+        const wob = 1 + (noise2(Math.cos(ang) * 4 + 9, Math.sin(ang) * 4 + f * 3) - 0.5) * 0.16;
+        const flare = 1 - 0.22 * Math.sin(f * Math.PI); // hollow sides, like a volcano
+        v.setX(k, v.getX(k) * flare * wob);
+        v.setZ(k, v.getZ(k) * flare * wob);
+        if (f > 0.97) v.setY(k, v.getY(k) - 12);
+        c.setHex(0x3c5a34).lerp(new THREE.Color(0x6a7240), noise2(ang * 6, f * 9) * 0.7);
+        cols.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      const cone = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+      cone.position.set(x, road.y[i] - 25 + 165, zz);
+      this.scene.add(cone);
+    }
+  }
+
   // What you find alone on a quiet Japanese mountain road at night: a single vending machine
   // glowing at the edge of the forest, and an old bus stop (tin shelter, a bench, the round sign)
   // for a bus that comes twice a day. One or the other every couple of kilometres.
@@ -3012,6 +3283,8 @@ export class Mountain {
       this.openSigns.closed.visible = night;
     }
     for (const o of this.lampGlows) o.visible = preset.lights;
+    this.isNight = !!preset.night;
+    for (const w of this.townMats ?? []) w.emissiveIntensity = preset.lights ? 0.9 : 0;
     this.lampsOn = !!preset.lights;
   }
 
@@ -3070,6 +3343,13 @@ export class Mountain {
       }
     }
     this.cloudSea.update(dt);
+    // The night view shows from the overlook only.
+    if (this.nightView) {
+      const { pts, x, z } = this.nightView;
+      const o = this.isNight ? Math.max(0, Math.min(1, (130 - Math.hypot(camPos.x - x, camPos.z - z)) / 60)) : 0;
+      pts.visible = o > 0;
+      pts.material.opacity = o;
+    }
     this.waterfalls.update(dt);
     if (this.fallsTex) this.fallsTex.offset.y += dt * 1.6;
     this.#updateCrowds(camPos, dt);

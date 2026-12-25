@@ -3,7 +3,7 @@ import { TUNABLE_DEFAULTS, WHEELS, BASE_CAR, carKey, carSave } from './config.js
 
 const KEY = 'touge.settings.v4';
 // The roads there are (kept here so settings need not load the road code).
-const ROADS = ['dragon', 'tunitas-down', 'tunitas-up', 'us276-up', 'us276-down'];
+const ROADS = ['dragon', 'haruna', 'tunitas-down', 'tunitas-up', 'us276-up', 'us276-down'];
 // Roads only offered one way: an old save naming the other direction moves to the best one.
 const BEST = { 'tunitas-up': 'tunitas-down', 'us276-up': 'us276-down' };
 

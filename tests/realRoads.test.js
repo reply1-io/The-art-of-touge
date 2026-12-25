@@ -15,7 +15,7 @@ function world(t) {
   const n1 = road.count - 1;
   const bridges = (t.bridges?.() ?? []).map((b) => ({ ...b, i0: Math.round(b.f0 * n1), i1: Math.round(b.f1 * n1) }));
   const town = t.town === false ? { none: true } : { i: n1, ...t.town };
-  const terrain = new Terrain(road, { margin: 180, relief: t.relief, lakes: t.lakes, stops: t.stopsOpts, town, bridges });
+  const terrain = new Terrain(road, { margin: 180, relief: t.relief, blend: t.blend, lakes: t.lakes, stops: t.stopsOpts, town, bridges });
   return { road, terrain, bridges };
 }
 
@@ -52,7 +52,7 @@ test('Real roads: the same road both ways', () => {
 });
 
 test('Real roads: banked like the real roads (superelevated corners, flat straights)', () => {
-  const most = { dragon: 0.125, 'tunitas-down': 0.015, 'tunitas-up': 0.015, 'us276-up': 0.06, 'us276-down': 0.06 };
+  const most = { haruna: 0.07, dragon: 0.125, 'tunitas-down': 0.015, 'tunitas-up': 0.015, 'us276-up': 0.06, 'us276-down': 0.06 };
   for (const [id, t] of REAL) {
     const road = t.road();
     let banked = 0;
