@@ -415,9 +415,9 @@ const K24_VERSIONS = {
 };
 for (const [k, v] of Object.entries(K24_VERSIONS)) ENGINES[k] = { ...ENGINES.k24, ...v };
 
-// Honda K20A 2.0 (Integra / Civic Type R): the K24's voice, smaller and higher strung. It idles at
-// 800, the high cam comes in at 5,800 and it revs to 8,600, so the VTEC howl lives higher up.
-ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTEC)', idleRpm: 800, redline: 8400, crankFlare: 1800,
+// K20 v1 (the D16 and B16 are built on it, and keep it): the K24's voice, smaller and higher strung,
+// pitched 2.52x above true-to-rpm.
+const K20_V1 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTEC)', idleRpm: 800, redline: 8400, crankFlare: 1800,
   // matched to a recording of the owner's own Honda (revs held at 2,000-6,600 and a flyby under
   // load): a strong, clean firing note (rpm / 30) carries the sound, its harmonics well below it
   // and little rasp, so the pitch is clear and climbs with the revs. Smooth pulses, a light rasp,
@@ -434,6 +434,26 @@ ENGINES.k20 = { ...ENGINES.k24, label: 'Honda K20A 2.0 inline-four (Type R i-VTE
   rasp: [1700, 0.05, 7], raspLp: 3200, raspFloor: 0.4, subMin: 65, level: ENGINES.k24.level * 0.33,
   pitch: 2.52 }; // an octave and four semitones above true-to-rpm: a high, screaming four
 
+// Honda K20A 2.0 (Integra / Civic Type R), v2: built from the K24 C voice and matched to real
+// high-revving 16-valve four-cylinder recordings on Soundza (a 190E-16V: a blip from a cold idle to
+// ~3,600 and a steady hold at ~6,300; Soundza has no K20 itself). Its pitch is true to the revs
+// (v1 was 2.52x higher). An open, bright sound: the energy sits at 1.2-2.5 kHz and stays strong to
+// 10 kHz, roughly half tone and half air and rasp; a busy, ticking idle; the 3rd order (1.5x the
+// firing note) and the 4th carry the blip. It idles at 800, VTEC at 5,800, revs to 8,400.
+ENGINES.k20 = { ...ENGINES.k24c, label: 'Honda K20A 2.0 inline-four (Type R i-VTEC)', idleRpm: 800, redline: 8400, crankFlare: 1800,
+  vtec: { ...ENGINES.k24.vtec, on: 5800, off: 5500, level: 1.1, rasp: 1.1, roar: 1.1, intake: 1.3 },
+  width: [20, 5],                                        // sharp pulses: strong high harmonics
+  muff: [900, 3500, 0.5, 3500, 6000], muffRpm: 0.6,      // an open muffler: bright to 10 kHz
+  rasp: [1800, 0.2, 12], raspFloor: 0.6, sizzle: 1.2, flowRoar: 0.8, // about half air and rasp
+  tick: 8, idleNoise: 6,                                 // a busy, ticking idle (valve train and injectors)
+  // [multiple of the firing note, dB, Q, in from, full at, out from, gone at, load | coast]
+  orderEq: [[1.5, 8, 3, 1500, 3000, 0, 0, 'load'], [2, -7, 2.0, 2500, 1500, 900, 765, 'coast']],
+  stateEq: { // idle voice and revving voice [Hz, Q, dB], fitted to the recordings' band shares
+    idle: [[40, 1, -6], [105, 0.9, -10], [250, 0.9, -3], [650, 0.9, 3], [1500, 0.9, 10], [3800, 0.9, 14], [9000, 0.6, 22], [76, 4, 0]],
+    rev: [[40, 0.9, 0], [100, 1.4, -2], [330, 1, -2], [650, 1.1, 0], [1500, 0.9, 5], [3800, 0.9, 9], [9000, 0.6, 16]],
+    revDb: 0, idleDb: 4 },
+  pitch: 1, level: 0.38 };
+
 // Nissan SR20DET 2.0 turbo (S13 Silvia): an even-firing four like the Hondas, but a deeper,
 // rougher, more mechanical note with no VTEC, and the factory turbo on top: a light spool and the
 // soft 'poof' of the factory blow-off.
@@ -443,8 +463,8 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the same voice (fitted to the same recording), no
 // VTEC, a shorter rev range and a lazier idle at 750.
-ENGINES.d16 = { ...ENGINES.k20, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
-  vtec: null, zing: { ...ENGINES.k20.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: ENGINES.k20.level * 1.45 };
+ENGINES.d16 = { ...K20_V1, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
+  vtec: null, zing: { ...K20_V1.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: K20_V1.level * 1.45 };
 
 
 // BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
@@ -534,10 +554,10 @@ ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
 
 // Honda B16A 1.6 DOHC VTEC (EF9 Civic SiR): the K20's voice, a little smaller and raspier. The
 // high cam comes in at 5,500 and it howls on to 8,200.
-ENGINES.b16 = { ...ENGINES.k20, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
+ENGINES.b16 = { ...K20_V1, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
   rpmEq: [[680, 1.15, 1.8, 4300, 7600], [230, 1.0, -5, 4300, 7600]],
-  vtec: { ...ENGINES.k20.vtec, on: 5500, off: 5200 },
-  zing: { ...ENGINES.k20.zing, from: 3200, to: 6600, base: 0.45 },
+  vtec: { ...K20_V1.vtec, on: 5500, off: 5200 },
+  zing: { ...K20_V1.zing, from: 3200, to: 6600, base: 0.45 },
   rasp: [1500, 0.04, 15] };
 
 // Mazda 13B two-rotor Wankel (FC RX-7): the brap.

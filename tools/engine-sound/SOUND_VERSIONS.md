@@ -36,3 +36,10 @@ commit `23d6cb7`. Every sound below is at v1:
 | itb4 | Inline-four on ITBs |
 
 The overlays (ITBs, turbo spool and the recorded flutter) are at v1 too.
+
+## K20 v2 — 2026-12-25
+
+`k20` only: rebuilt from the K24 C voice and matched to Soundza recordings of a high-revving
+16-valve four (Mercedes 190E-16V: "Mercedes Engine Start and Rev" and "Mercedes Engine Idle at
+Distance"; Soundza has no K20). True to the revs (v1 was pitched 2.52x higher). The D16 and B16
+were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other sound is still v1.
