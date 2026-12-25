@@ -155,3 +155,21 @@ test("the NSX's street kit: each piece takes the place of the stock one it repla
   assert.equal(NSX_KIT.wing.length, 3);
   assert.ok(shape.build().detail.factoryWing.length > 0, 'the factory spoiler comes off for a wing');
 });
+
+test("the E36 M3's BM Sports kit: bumpers and skirts replace the stock ones, arches go over the fenders", async () => {
+  const { E36_BM } = await import('../src/render/kitE36Bm.js');
+  const { MY_E36M3 } = await import('../src/builder/myE36M3.js');
+  const { customShape, designPolys } = await import('../src/render/shapes/custom.js');
+  const { kitParts } = await import('../src/render/aero.js');
+  assert.ok(kitParts('e36m3').includes('bm'));
+  const shape = customShape(MY_E36M3);
+  for (const [k, swap] of [['bmFront', 'front'], ['bmSide', 'side'], ['bmRear', 'rear']]) {
+    assert.ok(E36_BM[k].length > 0, k);
+    assert.ok(shape.swap[swap].length > 0, `stock ${swap}`);
+    // kit pieces carry no swap tag, so nothing on the kit is itself taken off
+    assert.ok(E36_BM[k].every((p) => !p.tag), `${k} untagged`);
+  }
+  // The arches stand out past the stock body (the E36 M3 is ~0.85 m to its side).
+  const xs = designPolys({ parts: E36_BM.bmFenders }).paint.flatMap((p) => p.pts.map((v) => Math.abs(v[0])));
+  assert.ok(Math.max(...xs) > 0.88, `arches out to ${Math.max(...xs)}`);
+});

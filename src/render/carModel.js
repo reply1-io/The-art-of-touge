@@ -1324,7 +1324,7 @@ export class CarModel {
         this.body.remove(this.aeroGroup);
         this.aeroGroup.traverse((o) => o.geometry?.dispose());
       }
-      const panels = tune.widebody === 'gtr' ? 'gtr' : 'stock';
+      const panels = tune.widebody === 'gtr' ? 'gtr' : 'stock'; // (the BM Sports arches sit over the stock panels)
       if (this.valanceOff !== (tune.diffuser === true) || this.archCut !== (tune.widebody === true) || (this.paintAlt && this.panels !== panels)) {
         this.panels = panels;
         this.valanceOff = tune.diffuser === true;
