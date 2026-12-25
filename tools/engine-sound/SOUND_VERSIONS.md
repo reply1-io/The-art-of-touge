@@ -1,0 +1,38 @@
+# Engine sound versions
+
+Each engine sound has numbered versions. "Go back to <sound> vN" means: put that engine's profile
+(its `ENGINES.<key>` entry in `src/audio/m20-dsp.js`) back exactly as it was at vN's commit.
+
+To restore one sound without touching the others, copy its entry from the commit below:
+
+    git show <commit>:src/audio/m20-dsp.js
+
+## v1 — 2026-12-25
+
+Commit `10aa7f9` on the dev branch (`claude/quirky-dirac-9php5r`); the same sounds as game-branch
+commit `23d6cb7`. Every sound below is at v1:
+
+| Key | Sound |
+| --- | --- |
+| m20 | BMW M20B25 2.5 straight-six |
+| jz2 | Toyota 2JZ-GTE 3.0 straight-six (N/A) |
+| jz1 | Toyota 1JZ-GTE 2.5 straight-six |
+| k24 | Honda K24A2 2.4 inline-four (i-VTEC) |
+| k24a | K24 A: your car (matched to your recording) |
+| k24b | K24 B: your car with more edge |
+| k24c | K24 C: stock RSX exhaust (matched to the RSX clip) |
+| k24d | K24 D: header + straight pipe |
+| k24e | K24 E: driver's seat (intake forward) |
+| k20 | Honda K20A 2.0 inline-four (Type R i-VTEC) |
+| sr20 | Nissan SR20DET 2.0 inline-four turbo |
+| d16 | Honda D16A6 1.6 inline-four (SOHC, no VTEC) |
+| s50 | BMW S50 straight-six (E36 M3) |
+| m52 | BMW M52B28 2.8 straight-six (E36 328i) |
+| s54 | BMW S54B32 3.2 straight-six (E46 M3): tin-can rasp, pitch 0.95 |
+| s14 | BMW S14B23 2.3 inline-four (E30 M3) |
+| b16 | Honda B16A 1.6 inline-four (DOHC VTEC) |
+| rotary13b | Mazda 13B two-rotor Wankel |
+| f129 | Ferrari F129 3.5 V8 (F355, flat-plane) |
+| itb4 | Inline-four on ITBs |
+
+The overlays (ITBs, turbo spool and the recorded flutter) are at v1 too.
