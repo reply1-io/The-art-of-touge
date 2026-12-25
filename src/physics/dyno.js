@@ -16,12 +16,6 @@ function interpolate(table, x) {
   return Math.max(y1 * 0.35, y1 + (Math.min(0, y1 - y0) * (x - x1)) / (x1 - x0));
 }
 
-// A worn engine makes less (the car being driven, in the story).
-let condition = 1;
-export function setDynoCondition(k) {
-  condition = k;
-}
-
 // Returns [{ rpm, nm, hp }] from 1,000 rpm to the limiter, plus the peaks. engine: which engine
 // (the one fitted unless given, e.g. the car's own for the stock line).
 export function dynoRun(tune, engine = CAR.engine) {
@@ -35,7 +29,6 @@ export function dynoRun(tune, engine = CAR.engine) {
     if (p.breath) nm *= p.breath(rpm);
     if (p.intake) nm += p.intake(rpm) * (tune.torque ?? 1);
     if (p.turbo) nm *= 1 + p.turbo.gain * boostAt(p.turbo, rpm);
-    nm *= condition;
     const hp = (nm * rpm) / 7121; // metric horsepower
     pts.push({ rpm, nm, hp });
     if (hp > peakHp.hp) peakHp = { hp, rpm };

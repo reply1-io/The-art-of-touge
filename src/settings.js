@@ -1,6 +1,5 @@
 // Player settings and tuning values, saved on the device.
 import { TUNABLE_DEFAULTS, WHEELS, BASE_CAR, carKey, carSave } from './config.js';
-import { storyOn, storyWorld, splitSettings } from './game/profile.js';
 
 const KEY = 'touge.settings.v4';
 // The roads there are (kept here so settings need not load the road code).
@@ -59,7 +58,7 @@ function write(key, value) {
 
 export function loadSettings() {
   // Older saves may name a road that is gone (Akina, Kaido Mountain): back to the Dragon's Tail.
-  const s = { ...DEFAULTS, ...read(KEY), ...(storyOn ? storyWorld() : {}), stage: -1 };
+  const s = { ...DEFAULTS, ...read(KEY), stage: -1 };
   if (!ROADS.includes(s.map)) s.map = 'dragon';
   s.map = BEST[s.map] ?? s.map;
   // Camera adjustments, one set per camera: field of view, tilt (deg, + looks up), centre (-100
@@ -73,13 +72,12 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  write(KEY, storyOn ? splitSettings(s, read(KEY)) : s);
+  write(KEY, s);
 }
 
 // Tuning and builds are kept per car. The first car to load claims any old shared save
 // (see carSave), so another car never picks up the same setup.
 function claim(kind) {
-  if (storyOn) return;
   const c = read('touge.legacyClaim');
   if (!c[kind]) write('touge.legacyClaim', { ...c, [kind]: BASE_CAR.id });
 }

@@ -1,11 +1,10 @@
 // Solo Drive's ghost: your best timed run down each road, in each car, kept on the device and
 // raced as a see-through car the next time you cross the start line. The HUD shows how far ahead
 // (green, -) or behind (red, +) of it you are at this point of the road.
-import { saveKey } from './profile.js';
 import * as THREE from 'three';
 import { ghostModel } from './race.js';
 
-const KEY = saveKey('touge.soloGhosts.v1');
+const KEY = 'touge.soloGhosts.v1';
 const DT = 0.15; // seconds between samples
 const KEEP = 8; // ghosts kept (the most recent roads and cars)
 

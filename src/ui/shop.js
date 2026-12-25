@@ -13,7 +13,6 @@ import { PIXEL_ICONS } from './pixelIcons.js';
 import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
 import { LIPS, WINGS, wingsFor, kitParts, TOW_HOOKS, DOWNFORCE, aeroOf } from '../render/aero.js';
 import { loadBuilds, saveBuilds } from '../settings.js';
-import { storyOn, saveKey } from '../game/profile.js';
 import { CarModel } from '../render/carModel.js';
 
 // ---------- Colour conversions for the paint wheel (h, s, l all 0..1) ----------
@@ -132,7 +131,7 @@ function seatCar(model, spec, t, fake, lifted = false) {
 // Your last dyno pull for each car (so the next one can be compared with it).
 function loadLastPull(carId) {
   try {
-    return JSON.parse(localStorage.getItem(saveKey(`touge.dyno.${carId}`)));
+    return JSON.parse(localStorage.getItem(`touge.dyno.${carId}`));
   } catch {
     return null;
   }
@@ -140,7 +139,7 @@ function loadLastPull(carId) {
 function saveLastPull(carId, r) {
   try {
     const pts = r.pts.filter((p, i) => i % 2 === 0).map((p) => ({ rpm: p.rpm, nm: Math.round(p.nm * 10) / 10, hp: Math.round(p.hp * 10) / 10 }));
-    localStorage.setItem(saveKey(`touge.dyno.${carId}`), JSON.stringify({ pts, peakHp: r.peakHp, peakNm: r.peakNm }));
+    localStorage.setItem(`touge.dyno.${carId}`, JSON.stringify({ pts, peakHp: r.peakHp, peakNm: r.peakNm }));
   } catch {
     // (not kept)
   }
@@ -526,7 +525,6 @@ export class Shop {
       row.className = 'shop-cards';
       for (const c of Object.values(CARS)) {
         const owned = !this.wallet || this.wallet.ownsCar(c.id);
-        if (storyOn && !owned) continue; // (the story has no dealer: you buy used, or win them)
         const price = owned ? 0 : this.wallet.carPrice(c.id);
         const card = document.createElement('button');
         card.type = 'button';
@@ -550,7 +548,7 @@ export class Shop {
         });
         row.append(card);
       }
-      return [this.#section('Your cars', row, this.#hint((storyOn ? 'Tap a car you own to drive it.' : 'Tap a car you own to drive it, or buy one.') + ' Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
+      return [this.#section('Your cars', row, this.#hint('Tap a car you own to drive it, or buy one.' + ' Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
     }
     if (this.tab === 'wheels') {
       return [

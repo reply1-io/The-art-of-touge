@@ -153,13 +153,6 @@ export class Vehicle {
     return this.engine.rpm;
   }
 
-  // A used car's condition (story mode): what worn parts do to it. null = a car in good shape.
-  // { grip, torque, clutch, brakes, damping: multipliers; pull: steering that drifts off centre }
-  setWear(wear) {
-    this.wear = wear || null;
-    this.partsKey = null; // (work the parts out again)
-  }
-
   // input: { throttle 0/1, brake 0/1, handbrake 0/1, clutch bool, steer -1 (left) .. +1 (right) }
   // The car's spec with the tuning-shop parts applied (rebuilt only when the parts change).
   #applyParts(t) {
@@ -168,7 +161,7 @@ export class Vehicle {
     const p = partsSetup(t);
     this.parts = p;
     this.partsKey = key;
-    this.partsSpec = { ...this.spec, mass: p.mass, maxSteer: p.maxSteer, handbrakeTorque: p.handbrakeTorque, clutchTorque: p.clutchTorque * (this.wear?.clutch ?? 1), brakeTorqueFront: this.spec.brakeTorqueFront * p.brakeScale * (this.wear?.brakes ?? 1), brakeTorqueRear: this.spec.brakeTorqueRear * p.brakeScale * (this.wear?.brakes ?? 1) };
+    this.partsSpec = { ...this.spec, mass: p.mass, maxSteer: p.maxSteer, handbrakeTorque: p.handbrakeTorque, clutchTorque: p.clutchTorque, brakeTorqueFront: this.spec.brakeTorqueFront * p.brakeScale, brakeTorqueRear: this.spec.brakeTorqueRear * p.brakeScale };
     this.engine.turbo = p.turbo;
     this.engine.intake = p.intake;
     this.engine.breath = p.breath;
@@ -247,7 +240,6 @@ export class Vehicle {
       target += (1 - Math.abs(wheelInput)) * travel * 0.55;
     }
     // Bent alignment: it wanders off to one side by itself once it's rolling.
-    if (this.wear?.pull) target += this.wear.pull * clamp(Math.abs(fwdSpeed) / 10, 0, 1);
     const rate = 5 * feel * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
@@ -340,7 +332,7 @@ export class Vehicle {
       const k = springOf(w);
       const vel = (w.compression - w.prevCompression) / dt;
       // Coilovers have separate bump (compressing) and rebound (extending) damping.
-      const ratio = t.damping * (this.wear?.damping ?? 1);
+      const ratio = t.damping;
       const c = 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
@@ -398,7 +390,7 @@ export class Vehicle {
       // their grip wanders from moment to moment.
       const tyre = TIRES[t.tire] || TIRES.street;
       // weatherGrip: less grip on a wet road.
-      let mu = tyre.mu * (t.grip ?? 1) * (w.front ? ws.gripFront : ws.gripRear) * (this.weatherGrip ?? 1) * (this.wear?.grip ?? 1);
+      let mu = tyre.mu * (t.grip ?? 1) * (w.front ? ws.gripFront : ws.gripRear) * (this.weatherGrip ?? 1);
       // A wet road (wetness 0..1): about seven tenths of the dry grip; the painted lines are like
       // ice; and in a puddle at speed the tyre rides up on the water (aquaplaning) and the water
       // drags at it.
@@ -435,7 +427,7 @@ export class Vehicle {
     const drivenOmega = (WL.omega + WR.omega) / 2;
     const roadOmega = (WL.vx + WR.vx) / 2 / ws.radius; // (the driven wheels' speed over the road)
     tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM, roadRpm: roadOmega * ratio * RAD_TO_RPM });
-    this.engine.torqueScale = t.torque * (this.wear?.torque ?? 1);
+    this.engine.torqueScale = t.torque;
     this.engine.updateBoost(dt, tr.throttleCut ? 0 : this.throttlePedal);
     const h = dt / SUBSTEPS;
     const Iw = ws.inertia;

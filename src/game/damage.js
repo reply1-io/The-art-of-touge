@@ -1,4 +1,3 @@
-import { saveKey } from './profile.js';
 // Scrapes and dents that stay on your car (per car, saved) until it's repaired in the garage.
 //
 // Hits come in as contact points in car space (x left, y up from the ground, z forward), with
@@ -11,7 +10,7 @@ const MAX_DENTS = 24;
 
 export class Damage {
   constructor(carId) {
-    this.key = saveKey(`touge.damage.${carId}`);
+    this.key = `touge.damage.${carId}`;
     let saved = null;
     try {
       saved = JSON.parse(localStorage.getItem(this.key) || 'null');
