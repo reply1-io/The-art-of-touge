@@ -19,7 +19,7 @@ import { E36M3_KIT } from './kitE36M3.js';
 import { MY_E36_TOURING } from '../builder/myE36Touring.js';
 import { MY_E36M3 } from '../builder/myE36M3.js';
 import { MY_E30 } from '../builder/myE30.js';
-import { E30_LATE } from './kitE30Late.js';
+import { E30_LATE, E30_CUSTOM } from './kitE30Late.js';
 import { MY_RX7 } from '../builder/myRx7.js';
 import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
 import { NSX_BODY, NSX_POPUPS } from '../builder/nsxPopups.js';
@@ -67,7 +67,7 @@ export const wingsFor = (carId) => carId === 'e36it' ? WINGS.slice(0, 1) : [
 // Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
 // The wagon takes every E36 kit, all but the wings (it has no boot lid for one).
 const noWings = (kit) => Object.fromEntries(Object.entries(kit).filter(([k]) => !/wing$/i.test(k)));
-const KITS = { e30: E30_KIT, [MY_E30.id]: { ...E30_KIT, ...E30_LATE }, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT, [MY_E36.id]: E36_TOURING, [MY_E36_TOURING.id]: noWings({ ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM }), [MY_E36M3.id]: { ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM },
+const KITS = { e30: E30_KIT, [MY_E30.id]: { ...E30_KIT, ...E30_LATE, ...E30_CUSTOM }, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT, [MY_E36.id]: E36_TOURING, [MY_E36_TOURING.id]: noWings({ ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM }), [MY_E36M3.id]: { ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM },
   // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
   [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
@@ -205,7 +205,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       [
         [
           // (the E36s' stock pieces come off only for a whole new bumper or skirt; the NSX's for its kit's)
-          ...(t.frontLip === 'touring' || t.frontLip === 'gtr' || t.frontLip === 'bm' || t.frontLip === 'late' || t.frontLip === 'euro' || (kit.whole && t.frontLip === 'custom') ? [] : shape.swap?.front || []),
+          ...(t.frontLip === 'touring' || t.frontLip === 'gtr' || t.frontLip === 'bm' || t.frontLip === 'late' || t.frontLip === 'euro' || (t.frontLip === 'custom' && kit.frontReplaces) || (kit.whole && t.frontLip === 'custom') ? [] : shape.swap?.front || []),
           ...(t.sideSkirts === 'gtr' || t.sideSkirts === 'bm' || t.sideSkirts === 'sport' || (kit.whole && t.sideSkirts === 'custom') ? [] : shape.swap?.side || []),
           ...(t.diffuser === 'gtr' || t.diffuser === 'bm' || t.diffuser === 'euro' || (kit.whole && t.diffuser === 'custom') ? [] : shape.swap?.rear || []),
           ...(t.hood === 'custom' && kit.hood ? [] : shape.swap?.hood || []),
