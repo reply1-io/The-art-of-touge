@@ -1060,6 +1060,7 @@ export const TUNABLE_DEFAULTS = {
   diffuser: false,
   wing: 'none', // 'none' | 'ducktail' | 'gt' | 'huge'
   towHook: 'none', // 'none' | 'front' | 'both'
+  chinLip: false, // the E30's front lip (under its late-model or Euro bumper)
   towColor: '#38d13a',
   flareColor: '', // widebody fenders: '' = same as the body
   // Body kit pieces' own colours ('' = same as the body).
