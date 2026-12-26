@@ -6,6 +6,7 @@ import { noise2 } from './terrain.js';
 import { CIRCUITS } from './circuits.js';
 import { ring } from './circuitRoad.js';
 import { CircuitGround, buildCircuitPhysics, KERB_W, KERB_H } from './circuitGround.js';
+import { raceDay } from './circuitScenery.js';
 import { softTexture } from '../render/softTexture.js';
 import { ROAD_WET, retroReflect, parkedCar } from './mountain.js';
 import { addPhotoDetail } from './photoDetail.js';
@@ -49,6 +50,8 @@ export class Circuit {
     this.#barriers();
     this.#line();
     this.#buildings();
+    this.keep = []; // [x, z, r]: where no tree may stand
+    if (def.raceDay) this.dayMat = raceDay({ road: this.road, terrain: this.terrain, world, runoff: def.runoff, keep: this.keep, stand: (x, z) => this.standsAt.push([x, z]), add: (g, x, z, r, ground) => this.#add(g, x, z, r, ground) }).lit;
     this.#trees();
     this.#lights();
   }
@@ -85,6 +88,33 @@ export class Circuit {
   // People in the stands near (x, z), for the cheering.
   cheerAt(x, z) {
     return this.standsAt.some((s) => Math.hypot(s[0] - x, s[1] - z) < 24) ? 9 : 0;
+  }
+
+  // Bake a group's plain-coloured parts into one mesh (one thing to draw, not dozens).
+  #bake(g) {
+    const parts = g.children.filter((o) => o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && o.material.isMeshLambertMaterial && !o.material.map && !o.material.vertexColors && !o.children.length);
+    if (parts.length < 2) return g;
+    const pos = [];
+    const nor = [];
+    const col = [];
+    for (const o of parts) {
+      o.updateMatrix();
+      const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+      for (const v of geo.attributes.position.array) pos.push(v);
+      for (const v of geo.attributes.normal.array) nor.push(v);
+      const { r, g: gg, b } = o.material.color;
+      for (let k = 0; k < geo.attributes.position.count; k++) col.push(r, gg, b);
+      g.remove(o);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.baked ??= new THREE.MeshLambertMaterial({ vertexColors: true });
+    const m = new THREE.Mesh(geo, this.baked);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+    return g;
   }
 
   #add(group, x, z, r, ground = false) {
@@ -565,7 +595,7 @@ export class Circuit {
         });
         g.add(body, heads);
         this.standsAt.push([g.position.x, g.position.z]);
-        this.#add(g, g.position.x, g.position.z, 12);
+        this.#add(this.#bake(g), g.position.x, g.position.z, 12);
       }
     }
     // Pit garages: a row of open shutters under an upper floor of windows.
@@ -590,7 +620,7 @@ export class Circuit {
         for (let k = 0; k <= n; k++) box(g, 0.06, 1, 0.06, 0xd8d8d2, (k - n / 2) * 5, H + 0.7, -2.2);
         box(g, L, 0.05, 0.06, 0xd8d8d2, 0, H + 1.2, -2.2);
       } else box(g, L + 0.8, 0.2, D + 1.4, 0x5d6d62, 0, H + 0.1, D / 2 - 0.2);
-      this.#add(g, g.position.x, g.position.z, L / 2 + 8);
+      this.#add(this.#bake(g), g.position.x, g.position.z, L / 2 + 8);
     }
     // The control tower: glass all round the top.
     for (const w of def.towers) {
@@ -601,7 +631,7 @@ export class Circuit {
       box(g, 6, 1.5, 5.6, 0x24303a, 0, F * 3 + 0.85, 2.6);
       box(g, 6.5, 0.22, 6.1, 0xe2e2dc, 0, F * 3 + 1.7, 2.6);
       box(g, 6.2, 0.35, 5.8, 0xc8c8c2, 0, F * 3 + 0.05, 2.6);
-      this.#add(g, g.position.x, g.position.z, 9);
+      this.#add(this.#bake(g), g.position.x, g.position.z, 9);
     }
     // Cars in the paddock, and canopies.
     for (const c of def.cars)
@@ -610,8 +640,9 @@ export class Circuit {
         const g = this.#beside(c.side, mod(c.from + ((c.to - c.from) * (k + 0.5)) / c.n, lap), c.off);
         const car = parkedCar(Math.floor(hash(k, 33) * 6));
         car.rotation.y = hash(k, 34) < 0.3 ? Math.PI : 0;
+        this.#bake(car);
         g.add(car);
-        this.#add(g, g.position.x, g.position.z, 4);
+        this.#add(this.#bake(g), g.position.x, g.position.z, 4);
       }
     for (const t of def.tents)
       for (let k = 0; k < t.n; k++) {
@@ -622,7 +653,7 @@ export class Circuit {
         g.add(top);
         for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) box(g, 0.06, 2.4, 0.06, 0xc8c8c4, x, 1.15, z);
         box(g, 2.2, 0.75, 0.7, 0x4a4e52, 0, 0.37, 0.8);
-        this.#add(g, g.position.x, g.position.z, 5);
+        this.#add(this.#bake(g), g.position.x, g.position.z, 5);
       }
   }
 
@@ -640,6 +671,13 @@ export class Circuit {
     const near = { spruce: [], broad: [] };
     const far = [];
     const step = 7;
+    // Is it inside the lap?
+    const { x: X, z: Z } = this.road.base;
+    const inside_ = (x, z) => {
+      let odd = false;
+      for (let i = 0, j = X.length - 1; i < X.length; j = i++) if (Z[i] > z !== Z[j] > z && x < ((X[j] - X[i]) * (z - Z[i])) / (Z[j] - Z[i]) + X[i]) odd = !odd;
+      return odd;
+    };
     const W = (t.nx - 1) * t.cell;
     const H = (t.nz - 1) * t.cell;
     const out = this.circuit.fields ? 0 : 150;
@@ -649,10 +687,11 @@ export class Circuit {
         const x = t.x0 + b + hash(a, b) * step;
         const z = t.z0 + a + hash(b, a + 3) * step;
         const d = t.pastEdge(x, z).d;
-        if (d < T.from) continue;
+        if (d < (T.infield ?? T.from) || (d < T.from && !inside_(x, z))) continue;
         const thick = T.density * (this.circuit.fields ? (noise2(x / 70, z / 70) > 0.62 ? 3 : 0.35) : 0.75 + 0.5 * noise2(x / 40, z / 40));
         if (hash(x, z) > thick) continue;
-        if (d < 45 && this.#built(x, z)) continue;
+        if (this.keep.some((k) => (k[0] - x) ** 2 + (k[1] - z) ** 2 < (k[2] + 2) ** 2)) continue;
+        if (d < 45 && !this.circuit.raceDay && this.#built(x, z)) continue;
         const inside = x > t.x0 + 2 && x < t.x0 + W - 2 && z > t.z0 + 2 && z < t.z0 + H - 2;
         const y = inside ? t.heightAt(x, z) : t.natural(x, z, d) - 0.5;
         void base;
@@ -759,6 +798,7 @@ export class Circuit {
     ROAD_WET.value = preset.wet ? 1 : 0;
     for (const o of this.lampGlows) o.visible = preset.lights;
     this.lampsOn = !!preset.lights;
+    this.dayMat?.color.setScalar(preset.lights ? 1 : 0.4); // (windows, drinks machines)
   }
 
   update(cam, detailRange, groundRange = detailRange) {

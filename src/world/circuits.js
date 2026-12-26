@@ -16,7 +16,9 @@ const undelta = (s, k) => {
 
 function tsukuba() {
   const T = Object.fromEntries([['x', 10], ['z', 10], ['y', 100], ['l', 10], ['r', 10], ['b', 1000]].map(([k, q]) => [k, undelta(TSUKUBA[k], q)]));
-  return new CircuitRoad(T.x.map((x, i) => ({ x, z: T.z[i], y: T.y[i], l: T.l[i], r: T.r[i], bank: T.b[i] })), { laps: 3 });
+  // (Narrower than the survey's 9 to 17 m, about 7.6 to 11: at the real width it looked too wide.)
+  const slim = (h) => 3.8 + (h - 4.6) * 0.5;
+  return new CircuitRoad(T.x.map((x, i) => ({ x, z: T.z[i], y: T.y[i], l: slim(T.l[i]), r: slim(T.r[i]), bank: T.b[i] })), { laps: 3 });
 }
 
 // A smooth closed curve through points.
@@ -86,7 +88,7 @@ export const CIRCUITS = {
   tsukuba: {
     make: tsukuba,
     outer: 1,
-    runoff: 17,
+    runoff: 9.5,
     verge: 'grass',
     kerbL: TSUKUBA.kerbL,
     kerbR: TSUKUBA.kerbR,
@@ -94,15 +96,22 @@ export const CIRCUITS = {
     walls: [
       { side: 1, from: -170, to: 150, off: 7, kind: 'concrete', h: 0.9, fence: true },
       { side: -1, from: -125, to: 95, off: 1.6, kind: 'concrete', h: 0.9 },
+      // Round the infield, set back a little.
+      { side: -1, from: 345, to: 600, off: 7.5, kind: 'armco', h: 0.8 },
+      { side: -1, from: 730, to: 780, off: 7.5, kind: 'armco', h: 0.8 },
+      { side: -1, from: 850, to: 985, off: 8, kind: 'armco', h: 0.8 },
+      { side: -1, from: 1045, to: 1170, off: 6, kind: 'tyres', h: 0.95 },
+      { side: -1, from: 1590, to: 1790, off: 7.5, kind: 'armco', h: 0.8 },
     ],
-    aprons: [{ side: -1, from: -170, to: 140, a: 0.2, b: 34 }],
-    stands: [{ side: 1, from: -120, to: 90, off: 12, rows: 8, roof: true }, { side: 1, from: 225, to: 285, off: 21, rows: 4 }, { side: 1, from: 1990, to: 1930, off: 21, rows: 4 }],
-    pits: [{ side: -1, from: -85, to: 65, off: 14, deep: 9, floors: 2 }],
+    aprons: [{ side: -1, from: -170, to: 140, a: 0.2, b: 43 }],
+    stands: [{ side: 1, from: -120, to: 90, off: 12, rows: 8, roof: true }, { side: 1, from: 225, to: 298, off: 12.5, rows: 6, roof: true }, { side: 1, from: 632, to: 700, off: 12.5, rows: 6 }, { side: 1, from: 1236, to: 1300, off: 12.5, rows: 6, roof: true }, { side: 1, from: 1994, to: 1920, off: 12.5, rows: 6, roof: true }],
+    raceDay: true,
+    pits: [{ side: -1, from: -112, to: 48, off: 14, deep: 9, floors: 2 }],
     towers: [{ side: -1, at: 78, off: 17 }],
-    cars: [{ side: -1, from: -80, to: 60, off: 28, n: 16 }],
-    tents: [{ side: -1, from: -78, to: 40, off: 10.5, n: 0 }],
+    cars: [],
+    tents: [],
     lights: [],
-    trees: { from: 34, density: 0.05, kinds: ['broad'] },
+    trees: { from: 21, density: 0.14, infield: 14, kinds: ['broad'] },
     // The Kanto plain: flat, fields all round, the two tops of Mt. Tsukuba in the distance.
     fields: true,
     hills: (x, z) => {
