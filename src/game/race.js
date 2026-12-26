@@ -441,6 +441,8 @@ export class Race {
   hud() {
     if (!this.active) return null;
     const out = { time: this.time + this.penalty };
+    // On a circuit: which lap you're on.
+    if (this.road.circuit) out.lap = `LAP ${Math.max(1, Math.min(this.road.laps, 1 + Math.floor(((this.q.index ?? 0) - this.road.startIndex) / this.road.lap)))}/${this.road.laps}`;
     if (this.bot && this.mode === 'drift') {
       out.position = `RUN ${this.battleRun}/2`;
       out.gap = Math.abs((this.botQ.s ?? 0) - this.q.s);

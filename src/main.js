@@ -12,6 +12,7 @@ import { CarModel } from './render/carModel.js';
 import { CameraRig } from './render/camera.js';
 import { VhsRenderer } from './render/vhs.js';
 import { Mountain } from './world/mountain.js';
+import { Circuit } from './world/circuit.js';
 import { Sky } from './world/sky.js';
 import { TIMES } from './world/timeOfDay.js';
 import { LensFlare } from './render/lensFlare.js';
@@ -269,7 +270,7 @@ let soloGhost = null;
 // The HUD's ahead / behind against the ghost, on a timed Solo Drive run.
 function soloHud() {
   if (run.phase !== 'running' || !soloGhost?.on) return null;
-  const delta = soloGhost.delta(run.time, roadQ.s ?? 0);
+  const delta = soloGhost.delta(run.time, mountain.circuit ? run.lapS ?? 0 : roadQ.s ?? 0);
   return delta == null ? null : { delta };
 }
 const roadQ = {};
@@ -561,9 +562,10 @@ function selectStage(k) {
 const maps = [];
 function drawMaps() {
   if (!mountain) return;
+  document.querySelector('.home-traffic')?.classList.toggle('hidden', !!mountain.circuit); // (a circuit is closed to traffic)
   for (const b of document.querySelectorAll('.btn-loop')) {
     const md = bestOn(-1).medal;
-    b.textContent = `WHOLE ROAD · ${(mountain.road.length / 1000).toFixed(0)} KM${md ? ` · ${md.name.toUpperCase()}` : ''}`;
+    b.textContent = `${mountain.circuit ? `${mountain.road.laps} LAPS · ${((mountain.lapLength * mountain.road.laps) / 1000).toFixed(1)}` : `WHOLE ROAD · ${(mountain.road.length / 1000).toFixed(0)}`} KM${md ? ` · ${md.name.toUpperCase()}` : ''}`;
     b.classList.toggle('sel', mountain.stage < 0);
   }
   for (const m of maps) {
@@ -595,7 +597,7 @@ window.addEventListener('resize', () => setTimeout(drawMaps, 100));
 let teleportTo = -1;
 function askTeleport(k) {
   const loop = k < 0;
-  const st = loop ? { name: 'the whole road', s0: 0, s1: mountain.road.length, blurb: `Start line to finish, the whole of ${mountain.track.name}` } : mountain.track.stages[k];
+  const st = loop && mountain.circuit ? { name: mountain.track.name, s0: 0, s1: mountain.lapLength, blurb: `A lap of ${mountain.track.name}; races are ${mountain.road.laps} laps` } : loop ? { name: 'the whole road', s0: 0, s1: mountain.road.length, blurb: `Start line to finish, the whole of ${mountain.track.name}` } : mountain.track.stages[k];
   if (!st) return;
   teleportTo = k;
   const touge = settings.driveMode === 'touge';
@@ -653,7 +655,7 @@ function renderRaceMenu() {
       : raceChoice.mode === 'drift'
       ? `Two runs. First the rival leads and you chase, then you lead and it chases. Drift hard, link your slides and stay close to it: more angle, more speed, closer to the other car and the wall all score. Beat its total to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}.`
       : raceChoice.mode === 'tandem'
-      ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the way down to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
+      ? `${RIVALS[raceChoice.level].blurb} It leads; stay on its bumper most of the ${mountain?.circuit ? 'race' : 'way down'} to win ${money(Math.round((pz.win * RIVALS[raceChoice.level].prize) / 50) * 50)}. Pass it if you can, and keep it behind.`
       : `Race the black 325i to the bottom. Win ${money(pz.win)}, or take ${money(pz.lose)} for finishing.`;
 }
 // The career: every rival in order, beaten ones ticked, the next one open, the rest locked. A
@@ -1907,9 +1909,60 @@ function locate() {
   run.hint = roadQ.index;
 }
 
+// On a circuit: every lap is timed, one after the other, from the first time over the line. A lap
+// counts if you went all the way round it (a sector missed is a corner cut).
+const SECTORS = 8;
+function updateLap(dt, r) {
+  const N = r.lap;
+  let at = roadQ.index - r.startIndex; // samples past the line
+  if (run.phase === 'running') {
+    run.time += dt;
+    soloGhost?.record(dt, run.time, vehicle.body, Math.max(0, Math.min(at, N)) * 2);
+  } else if (run.phase !== 'ready') run.phase = 'ready';
+  if (at >= 0 && at < N) run.sectors |= 1 << Math.floor((at * SECTORS) / N);
+  const over = at >= N;
+  // The road is the lap laid end to end: step back a lap whenever one is done (or one is undone).
+  while (at >= N) at -= N;
+  while (at < -N / 2) at += N;
+  if (at !== roadQ.index - r.startIndex) {
+    roadQ.s += (at - (roadQ.index - r.startIndex)) * 2;
+    roadQ.index = at + r.startIndex;
+    run.hint = roadQ.index;
+  }
+  run.lapS = at * 2;
+  const begin = () => {
+    run.phase = 'running';
+    run.time = 0;
+    run.sectors = 1;
+    soloGhost?.start();
+  };
+  if (run.phase === 'running' && over) {
+    const whole = run.sectors === (1 << SECTORS) - 1;
+    if (whole) {
+      const time = run.time;
+      const best = soloGhost ? soloGhost.finish(time) : run.best == null || time < run.best;
+      if (best) run.best = time;
+      toast(`${best ? 'BEST LAP ' : 'LAP '}${formatTime(time)}`, 3);
+    } else toast('LAP NOT COUNTED: YOU CUT THE TRACK', 2.2);
+    begin();
+  } else if (run.phase === 'running' && at < -5) {
+    // Backwards over the line.
+    run.phase = 'ready';
+    run.time = 0;
+    soloGhost?.stop();
+  } else if (run.phase === 'ready' && at >= 0 && at < 10 && vehicle.forwardSpeed > 0) {
+    begin();
+    toast(soloGhost?.best != null && soloGhost.on ? `GO! GHOST: ${formatTime(soloGhost.best)}` : 'GO!', 1.5);
+  } else if (run.phase === 'ready') soloGhost?.stop();
+}
+
 function updateRun(dt) {
   if (onRoad.link >= 0) return;
   const r = mountain.road;
+  if (mountain.circuit) {
+    updateLap(dt, r);
+    return;
+  }
   const start = r.startIndex * 2;
   const finish = r.finishIndex * 2;
   roadBanner(roadQ.s);
@@ -1936,7 +1989,7 @@ const wetQ = {};
 const wetHere = { paint: false, puddle: 0 };
 function wetAt(x, z) {
   const r = mountain.road;
-  puddles ??= puddlesFor(r);
+  puddles ??= mountain.circuit ? { list: [], buckets: new Map() } : puddlesFor(r);
   r.query(x, z, roadQ.index, wetQ);
   wetHere.paint = Math.abs(wetQ.lateral) < r.w.PAVED && onPaint(r, wetQ.s, wetQ.lateral);
   wetHere.puddle = Math.abs(wetQ.lateral) < r.w.PAVED ? puddleAt(puddles, wetQ.s, wetQ.lateral) : 0;
@@ -1970,7 +2023,7 @@ function soundPlace(dt) {
     audio.roadNote(note?.hz ? (note.hz * speed) / TUNE_SPEED : 0);
   } else audio.roadNote(0);
   // The tar seams across the road every 40 m: a thump from the front tyres, then the rears.
-  const k = onMain ? Math.floor(roadQ.s / 40) : null;
+  const k = onMain && !mountain.circuit ? Math.floor(roadQ.s / 40) : null;
   if (k !== null && lastSeam !== null && k !== lastSeam && speed > 3) {
     const st = Math.min(1, 0.35 + speed / 40);
     audio.thump(st);
@@ -2142,6 +2195,7 @@ function wallDistance() {
   const p = vehicle.body.translation();
   const r = mountain.road;
   r.query(p.x, p.z, run.hint, wallQ);
+  if (mountain.wallDistance) return mountain.wallDistance(wallQ);
   const side = wallQ.lateral > 0 ? 1 : -1;
   const edge = mountain.layout.rail?.[side]?.[wallQ.index] ? r.w.RAIL - 0.45 : r.w.PAVED;
   return Math.max(0, edge - Math.abs(wallQ.lateral) - 0.85);
@@ -2376,6 +2430,7 @@ let titleS = 0;
 const titleLook = new THREE.Vector3();
 function titleCamera(dt) {
   const r = mountain.road;
+  const near = mountain.circuit ? 0.3 : 1; // (a circuit's corners come quicker)
   titleS = (titleS + dt * 14) % ((r.count - 80) * 2);
   const f = 20 + titleS / 2;
   const i = Math.floor(f);
@@ -2388,10 +2443,10 @@ function titleCamera(dt) {
     for (let n = -span; n <= span; n++) sum += arr[Math.max(0, Math.min(r.count - 1, j + n))];
     return sum / (2 * span + 1);
   };
-  const x = avg(r.x, i, 30);
-  const z = avg(r.z, i, 30);
-  const y = Math.max(lerp(r.y, i), avg(r.y, i, 30)) + 24;
-  const a = Math.min(r.count - 1, i + 70);
+  const x = avg(r.x, i, Math.round(30 * near));
+  const z = avg(r.z, i, Math.round(30 * near));
+  const y = Math.max(lerp(r.y, i), avg(r.y, i, 30)) + (mountain.circuit ? 14 : 24);
+  const a = Math.min(r.count - 1, i + Math.round(70 * near));
   camera.position.set(x, y, z);
   titleLook.set(avg(r.x, a, 20), avg(r.y, a, 20) + 4, avg(r.z, a, 20));
   camera.lookAt(titleLook);
@@ -2613,7 +2668,7 @@ function frame(now) {
       barrier.apply(vehicle.body);
       race.step(DT, vehicle, run.hint);
       // Free driving: a rival may be cruising down the mountain ahead.
-      if (!race.active && onRoad.link < 0) race.stepCruise(DT, vehicle, run.hint);
+      if (!race.active && onRoad.link < 0 && !mountain.circuit) race.stepCruise(DT, vehicle, run.hint);
       else if (!race.active && race.cruising) race.endCruise();
       world.step();
       race.afterStep();
@@ -2663,7 +2718,7 @@ function frame(now) {
   online.update(dt, vehicle, controls, timePreset.lights);
   // Traffic, both ways (not in a touge battle, where the road is closed).
   // (a battle called out on the street is anything goes: the traffic stays)
-  const wantTraffic = race.active && !race.street ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
+  const wantTraffic = mountain.circuit || (race.active && !race.street) ? 0 : TRAFFIC_COUNT[settings.traffic] ?? 0;
   if (traffic.count !== wantTraffic || traffic.road !== mountain.road) traffic.reset(mountain.road, wantTraffic, STEP);
   if (active || !running) traffic.update(active ? dt : 0, vehicle.body, onRoad.link < 0 && Math.abs(roadQ.lateral ?? 99) < 12 ? roadQ.s : null, roadQ.lateral, timePreset.lights);
   sparks.update(dt);
@@ -2821,7 +2876,8 @@ async function boot() {
   world.timestep = DT;
   $('loading').textContent = 'Building the mountain…';
   await new Promise((r) => setTimeout(r, 30));
-  mountain = new Mountain(world, scene, settings.map, settings.stage ?? -1);
+  const place = TRACKS[settings.map];
+  mountain = place?.circuit ? new Circuit(world, scene, settings.map, place) : new Mountain(world, scene, settings.map, settings.stage ?? -1);
   vehicle = new Vehicle(world, CAR, tune, settings.mode);
   vehicle.surfaceOf = mountain.layout.surfaceOf;
   vehicle.steerFeel = settings.steerFeel ?? 1;
@@ -2861,8 +2917,9 @@ async function boot() {
   carModel.root.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
-  deer = new Deer(scene, mountain.road, mountain.terrain);
-  wildlife = new Wildlife(scene, mountain.road, mountain.terrain);
+  // (No animals on a circuit.)
+  deer = mountain.circuit ? { update() {}, clear() {} } : new Deer(scene, mountain.road, mountain.terrain);
+  wildlife = mountain.circuit ? { update() {}, setTime() {} } : new Wildlife(scene, mountain.road, mountain.terrain);
   wildlife.setTime(timePreset);
   online = new Online(scene, world, RAPIER);
   traffic = new Traffic(scene, world, RAPIER);

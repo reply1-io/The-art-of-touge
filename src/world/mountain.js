@@ -44,7 +44,7 @@ function asphaltPhotoTexture() {
 }
 
 // detailRepeat: tiles of the asphalt photo across and along one texture repeat (u, v).
-function retroReflect(mat, detailRepeat) {
+export function retroReflect(mat, detailRepeat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.roadWet = ROAD_WET;
     sh.uniforms.roadDetail = { value: asphaltPhotoTexture() };
@@ -116,7 +116,7 @@ function asphaltTexture({ HALF, PAVED }) {
   return t;
 }
 
-function glowTexture(inner, outer) {
+export function glowTexture(inner, outer) {
   return cssGlow(inner, outer);
 }
 
@@ -261,7 +261,7 @@ const smoothstep = (a, b, x) => {
 // A parked car: a boxy PS1-style hatch or sedan in one of six paints.
 const CAR_PAINTS = [0xa8322a, 0x2c4f8a, 0xd8d8d0, 0x2d2f33, 0x6c7a52, 0xc79a2a];
 const carMats = new Map();
-function parkedCar(paint) {
+export function parkedCar(paint) {
   const lam = (c) => {
     if (!carMats.has(c)) carMats.set(c, new THREE.MeshLambertMaterial({ color: c }));
     return carMats.get(c);

@@ -269,7 +269,8 @@ export class MapView {
       g.strokeText(text, x, ty);
       g.fillText(text, x, ty);
     };
-    if (this.track?.real) {
+    if (r.circuit) mark(r.startIndex, '■ START');
+    else if (this.track?.real) {
       // Real roads: the two ends, and the summit lot or overlooks by name.
       mark(0, '▶ START');
       mark(r.count - 1, '■ END', true);

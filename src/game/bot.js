@@ -97,10 +97,12 @@ export class BotDriver {
   #cornerSpeed(j) {
     // The racing line's bend (never quite straighter than a third of the road's: the line is an
     // estimate and the car isn't exactly on it).
-    const k = Math.max(Math.abs(this.rk[j]), Math.abs(this.road.kappa[j]) * 0.5);
+    const bend = Math.abs(this.road.kappa[j]);
+    // (a circuit's tight hairpins can't be straightened out as much as the line hopes)
+    const k = Math.max(Math.abs(this.rk[j]), bend * (this.road.circuit && bend > 1 / 30 ? 0.8 : 0.5));
     if (k < 1e-4) return this.topSpeed;
     // (a street driver racing you takes hairpins as hard as anything else: no easy dive up the inside)
-    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale;
+    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale * (this.road.circuit ? (this.gripScale > 1.05 ? 0.94 : 0.84) : 1);
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 
@@ -197,11 +199,14 @@ export class BotDriver {
     let err = Math.atan2(tx - p.x, tz - p.z) - yaw;
     while (err > Math.PI) err -= 2 * Math.PI;
     while (err < -Math.PI) err += 2 * Math.PI;
-    let steer = clamp(-err * 2.4 + clamp(vehicle.slideAngle, -0.5, 0.5) * 0.8, -1, 1);
+    // (on a circuit's long tight bends it has to steer into the slide, or a stock car spins)
+    const slide = clamp(vehicle.slideAngle, -0.5, 0.5);
+    let steer = clamp(-err * 2.4 + slide * (road.circuit ? (Math.abs(slide) > 0.08 ? -2 : 0) : 0.8), -1, 1);
     // Well off its line (pushed wide, or a moment): back off until it's tidy again.
     // (Lift only: braking hard while sideways is how a car spins.)
     const offLine = Math.abs(q.lateral - this.line) > 2.2;
-    if (this.drift && this.lane == null) {
+    // (no drifting with a circuit's hairpin right ahead: it would sail straight on)
+    if (this.drift && this.lane == null && !(road.circuit && Math.abs(this.#bendAhead(q, 0, 28)) > 1 / 16)) {
       const d = this.#drift(vehicle, q, v, err, target);
       if (d) return d;
     }
@@ -214,8 +219,10 @@ export class BotDriver {
     return {
       // Progressive near the target speed (a turbo's late boost would overshoot an on/off foot).
       // (stopped off its line: creep back onto it)
-      throttle: offLine ? (v < 4 ? 0.3 : 0) : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc,
-      brake: v > target + 1.2 ? 1 : 0,
+      throttle: offLine ? (v < 4 ? (road.circuit ? 0.6 : 0.3) : 0) : clamp((target - v) / 2.5 + 0.15, 0, 1) * tc,
+      // (on a circuit it squeezes the brakes, and eases off them as it turns in or the tail moves:
+      // stamping on them mid-bend is what spins an old BMW)
+      brake: v <= target + (road.circuit ? 0.5 : 1.2) ? 0 : road.circuit ? clamp((v - target) / 2, 0.3, 1) * clamp(1.3 - Math.abs(vehicle.slideAngle) * 5, 0, 1) : 1,
       handbrake: 0,
       clutch: false,
       steer,

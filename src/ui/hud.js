@@ -219,6 +219,12 @@ export class Hud {
         g.fillStyle = '#dfe6f2';
         g.fillText(`${Math.round(r.gap)} m`, w - 4 * u, y + 8.5 * u);
       }
+      if (r.lap) {
+        g.font = `400 ${5.5 * u}px 'VT323', ui-monospace, monospace`;
+        g.strokeText(r.lap, w - 4 * u, y + (r.position ? 14 : 9) * u);
+        g.fillStyle = '#dfe6f2';
+        g.fillText(r.lap, w - 4 * u, y + (r.position ? 14 : 9) * u);
+      }
       if (r.delta != null) {
         const ahead = r.delta < 0;
         const txt = `${ahead ? '-' : '+'}${Math.abs(r.delta).toFixed(2)}`;
