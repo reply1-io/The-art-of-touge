@@ -173,3 +173,21 @@ test("the E36 M3's BM Sports kit: bumpers and skirts replace the stock ones, arc
   const xs = designPolys({ parts: E36_BM.bmFenders }).paint.flatMap((p) => p.pts.map((v) => Math.abs(v[0])));
   assert.ok(Math.max(...xs) > 0.88, `arches out to ${Math.max(...xs)}`);
 });
+
+test("the E30 325i is the body built in the Car Builder, with its late bumper, Euro rear bumper and sport spoiler", async () => {
+  const { CARS } = await import('../src/config.js');
+  const { MY_E30 } = await import('../src/builder/myE30.js');
+  const { E30_LATE } = await import('../src/render/kitE30Late.js');
+  const { customShape } = await import('../src/render/shapes/custom.js');
+  const { kitParts, wingsFor } = await import('../src/render/aero.js');
+  assert.equal(CARS.e30.shape, MY_E30.id);
+  assert.ok(Math.abs(CARS.e30.rearAxleZ - MY_E30.wheels.rz) < 1e-9);
+  const shape = customShape(MY_E30);
+  assert.ok(shape.swap.front.length >= 7 && shape.swap.rear.length >= 4, 'stock bumpers come off for the kit ones');
+  for (const k of ['lateFront', 'euroFront', 'euroRear', 'sportWing']) assert.ok(E30_LATE[k].length > 0 && E30_LATE[k].every((p) => !p.tag), k);
+  for (const p of ['late', 'euro', 'sport']) assert.ok(kitParts('e30').includes(p), p);
+  assert.ok(wingsFor('e30').some(([id]) => id === 'sport'));
+  // the other cars built on the E30 keep their own bodies and wheels
+  assert.notEqual(CARS.e36.shape, MY_E30.id);
+  assert.equal(CARS.e36.rearAxleZ, CARS.e36.design.wheels?.rz ?? CARS.e36.rearAxleZ);
+});

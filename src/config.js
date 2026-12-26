@@ -5,6 +5,7 @@ import { MY_RX7 } from './builder/myRx7.js';
 import { F355_BODY } from './builder/f355Popups.js';
 import { NSX_BODY } from './builder/nsxPopups.js';
 import { MY_E36M3 } from './builder/myE36M3.js';
+import { MY_E30 } from './builder/myE30.js';
 import { MY_E36 } from './builder/myE36.js';
 import { MY_E36_TOURING } from './builder/myE36Touring.js';
 import { MY_CIVIC } from './builder/myCivic.js';
@@ -13,7 +14,9 @@ import { MY_CIVIC } from './builder/myCivic.js';
 
 const E30 = {
   id: 'e30',
-  shape: 'e30',
+  // The E30 body you built in the Car Builder ("325i refresh").
+  shape: MY_E30.id,
+  design: MY_E30,
   name: '1987 BMW 325i',
   blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
@@ -616,11 +619,13 @@ function movedWheels(spec, w) {
   const rz = w.rz ?? spec.rearAxleZ;
   return Object.assign(spec, { frontAxleZ: fz, rearAxleZ: rz, wheelbase: fz - rz, trackFront: w.ft ?? spec.trackFront, trackRear: w.rt ?? spec.trackRear });
 }
+// (builds on the E30 start from the game's own E30 body, so they keep its wheels)
+const E30_STOCK_AXLES = { frontAxleZ: E30.frontAxleZ, rearAxleZ: E30.rearAxleZ, wheelbase: E30.wheelbase, trackFront: E30.trackFront, trackRear: E30.trackRear, design: undefined };
 for (const c of Object.values(CARS)) movedWheels(c, c.design?.wheels);
 
 // Cars you made in the Car Builder (kept in this browser): each drives like the car it is built on.
 for (const d of loadDesigns()) {
-  const base = CARS[d.base] || E30;
+  const base = d.base === 'e30' || !CARS[d.base] ? { ...E30, ...E30_STOCK_AXLES } : CARS[d.base];
   if (CARS[d.id]) continue;
   CARS[d.id] = { ...base, id: d.id, shape: d.id, name: d.name || 'My car', blurb: `Your build · drives like the ${base.name}`, custom: true, family: null, trim: null };
   movedWheels(CARS[d.id], d.wheels);

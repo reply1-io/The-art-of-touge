@@ -125,7 +125,7 @@ export function loadTuning() {
   if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
-  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36it' ? ['splitter', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear', 'late', 'euro', 'sport'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36it' ? ['splitter', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
   // (the NSX's street lip and skirts are its own)
   if (BASE_CAR.id === 'nsx' && out.frontLip === 'street') out.frontLip = 'none';
   if (BASE_CAR.id === 'nsx' && out.sideSkirts === 'street') out.sideSkirts = false;
@@ -143,6 +143,11 @@ export function loadTuning() {
   if (!kit.includes('gtr')) {
     for (const [k, none] of [['frontLip', 'none'], ['sideSkirts', false], ['diffuser', false], ['widebody', false], ['wing', 'none']]) if (out[k] === 'gtr') out[k] = none;
   }
+  // The E30's late-model front bumper, Euro rear bumper and sport spoiler.
+  if (out.diffuser === 'euro' && !kit.includes('euro')) out.diffuser = false;
+  if (out.frontLip === 'euro' && !kit.includes('euro')) out.frontLip = 'none';
+  if (out.frontLip === 'late' && !kit.includes('late')) out.frontLip = 'none';
+  if (out.wing === 'sport' && !kit.includes('sport')) out.wing = 'none';
   // The BM Sports kit (the E36 M3's): bumpers, skirts and arches.
   if (!kit.includes('bm')) {
     for (const [k, none] of [['frontLip', 'none'], ['sideSkirts', false], ['diffuser', false], ['widebody', false]]) if (out[k] === 'bm') out[k] = none;
