@@ -8,6 +8,8 @@ import {
 } from '../config.js';
 import { dynoRun } from '../physics/dyno.js';
 import { money } from '../game/wallet.js';
+import { Cart } from '../game/cart.js';
+import { partName } from './partNames.js';
 import { buildGarage } from '../render/garage.js';
 import { PIXEL_ICONS } from './pixelIcons.js';
 import { STRIPES, TONES, BANNERS, liveryOf } from '../render/decals.js';
@@ -151,6 +153,8 @@ export class Shop {
     this.tune = tune;
     this.onChange = onChange;
     this.wallet = wallet;
+    this.cart = new Cart(tune, wallet);
+    this.seen = {}; // what the shop called each part you tapped
     this.tab = 'car';
     this.isOpen = false;
     this.scene = new THREE.Scene();
@@ -176,6 +180,10 @@ export class Shop {
   }
 
   open() {
+    this.checkout = null;
+    this.family = null;
+    this.cart.start();
+    this.#restoreCart();
     this.before = { ...this.tune }; // what each setting was when you walked in (for the undo arrows)
     this.render();
     this.el.classList.remove('hidden');
@@ -190,6 +198,172 @@ export class Shop {
     document.body.classList.remove('in-shop');
     this.isOpen = false;
     this.onClose?.();
+  }
+
+  // Parts on the car but not bought yet, kept over a reload (an engine swap).
+  keepCart() {
+    try {
+      sessionStorage.setItem('touge.cart', JSON.stringify({ car: CAR.id, seen: this.seen, items: this.cart.items.map((i) => [i.key, i.value]) }));
+    } catch {
+      // (they come off)
+    }
+  }
+  #restoreCart() {
+    try {
+      const c = JSON.parse(sessionStorage.getItem('touge.cart'));
+      sessionStorage.removeItem('touge.cart');
+      if (c?.car !== CAR.id) return;
+      this.seen = c.seen || {};
+      for (const [k, v] of c.items) this.tune[k] = v;
+      this.cart.settle();
+      this.#applyCar();
+      this.onChange();
+    } catch {
+      // (none kept)
+    }
+  }
+
+  // Leaving (or changing car): first, whether you want the parts you've put on.
+  #leave(next) {
+    if (!this.cart.items.length) {
+      next();
+      return;
+    }
+    this.checkout = { next };
+    this.render();
+  }
+
+  // The shopping list, over the shop: slide a part to the left to take it off.
+  #checkout() {
+    const { next } = this.checkout;
+    const cart = this.cart;
+    const items = cart.items;
+    const back = document.createElement('div');
+    back.className = 'cart-back';
+    const card = document.createElement('div');
+    card.className = 'cart';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    const h = document.createElement('h2');
+    h.textContent = next ? 'Before you leave, would you like to buy your parts?' : 'Your parts';
+    card.setAttribute('aria-label', h.textContent);
+    const top = document.createElement('p');
+    top.className = 'cart-top';
+    top.innerHTML = '<span></span><b></b>';
+    top.querySelector('span').textContent = items.length ? '◀ Slide a part left if you don’t want it' : 'No parts left on the list';
+    top.querySelector('b').textContent = `You have ${money(this.wallet.balance)}`;
+    const list = document.createElement('div');
+    list.className = 'cart-list';
+    const changed = (off) => {
+      if (off) this.flashMsg = 'Turbo removed: stock internals can’t take boost';
+      this.#applyCar();
+      this.onChange();
+      this.render();
+    };
+    for (const it of items) list.append(this.#cartRow(it, () => changed(cart.remove(it.key))));
+    const done = () => {
+      this.checkout = null;
+      if (next) next();
+      else this.render();
+    };
+    const btn = (text, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = text;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const foot = document.createElement('div');
+    foot.className = 'cart-foot';
+    if (items.length) {
+      const buy = btn(cart.short > 0 ? `YOU NEED ${money(cart.short)} MORE` : `BUY · ${money(cart.total)}`, 'big cart-buy', () => {
+        const total = cart.total;
+        const got = cart.buy();
+        if (!got) return;
+        this.#applyCar();
+        this.onChange();
+        this.flashMsg = `Bought ${got.length} part${got.length > 1 ? 's' : ''} for ${money(total)}`;
+        done();
+      });
+      buy.disabled = cart.short > 0;
+      foot.append(buy);
+    }
+    const row = document.createElement('div');
+    row.className = 'cart-more';
+    row.append(
+      btn('KEEP TUNING', '', () => {
+        this.checkout = null;
+        this.render();
+      }),
+    );
+    if (next)
+      row.append(
+        btn(items.length ? 'LEAVE WITHOUT THEM' : 'LEAVE', '', () => {
+          cart.clear();
+          this.#applyCar();
+          this.onChange();
+          done();
+        }),
+      );
+    foot.append(row);
+    card.append(h, top, list, foot);
+    back.append(card);
+    return back;
+  }
+
+  #cartRow({ key, value, price }, gone) {
+    const [kind, name] = partName(key, value, this.seen[`${key}:${value}`]);
+    const row = document.createElement('div');
+    row.className = 'cart-row';
+    row.tabIndex = 0;
+    row.setAttribute('aria-label', `${kind}, ${name}, ${money(price)}. Slide left or press Delete to remove.`);
+    row.innerHTML = '<i>REMOVE</i><div><span><small></small><strong></strong></span><em></em></div>';
+    const face = row.querySelector('div');
+    face.querySelector('small').textContent = kind;
+    face.querySelector('strong').textContent = name;
+    face.querySelector('em').textContent = money(price);
+    let from = null;
+    let dx = 0;
+    let leaving = false;
+    const off = () => {
+      if (leaving) return;
+      leaving = true;
+      face.style.transition = 'transform 0.16s ease-in';
+      face.style.transform = 'translateX(-100%)';
+      setTimeout(gone, 170);
+    };
+    row.addEventListener('pointerdown', (e) => {
+      if (leaving || from !== null) return;
+      from = e.clientX;
+      dx = 0;
+      face.style.transition = 'none';
+      row.setPointerCapture(e.pointerId);
+    });
+    row.addEventListener('pointermove', (e) => {
+      if (from === null) return;
+      dx = Math.min(0, e.clientX - from);
+      face.style.transform = `translateX(${dx}px)`;
+    });
+    const end = (keep) => {
+      if (from === null) return;
+      from = null;
+      if (!keep && dx < -Math.min(110, row.clientWidth * 0.3)) off();
+      else {
+        face.style.transition = 'transform 0.16s ease-out';
+        face.style.transform = '';
+      }
+    };
+    row.addEventListener('pointerup', () => end(false));
+    row.addEventListener('pointercancel', () => end(true)); // (it was a scroll)
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        e.stopPropagation();
+        off();
+      }
+    });
+    return row;
   }
 
   // Size the view so the car sits in the open space left of the panel.
@@ -240,20 +414,9 @@ export class Shop {
       this.render();
       return;
     }
-    // Parts must be bought before they are fitted.
-    const w = this.wallet;
-    if (w && !w.owns(key, value)) {
-      if (!w.buy(key, value)) {
-        this.flashMsg = `Not enough money: ${money(w.price(key, value))} needed`;
-        this.render();
-        return;
-      }
-      this.flashMsg = w.unlimited ? 'Fitted' : `Bought for ${money(w.price(key, value))}`;
-      rerender = true;
-    }
+    // Any part can be tried on; what isn't yours yet goes on the list to buy (see Cart).
     this.tune[key] = value;
-    if (key === 'internals' && value !== 'forged' && this.tune.turbo && this.tune.turbo !== 'none' && this.tune.turbo !== 'super') {
-      this.tune.turbo = 'none'; // stock internals can't hold boost
+    if (this.cart.settle()) {
       this.flashMsg = 'Turbo removed: stock internals can’t take boost';
       rerender = true;
     }
@@ -361,6 +524,11 @@ export class Shop {
   // Price tag on a card: OWNED, or the price (red when you cannot afford it).
   #tag(el, key, value) {
     const w = this.wallet;
+    if (w && String(this.tune[key]) === String(value) && this.cart.has(key)) {
+      el.textContent = `${money(w.price(key, value))} · ON YOUR LIST`;
+      el.className = 'price';
+      return;
+    }
     if (!w || !w.price(key, value) || w.owns(key, value)) {
       el.textContent = w && w.price(key, value) ? 'OWNED' : '';
       el.className = 'owned';
@@ -389,7 +557,10 @@ export class Shop {
         if (price > this.wallet.balance) b.classList.add('pricey');
       }
       if (current === value) b.classList.add('sel');
-      b.addEventListener('click', () => this.#change(key, value, true));
+      b.addEventListener('click', () => {
+        this.seen[`${key}:${value}`] = value === true ? '' : text;
+        this.#change(key, value, true);
+      });
       row.append(b);
     }
     wrap.append(name, row);
@@ -510,7 +681,7 @@ export class Shop {
           : CAR.noWidebody
           ? []
           : [this.#section('Widebody', this.#chips('Widebody', 'widebody', [[false, 'Stock'], [true, 'Fender flares'], ...(kit.includes('fenders') ? [['custom', 'Over fenders']] : [])], t.widebody === 'custom' ? 'custom' : !!t.widebody), ...colour(!!t.widebody, 'flareColor'), this.#hint('Widebody flares sit 60 mm higher with the arches cut back, so you can drop the car 60 mm without the tyres hitting.'))]),
-        this.#section('Wing', this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), ...colour(kitPiece(t.wing), 'wingColor'), aero, this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)),
+        this.#section(wingsFor(CAR.id).length > 1 ? 'Wing' : 'Downforce', ...(wingsFor(CAR.id).length > 1 ? [this.#chips('Wing', 'wing', wingsFor(CAR.id), t.wing || 'none'), ...colour(kitPiece(t.wing), 'wingColor')] : []), aero, ...(wingsFor(CAR.id).length > 1 ? [this.#hint(`Wings cost a little top speed in drag.${CAR.noWidebody ? ' Fitting a wing takes off the factory one.' : ''}`)] : [])),
         this.#section(
           'Details',
           this.#chips('Tow hook', 'towHook', TOW_HOOKS, t.towHook || 'none'),
@@ -523,30 +694,70 @@ export class Shop {
       // Your garage: pick the car you drive. Your tuning comes with you.
       const row = document.createElement('div');
       row.className = 'shop-cards';
-      for (const c of Object.values(CARS)) {
-        const owned = !this.wallet || this.wallet.ownsCar(c.id);
-        const price = owned ? 0 : this.wallet.carPrice(c.id);
+      const has = (c) => !this.wallet || this.wallet.ownsCar(c.id);
+      const add = (name, text, now) => {
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'shop-card' + (c.id === CAR.id ? ' sel' : '') + (owned ? '' : ' locked');
+        card.className = 'shop-card' + (now ? ' sel' : '');
         card.innerHTML = '<strong></strong><span></span><em class="owned"></em>';
-        card.querySelector('strong').textContent = c.name;
-        card.querySelector('span').textContent = c.blurb;
-        card.querySelector('em').textContent = c.id === CAR.id ? 'DRIVING' : owned ? '' : `BUY ${money(price)}`;
-        if (!owned && price > this.wallet.balance) card.querySelector('em').classList.add('lock');
+        card.querySelector('strong').textContent = name;
+        card.querySelector('span').textContent = text;
+        row.append(card);
+        return card;
+      };
+      const carCard = (c, name = c.name, text = c.blurb) => {
+        const owned = has(c);
+        const price = owned ? 0 : this.wallet.carPrice(c.id);
+        const card = add(name, text, c.id === CAR.id);
+        if (!owned) card.classList.add('locked');
+        const em = card.querySelector('em');
+        em.textContent = c.id === CAR.id ? 'DRIVING' : owned ? (c.family ? 'YOURS' : '') : `BUY ${money(price)}`;
+        if (!owned && price > this.wallet.balance) em.classList.add('lock');
         card.addEventListener('click', () => {
           if (c.id === CAR.id) return;
-          if (!owned) {
+          // (first, whether you want the parts you've put on this one)
+          this.#leave(() => {
             // Buying it: you drive it straight away.
-            if (!this.wallet.buyCar(c.id)) {
+            if (!owned && !this.wallet.buyCar(c.id)) {
               this.flashMsg = `Not enough money: the ${c.name} costs ${money(price)}.`;
               this.render();
               return;
             }
-          }
-          this.onCar?.(c.id);
+            this.onCar?.(c.id);
+          });
         });
-        row.append(card);
+      };
+      // A car with trims: one card, which opens its trims.
+      const trims = (family) => Object.values(CARS).filter((c) => c.family === family);
+      if (this.family) {
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'shop-back';
+        back.textContent = '◀ ALL CARS';
+        back.addEventListener('click', () => {
+          this.family = null;
+          this.render();
+        });
+        row.classList.add('trims');
+        for (const c of trims(this.family)) carCard(c, c.trim, c.trimNote);
+        return [back, this.#section(`${this.family}: pick a trim`, row, this.#hint('Each trim is its own car, with its own parts, paint and builds.'))];
+      }
+      const shown = new Set();
+      for (const c of Object.values(CARS)) {
+        if (!c.family) {
+          carCard(c);
+          continue;
+        }
+        if (shown.has(c.family)) continue;
+        shown.add(c.family);
+        const all = trims(c.family);
+        const card = add(c.family, all.map((t) => t.trim).join(', '), CAR.family === c.family);
+        const left = all.filter((t) => !has(t));
+        card.querySelector('em').textContent = CAR.family === c.family ? 'DRIVING ›' : left.length === all.length ? `FROM ${money(Math.min(...all.map((t) => this.wallet.carPrice(t.id))))} ›` : `${all.length} TRIMS ›`;
+        card.addEventListener('click', () => {
+          this.family = c.family;
+          this.render();
+        });
       }
       return [this.#section('Your cars', row, this.#hint('Tap a car you own to drive it, or buy one.' + ' Switching car reloads the game. Each car keeps its own parts, paint and builds.'))];
     }
@@ -1168,21 +1379,20 @@ export class Shop {
       load.addEventListener('click', () => {
         const b = loadBuilds()[i];
         if (!b) return;
-        let missing = 0;
         for (const k of SHOP_KEYS) {
           const v = b.tune?.[k] ?? TUNABLE_DEFAULTS[k];
-          // Parts you no longer own (or never bought) stay as they are.
-          if (this.wallet && !this.wallet.owns(k, v)) missing++;
-          else this.tune[k] = v;
+          this.tune[k] = v;
         }
         // A turbo needs forged internals: builds saved before internals existed get them.
         if (this.tune.turbo && this.tune.turbo !== 'none' && this.tune.turbo !== 'super' && this.tune.internals !== 'forged') {
           if (b.tune && !('internals' in b.tune)) this.tune.internals = 'forged';
           else this.tune.turbo = 'none';
         }
+        this.cart.settle();
+        const missing = this.cart.items.length; // (parts you don't own go on your list)
         this.#applyCar();
         this.onChange();
-        this.flash = missing ? `Loaded "${b.name}" except ${missing} part(s) you don't own yet` : `Loaded "${b.name}"`;
+        this.flash = missing ? `Loaded "${b.name}": ${missing} part${missing > 1 ? 's' : ''} to buy` : `Loaded "${b.name}"`;
         this.render();
       });
       const btns = document.createElement('div');
@@ -1301,6 +1511,7 @@ export class Shop {
         this.tab = id;
         this.swapView = false;
         this.page = null;
+        this.family = null;
         this.render();
       });
       rail.append(b);
@@ -1309,7 +1520,7 @@ export class Shop {
     exit.type = 'button';
     exit.className = 'shop-exit';
     exit.textContent = 'EXIT';
-    exit.addEventListener('click', () => this.close());
+    exit.addEventListener('click', () => this.#leave(() => this.close()));
     rail.append(exit);
     stage.append(title, rail, this.readoutEl);
     this.#readout();
@@ -1332,20 +1543,24 @@ export class Shop {
       this.flashMsg = '';
     }
     body.append(...this.#partsPages(this.#tabContent()));
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    reset.className = 'big ghost';
-    reset.textContent = 'REFIT STOCK PARTS';
-    reset.addEventListener('click', () => {
-      const stock = { ...TUNABLE_DEFAULTS, ...(BASE_CAR.tuneDefaults || {}) }; // (this car's own stock parts)
-      for (const k of SHOP_KEYS) this.tune[k] = stock[k];
-      this.#applyCar();
-      this.onChange();
-      this.render();
-    });
-    body.append(reset);
     panel.append(head, body);
+    // The parts you've put on and not paid for: buy them all at once.
+    const items = this.cart.items;
+    if (items.length) {
+      const buy = document.createElement('button');
+      buy.type = 'button';
+      buy.className = 'shop-buy' + (this.cart.short > 0 ? ' short' : '');
+      buy.innerHTML = '<span></span><b></b>';
+      buy.querySelector('span').textContent = `BUY ${items.length} PART${items.length > 1 ? 'S' : ''}`;
+      buy.querySelector('b').textContent = money(this.cart.total);
+      buy.addEventListener('click', () => {
+        this.checkout = {};
+        this.render();
+      });
+      panel.append(buy);
+    }
     el.append(stage, panel);
+    if (this.checkout) el.append(this.#checkout());
     if (keep) [...el.querySelectorAll('.shop-body, .shop-panel')].forEach((n, k) => (n.scrollTop = keep[k] ?? 0));
   }
 }

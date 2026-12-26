@@ -6,6 +6,7 @@ import { F355_BODY } from './builder/f355Popups.js';
 import { NSX_BODY } from './builder/nsxPopups.js';
 import { MY_E36M3 } from './builder/myE36M3.js';
 import { MY_E36 } from './builder/myE36.js';
+import { MY_E36_TOURING } from './builder/myE36Touring.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
 // Values in TUNABLE can be changed live from the dev tuning panel.
@@ -416,6 +417,10 @@ const E36 = {
   shape: MY_E36.id,
   design: MY_E36,
   name: '1995 BMW 328i',
+  // One car in the shop, with its trims to pick from (each has its own parts and paint).
+  family: '1995 BMW 3 Series',
+  trim: '328i coupe',
+  trimNote: '190 hp · 2.8 L six',
   blurb: 'A 3,100 lb E36 coupe with the 2.8 L M52 straight-six: 190 hp, 207 lb-ft of torque low in the revs, a 6,500 rpm redline and near 50:50 balance.',
   tuneDefaults: { diff: 'open', rim: 15, profile: 60, wheel: 'bbs' }, // Style 5s
   mass: 1470, // with driver and fuel
@@ -470,6 +475,23 @@ const E36 = {
   sound: 'm52',
 };
 
+// BMW 328i Touring (E36 wagon): the 328i's engine, gearbox and brakes under a longer roof. About
+// 80 kg heavier, most of it at the back, with stiffer rear springs to carry it.
+const E36IT = {
+  ...E36,
+  id: 'e36it',
+  shape: MY_E36_TOURING.id,
+  design: MY_E36_TOURING,
+  name: '1995 BMW 328i Touring',
+  trim: '328i Touring wagon',
+  blurb: 'The wagon: the same 190 hp 2.8 L M52 straight-six as the 328i coupe, with a long roof and about 175 lb more, most of it over the rear wheels.',
+  mass: 1550, // with driver and fuel
+  springs: [28500, 33000],
+  centerOfMass: { x: 0, y: -0.17, z: 0.05 }, // a little higher and further back than the coupe
+  inertia: { x: 1980, y: 2720, z: 560 },
+  dragArea: 0.66,
+};
+
 // BMW M3 (E36 coupe): the European/Japanese S50B30 3.0 L straight-six on six throttle
 // bodies, 286 hp at 7,000 rpm and 320 N m at 3,600, a 7,200 rpm redline; 1,460 kg, a shorter 3.15 final drive, M suspension and brakes, LSD, 235/40 R17s.
 const E36M3 = {
@@ -478,6 +500,8 @@ const E36M3 = {
   shape: MY_E36M3.id,
   design: MY_E36M3,
   name: '1995 BMW M3',
+  trim: 'M3 coupe',
+  trimNote: '286 hp · 3.0 L six',
   noWidebody: true,
   blurb: 'The M version of the E36, with the 3.0 L S50B30 straight-six: 286 hp at 7,000 rpm, 236 lb-ft and a 7,200 rpm redline. Stiffer and lower-geared than the 328i, with bigger brakes and a limited-slip diff.',
   tuneDefaults: { diff: 'lsd', rim: 17, profile: 40, wheel: 'mdouble' },
@@ -583,7 +607,7 @@ const NSX = {
   sound: 'c30a',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36m3: E36M3, s13: S13, rx7: RX7, nsx: NSX, f355: F355 };
+export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36it: E36IT, e36m3: E36M3, s13: S13, rx7: RX7, nsx: NSX, f355: F355 };
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -598,7 +622,7 @@ for (const c of Object.values(CARS)) movedWheels(c, c.design?.wheels);
 for (const d of loadDesigns()) {
   const base = CARS[d.base] || E30;
   if (CARS[d.id]) continue;
-  CARS[d.id] = { ...base, id: d.id, shape: d.id, name: d.name || 'My car', blurb: `Your build · drives like the ${base.name}`, custom: true };
+  CARS[d.id] = { ...base, id: d.id, shape: d.id, name: d.name || 'My car', blurb: `Your build · drives like the ${base.name}`, custom: true, family: null, trim: null };
   movedWheels(CARS[d.id], d.wheels);
   if (d.paint) CARS[d.id].paint = parseInt(d.paint.slice(1), 16);
 }
@@ -1310,13 +1334,13 @@ const F355_ONLY_WHEELS = ['f355']; // (its factory rims)
 const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
 };
-export const isE36 = (carId) => carId === 'e36' || carId === 'e36m3';
+export const isE36 = (carId) => carId === 'e36' || carId === 'e36it' || carId === 'e36m3';
 export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
 // The wheels a car can fit, with the names they go by on it.
 export function wheelsFor(carId) {
   const out = {};
   for (const [id, w] of Object.entries(WHEELS)) {
-    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && carId === 'e36')) continue;
+    if (E30_ONLY_WHEELS.includes(id) && !isE30(carId) && !(id === 'bbs' && isE36(carId) && carId !== 'e36m3')) continue;
     if (E36_ONLY_WHEELS.includes(id) && !isE36(carId)) continue;
     if (F355_ONLY_WHEELS.includes(id) && carId !== 'f355') continue;
     if (id === 'nsx' && carId !== 'nsx') continue; // (its factory rims)

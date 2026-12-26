@@ -909,7 +909,7 @@ $('btn-music').addEventListener('click', () => {
 });
 const wallet = new Wallet(tune, CAR.id, CAR.tuneDefaults || {});
 const shop = new Shop($('shop'), tune, () => {
-  saveTuning(tune);
+  saveTuning(shop.cart.toSave());
   carModel?.applySetup(tune);
   online?.sendLook(tune);
   headlight.color.setHex(HEADLIGHTS.white[1]);
@@ -1778,7 +1778,8 @@ shop.onClose = () => {
 
 // An engine swap changes the car's engine for the whole session: reload, straight back into the shop.
 shop.onEngine = () => {
-  saveTuning(tune);
+  shop.keepCart(); // (parts you've put on but not bought yet are still there afterwards)
+  saveTuning(shop.cart.toSave());
   try {
     sessionStorage.setItem('touge.openShop', '1');
     sessionStorage.setItem('touge.shopTab', 'engine');
@@ -2882,7 +2883,7 @@ async function boot() {
     () => vehicle.trans.gears.length,
   );
   shifter.setMode(settings.shifter);
-  tuning = new TuningPanel($('tuning'), tune, () => saveTuning(tune));
+  tuning = new TuningPanel($('tuning'), tune, () => saveTuning(shop.cart.toSave()));
   tuning.toggle(false);
   resetCar();
   applySettings();

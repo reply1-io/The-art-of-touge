@@ -6,6 +6,7 @@ import { MY_F355 } from './myF355.js';
 import { MY_NSX } from './myNSX.js';
 import { MY_E36M3 } from './myE36M3.js';
 import { MY_E36 } from './myE36.js';
+import { MY_E36_TOURING } from './myE36Touring.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
@@ -38,6 +39,7 @@ function blank(start = 'e30') {
   // The game's own FC RX-7 body, as it ships.
   if (start === 'nsx') return { ...structuredClone(MY_NSX), id: newId(), name: 'NSX' };
   if (start === 'e36m3') return { ...structuredClone(MY_E36M3), id: newId(), name: 'E36 M3 kit' };
+  if (start === 'e36it') return { ...structuredClone(MY_E36_TOURING), id: newId(), name: '328i Touring kit' };
   if (start === 'e36') return { ...structuredClone(MY_E36), id: newId(), name: '328i kit' };
   if (start === 'f355') return { ...structuredClone(MY_F355), id: newId(), name: 'F355 kit' };
   if (start === 'rx7' || start === 'myrx7') return { ...structuredClone(MY_RX7), id: newId(), name: 'RX-7 kit' };
@@ -2302,11 +2304,19 @@ $('b-cars').onclick = () => {
   };
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-start="e36">1995 BMW 328i</button><button type="button" data-start="e36m3">1995 BMW M3</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="nsx">1991 HONDA NSX</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
-    for (const s of $('modal-box').querySelectorAll('[data-start]'))
-      s.onclick = () => {
-        switchTo(blank(s.dataset.start));
-      };
+      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-trims="e36">1995 BMW 3 SERIES</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="nsx">1991 HONDA NSX</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
+    const wire = () => {
+      for (const s of $('modal-box').querySelectorAll('[data-start]'))
+        s.onclick = () => {
+          switchTo(blank(s.dataset.start));
+        };
+    };
+    wire();
+    // The 3 Series: pick a trim.
+    $('modal-box').querySelector('[data-trims]').onclick = () => {
+      modal('<div class="row"><strong style="flex:1">1995 BMW 3 SERIES: PICK A TRIM</strong></div><div class="row"><button type="button" data-start="e36">328i COUPE</button><button type="button" data-start="e36it">328i TOURING WAGON</button><button type="button" data-start="e36m3">M3 COUPE</button></div>');
+      wire();
+    };
   };
   for (const b of $('modal-box').querySelectorAll('[data-open]'))
     b.onclick = () => {

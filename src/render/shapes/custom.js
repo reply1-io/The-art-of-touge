@@ -894,7 +894,7 @@ function maxOf(list, k) {
 // take their place both live in the body (alt: 'stock' | 'gtr'), so they dent and take paint like
 // the rest of it; CarModel shows one set. The body is always measured as stock.
 const SWAPS = ['front', 'side', 'rear', 'hood'];
-const SWAP_BODY = { 'custom-e36': null, 'custom-e36m3': GTR_PANELS, 'custom-nsx': null };
+const SWAP_BODY = { 'custom-e36': null, 'custom-e36it': null, 'custom-e36m3': GTR_PANELS, 'custom-nsx': null };
 
 export function customShape(design) {
   const polys = designPolys(design);

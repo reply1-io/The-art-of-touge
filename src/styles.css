@@ -2796,3 +2796,178 @@ body.pad #steer {
 body:not(.owner) .field:has([data-setting='money']) {
   display: none;
 }
+
+/* The parts you've put on and not bought yet: the buy bar under the shop, and the list to pay for. */
+.shop-buy {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 0 calc(10px + var(--sb));
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: #7fe08a;
+  color: #0c1a0f;
+  font: 400 24px 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.06em;
+}
+
+.shop-buy b {
+  font-weight: 400;
+}
+
+.shop-buy.short {
+  background: #ff6a5a;
+}
+
+#shop .shop-cards.trims .shop-card span {
+  display: block;
+}
+
+.cart-back {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(8px + var(--sb)) calc(12px + var(--sr)) calc(8px + var(--sb)) calc(12px + var(--sl));
+  background: rgba(4, 4, 6, 0.72);
+}
+
+.cart {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 520px);
+  max-height: 100%;
+  padding: 14px 16px;
+  background: #121110;
+  border: 2px solid var(--accent);
+  font: 400 19px/1.15 'VT323', ui-monospace, monospace;
+  color: #e8e2d6;
+}
+
+.cart h2 {
+  margin: 0;
+  font: 400 26px/1.1 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.cart-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 8px;
+  color: rgba(232, 226, 214, 0.7);
+}
+
+.cart-top b {
+  font-weight: 400;
+  color: #7fe08a;
+  white-space: nowrap;
+}
+
+.cart-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cart-row {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: #b8382c;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cart-row > i {
+  position: absolute;
+  right: 14px;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  align-items: center;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+
+.cart-row > div {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 12px;
+  background: #262320;
+}
+
+.cart-row span {
+  min-width: 0;
+}
+
+.cart-row small {
+  display: block;
+  font-size: 16px;
+  color: rgba(232, 226, 214, 0.6);
+}
+
+.cart-row strong {
+  display: block;
+  font-weight: 400;
+  font-size: 22px;
+}
+
+.cart-row em {
+  font-style: normal;
+  font-size: 23px;
+  color: #7fe08a;
+}
+
+.cart-foot {
+  flex: 0 0 auto;
+  margin-top: 10px;
+}
+
+.cart-foot .cart-buy {
+  width: 100%;
+  margin: 0;
+  background: #7fe08a;
+  color: #0c1a0f;
+}
+
+.cart-foot .cart-buy:disabled {
+  background: #4a2320;
+  color: #ff9a8c;
+  opacity: 1;
+}
+
+.cart-more {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cart-more button {
+  flex: 1;
+  min-height: 40px;
+  padding: 4px 8px;
+  background: none;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0;
+  color: #e8e2d6;
+  font: 400 21px 'VT323', ui-monospace, monospace;
+}

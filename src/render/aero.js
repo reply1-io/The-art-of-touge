@@ -16,6 +16,7 @@ import { E36_GTR } from './kitE36Gtr.js';
 import { E36_TOURING } from './kitE36Touring.js';
 import { E36_BM } from './kitE36Bm.js';
 import { E36M3_KIT } from './kitE36M3.js';
+import { MY_E36_TOURING } from '../builder/myE36Touring.js';
 import { MY_E36M3 } from '../builder/myE36M3.js';
 import { MY_RX7 } from '../builder/myRx7.js';
 import { F355_BODY, F355_POPUPS } from '../builder/f355Popups.js';
@@ -49,7 +50,8 @@ export const WINGS = [
   ['gt', `Track wing +${DOWNFORCE.gt.lb} lb`], // E30s only (see wingsFor)
 ];
 // The wings a car can have: the track wing is for the E30s only; the S13 has its own custom wing.
-export const wingsFor = (carId) => [
+// (The wagon has no boot lid for one.)
+export const wingsFor = (carId) => carId === 'e36it' ? WINGS.slice(0, 1) : [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(0, 1),
   ...(carId === 's13' ? [['custom', `Custom wing +${DOWNFORCE.custom.lb} lb`]] : []),
   ...(carId === 'e36m3' ? [['custom', `M3 Lightweight wing +${DOWNFORCE.custom.lb} lb`]] : []),
@@ -62,7 +64,7 @@ export const wingsFor = (carId) => [
   ...WINGS.filter(([id]) => id !== 'gt' || carId === 'e30' || carId === 'e30m3').slice(1),
 ];
 // Cars with a custom kit modelled in the Car Builder (by body), and which parts it has.
-const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT, [MY_E36.id]: E36_TOURING, [MY_E36M3.id]: { ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM },
+const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY_RX7.id]: RX7_KIT, [MY_E36.id]: E36_TOURING, [MY_E36_TOURING.id]: { touringFront: E36_TOURING.touringFront }, [MY_E36M3.id]: { ...E36M3_KIT, ...E36_TOURING, ...E36_GTR, ...E36_BM },
   // The F355's pop-up headlamps, on a hinge at the back of each pod (y, z in the body, metres):
   // down, each turns forward 18 degrees and lies flush in the bonnet; up, it stands as built.
   [F355_BODY.id]: { ...F355_KIT, stockLights: F355_POPUPS, hinge: { y: 0.65, z: 1.72, angle: 0.31, drop: 0.012 } },
@@ -70,7 +72,7 @@ const KITS = { e30: E30_KIT, [MY_S13.id]: S13_KIT, [MY_CIVIC.id]: CIVIC_KIT, [MY
   [NSX_BODY.id]: { ...NSX_KIT, stockLights: NSX_POPUPS, hinge: { y: 0.625, z: 1.714, angle: 0.368, drop: -0.006 } },
 };
 export const kitParts = (carId) =>
-  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : carId === 'e36' ? ['touring'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : carId === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : [];
+  carId === 'e30' ? ['front', 'side', 'rear'] : carId === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : carId === 'e36' || carId === 'e36it' ? ['touring'] : carId === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : carId === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : carId === 'rx7' ? RX7_PARTS : carId === 'f355' ? ['track', 'roof'] : carId === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : [];
 export const RX7_PARTS = ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'];
 export const TOW_HOOKS = [
   ['none', 'None'],
