@@ -488,6 +488,7 @@ function setPaused(p) {
     input.releaseAll();
     audio.suspend();
     drawMaps();
+    $('btn-home').classList.toggle('hidden', !mountain.home); // (only some roads have your house on them)
   } else {
     audio.resume();
   }
@@ -501,6 +502,7 @@ function enterGame() {
   $('topbar').classList.remove('hidden');
   running = true;
   audio.start();
+  audio.resume();
   audio.setMuted(!settings.sound);
   // Launched from the home-screen icon the game is already full screen (the manifest asks for it),
   // so only ask the browser for full screen when playing in a normal tab.
@@ -525,6 +527,19 @@ $('btn-drive').addEventListener('click', () => {
 });
 $('btn-pause').addEventListener('click', () => setPaused(true));
 $('btn-resume').addEventListener('click', () => setPaused(false));
+// Back to the screen you see when the game loads in: the slow flight over the road, and its menu.
+$('btn-menu').addEventListener('click', () => {
+  race?.abort();
+  resetCar();
+  setPaused(false);
+  running = false;
+  audio.suspend();
+  $('controls').classList.add('hidden');
+  $('topbar').classList.add('hidden');
+  $('title').classList.remove('hidden');
+  updateTitleSub();
+  online?.onChange();
+});
 $('btn-restart').addEventListener('click', () => {
   race?.abort();
   resetCar();

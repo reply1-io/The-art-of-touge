@@ -223,9 +223,9 @@ export class Vehicle {
       const travel = clamp(Math.atan2(frontLateral, Math.abs(fwdSpeed)), -s.maxSteer, s.maxSteer);
       target += (1 - Math.abs(wheelInput)) * travel * 0.55;
     }
-    // The wheel turns 40% slower while the car is sliding (from about 2 degrees, fully by 4), so a
+    // The wheel turns 20% slower while the car is sliding (from about 2 degrees, fully by 4), so a
     // press doesn't throw it back the other way. (Not for the computer drivers: expert.)
-    const slow = this.expert ? 0 : 0.4 * clamp((Math.abs(this.slideAngle) - 0.035) / 0.035, 0, 1);
+    const slow = this.expert ? 0 : 0.2 * clamp((Math.abs(this.slideAngle) - 0.035) / 0.035, 0, 1);
     const rate = 5 * feel * (1 - slow) * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
