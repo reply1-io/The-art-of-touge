@@ -109,6 +109,7 @@ export class BotDriver {
   // vehicle: the bot's Vehicle; q: its road query { index, lateral, s }; rival: the player's road
   // query or null. Returns a driving input.
   drive(vehicle, q, rival) {
+    vehicle.expert = true; // (it does its own countersteering)
     const out = this.#driveRaw(vehicle, q, rival);
     // Never the rails: past the edge of the tarmac and still heading out, ease it back in.
     const edge = this.road.w.HALF - 0.25;
