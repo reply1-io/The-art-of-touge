@@ -102,7 +102,7 @@ export class BotDriver {
     const k = Math.max(Math.abs(this.rk[j]), bend * (this.road.circuit && bend > 1 / 30 ? 0.8 : 0.5));
     if (k < 1e-4) return this.topSpeed;
     // (a street driver racing you takes hairpins as hard as anything else: no easy dive up the inside)
-    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale * (this.road.circuit ? (this.gripScale > 1.05 ? 0.94 : 0.84) : 1);
+    const g = (k > 1 / 18 && !this.touge ? this.hairpinGrip : this.grip) * this.push * this.gripScale * (this.road.circuit ? (this.gripScale > 1.05 ? 0.94 : this.gripScale < 0.5 ? 0.62 : 0.84) : 1);
     return Math.min(this.topSpeed, Math.sqrt((g * G) / k));
   }
 

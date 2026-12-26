@@ -391,8 +391,11 @@ function groundColour(sc, x, z, h, slope, dRoad, n) {
 export class Mountain {
   // stage: on a route made of several roads (the world map), which one to start and finish on
   // (-1 for the whole route).
-  constructor(world, scene, trackId = 'dragon', stage = -1) {
+  // land: the shape of the ground worked out before, if it was kept; onLand: called with a new one.
+  constructor(world, scene, trackId = 'dragon', stage = -1, { land = null, onLand = null } = {}) {
     this.scene = scene;
+    this.treeDetail = 1; // how far full-detail trees reach (less on a slow phone)
+    scene.userData.plainTrees = (on) => this.#plainTrees(on);
     this.track = TRACKS[trackId] || TRACKS.dragon;
     this.road = this.track.road();
     this.full = { start: this.road.startIndex, finish: this.road.finishIndex };
@@ -409,7 +412,8 @@ export class Mountain {
     const creek = cr ? { i0: Math.round(cr.f[0] * n1), i1: Math.round(cr.f[1] * n1), side: cr.side, off: cr.off } : null;
     this.creek = creek;
     const valleys = this.#valleys(this.track.valley?.());
-    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, blend: !!this.track.blend, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges, creek, valleys });
+    this.terrain = new Terrain(this.road, { links: this.links, margin: this.road.length > 6000 ? 180 : 260, relief: this.track.relief ?? 110, blend: !!this.track.blend, lakes: this.track.lakes, peak: this.track.peak?.(this.road), stops: this.track.stopsOpts || {}, level: !!this.track.world, town, bridges: this.bridges, creek, valleys, land });
+    if (!this.terrain.kept) onLand?.(this.terrain);
     // The scenery changes along a real road: which part of it is nearest, on a coarse grid.
     if (this.track.sceneAt) this.#buildNearGrid();
     this.layout = buildMountainPhysics(world, this.road, this.terrain, this.links, { rails: this.track.rails !== false });
@@ -1976,8 +1980,8 @@ export class Mountain {
     const lodMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     // A far version of an instanced crown: same matrices and colours, shown instead of it when
     // the chunk is far away (see update).
-    const lodOf = (group, near, geo, scale = 1) => {
-      const far = new THREE.InstancedMesh(geo, lodMat, near.count);
+    const lodOf = (group, near, geo, scale = 1, mat = lodMat) => {
+      const far = new THREE.InstancedMesh(geo, mat, near.count);
       far.instanceMatrix.array.set(near.instanceMatrix.array);
       if (near.instanceColor) {
         far.instanceColor = new THREE.InstancedBufferAttribute(near.instanceColor.array.map((c) => Math.min(1, c * scale)), 3);
@@ -2020,13 +2024,21 @@ export class Mountain {
     // A point up the tree's own (leaning) axis.
     const lift = new THREE.Vector3();
     const up = (x, y, z, d) => v.set(x, y, z).add(lift.set(0, d, 0).applyQuaternion(q));
+    // Trees well back in the woods stand behind the ones along the road: the simple shape does for
+    // them, always. (A thick forest had thousands of full trees in it that you could hardly see.)
+    const land = this.terrain;
+    const deep = (x, z) => land.roadDist[Math.round((z - land.z0) / land.cell) * land.nx + Math.round((x - land.x0) / land.cell)] > 19;
+    const simpleTrunk = new THREE.CylinderGeometry(0.012, 0.03, 0.62, 4, 1, true).translate(0, 0.3, 0);
+    const simpleTrunkMat = new THREE.MeshLambertMaterial({ color: 0x3b2a1e, flatShading: true });
     let total = 0;
     for (const [k, g] of groups) {
       const group = new THREE.Group();
-      if (g.trees.length) {
-        const trunks = new THREE.InstancedMesh(trunk, trunkMat, g.trees.length);
-        const crowns = new THREE.InstancedMesh(crown, needleMat, g.trees.length);
-        g.trees.forEach(([x, y, z, h0, tint = 0, sh = 1], n) => {
+      for (const back of [false, true]) {
+        const list = g.trees.filter(([x, , z]) => deep(x, z) === back);
+        if (!list.length) continue;
+        const trunks = new THREE.InstancedMesh(trunk, trunkMat, list.length);
+        const crowns = new THREE.InstancedMesh(back ? lodSpruce : crown, back ? lodMat : needleMat, list.length);
+        list.forEach(([x, y, z, h0, tint = 0, sh = 1], n) => {
           const { h, wd } = pose(x, z, h0, tint === 2 ? 0.09 : 0.05);
           const w = (tint === 1 ? 0.15 : tint === 2 ? 0.28 : 0.19) * wd;
           trunks.setMatrixAt(n, m.compose(v.set(x, y, z), q, sc.set(0.8 + h * 0.02, h * 0.35, 0.8 + h * 0.02)));
@@ -2040,16 +2052,17 @@ export class Mountain {
         });
         q.identity();
         group.add(trunks, crowns);
-        lodOf(group, crowns, lodSpruce, 0.85);
+        if (!back) lodOf(group, crowns, lodSpruce, 0.85);
       }
       // Broadleaf trees (maples and the rest) come in three branch patterns, so neighbours differ.
       const leafVariants = (list, color) => {
-        for (let k = 0; k < BROAD_VARIANTS.length; k++) {
-          const mine = list.filter(([x, , z]) => Math.floor(hash(x, z, 9) * BROAD_VARIANTS.length) === k);
+        for (let k = 0; k <= BROAD_VARIANTS.length; k++) {
+          const back = k === BROAD_VARIANTS.length;
+          const mine = list.filter(([x, , z]) => (deep(x, z) ? BROAD_VARIANTS.length : Math.floor(hash(x, z, 9) * BROAD_VARIANTS.length)) === k);
           if (!mine.length) continue;
-          const [tg, cg] = BROAD_VARIANTS[k];
-          const trunks = new THREE.InstancedMesh(tg, trunkMat, mine.length);
-          const crowns = new THREE.InstancedMesh(cg, leafMat, mine.length);
+          const [tg, cg] = back ? [simpleTrunk, lodBroad] : BROAD_VARIANTS[k];
+          const trunks = new THREE.InstancedMesh(tg, back ? simpleTrunkMat : trunkMat, mine.length);
+          const crowns = new THREE.InstancedMesh(cg, back ? lodMat : leafMat, mine.length);
           mine.forEach((t, n) => {
             const [x, y, z, h0] = t;
             const sh = t.sh ?? 1;
@@ -2063,7 +2076,10 @@ export class Mountain {
           });
           q.identity();
           group.add(trunks, crowns);
-          lodOf(group, crowns, lodBroad, 0.85);
+          if (!back) {
+            lodOf(group, crowns, lodBroad, 0.85);
+            lodOf(group, trunks, simpleTrunk, 1, simpleTrunkMat);
+          }
         }
       };
       if (g.maples.length) {
@@ -3307,6 +3323,7 @@ export class Mountain {
       .sort((a, b) => a[1] - b[1])
       .slice(0, N);
     this.lampLights.forEach((l, k) => {
+      l.visible = !!this.lampsOn; // (by day they're out altogether: even a dark light costs every pixel)
       const hit = near[k];
       if (!hit || !this.lampsOn || hit[1] > 240 * 240) {
         l.intensity = 0;
@@ -3332,7 +3349,7 @@ export class Mountain {
       // Trees: full detail near, the simple stand-ins further out.
       const lod = c.group.userData.lod;
       if (lod && c.group.visible) {
-        const near = d2 < (LOD_NEAR + c.r * 0.3) ** 2;
+        const near = d2 < (LOD_NEAR * this.treeDetail + c.r * 0.3) ** 2;
         if (near !== c.lodNear) {
           c.lodNear = near;
           for (const [a, b] of lod) {
@@ -3353,6 +3370,14 @@ export class Mountain {
     this.waterfalls.update(dt);
     if (this.fallsTex) this.fallsTex.offset.y += dt * 1.6;
     this.#updateCrowds(camPos, dt);
+  }
+
+  // For the tiny reflections: every tree as its simple stand-in, then back again.
+  #plainTrees(on) {
+    for (const c of this.chunks) if (c.lodNear && c.group.visible) for (const [a, b] of c.group.userData.lod) {
+      a.visible = !on;
+      b.visible = on;
+    }
   }
 
   // Height of the far ranges (for checking whether a peak hides the sun).

@@ -57,7 +57,7 @@ export class Terrain {
   // lakes: optional (road) => [{ x, z, r, level }] in place of the lake behind the start;
   // peak: optional { x, z, r, rise } cone that tops out the mountain the road circles.
   // links: other roads joining this one ([{ road, a, b }]); the ground is shaped round them too.
-  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, blend = false, town = null, links = [], bridges = [], creek = null, valleys = [] } = {}) {
+  constructor(main, { cell = 4, margin = 260, relief = 110, lakes = null, peak = null, stops = {}, level = false, blend = false, town = null, links = [], bridges = [], creek = null, valleys = [], land = null } = {}) {
     // A creek beside the road ({ i0, i1, side, off }), and deep valleys (bowls) on one side.
     this.creek = creek;
     this.valleys = valleys;
@@ -158,13 +158,22 @@ export class Terrain {
     // Pull-offs, the gas station and the car-show lot: the ground is levelled under them.
     this.zones = stopsFor(main, stops);
 
+    // Worked out before, and kept (see landCache.js)?
+    if (land && land.nx === this.nx && land.nz === this.nz && land.heights?.length === this.nx * this.nz) {
+      this.heights = land.heights;
+      this.roadDist = land.roadDist;
+      this.kept = true;
+      return;
+    }
     this.heights = new Float32Array(this.nx * this.nz);
     this.roadDist = new Float32Array(this.nx * this.nz);
+    const none = { d: Infinity, i: -1, h: 0 };
     for (let iz = 0; iz < this.nz; iz++) {
       for (let ix = 0; ix < this.nx; ix++) {
         const x = this.x0 + ix * cell;
         const z = this.z0 + iz * cell;
-        const near = this.nearestRoad(x, z, 60);
+        // (well clear of the road by the rough map: no need to look for it)
+        const near = this.roadDistance(x, z) > 130 ? none : this.nearestRoad(x, z, 60);
         const k = iz * this.nx + ix;
         this.roadDist[k] = near.d;
         this.heights[k] = this.#height(x, z, near);
@@ -289,16 +298,27 @@ export class Terrain {
     let rsum = 0;
     const cx = Math.floor(x / this.resCell);
     const cz = Math.floor(z / this.resCell);
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dz = -3; dz <= 3; dz++) {
-        const list = this.resHash.get(`${cx + dx},${cz + dz}`);
-        if (!list) continue;
-        for (const [rx, rz, r] of list) {
-          const w = 1 / ((x - rx) ** 2 + (z - rz) ** 2 + 400);
-          wsum += w;
-          rsum += w * r;
-        }
+    // (The samples round each square, gathered once: this runs for every point of the land.)
+    const key = cx * 65536 + cz;
+    if (this.resKey !== key) {
+      this.resKey = key;
+      this.resNear ??= new Map();
+      let flat = this.resNear.get(key);
+      if (!flat) {
+        const all = [];
+        for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (const r of this.resHash.get(`${cx + dx},${cz + dz}`) ?? []) all.push(...r);
+        flat = Float64Array.from(all);
+        this.resNear.set(key, flat);
       }
+      this.resFlat = flat;
+    }
+    const R = this.resFlat;
+    for (let k = 0; k < R.length; k += 3) {
+      const ex = x - R[k];
+      const ez = z - R[k + 1];
+      const w = 1 / (ex * ex + ez * ez + 400);
+      wsum += w;
+      rsum += w * R[k + 2];
     }
     const resid = wsum > 0 ? rsum / wsum : 0;
     return this.planeAt(x, z) + resid + fbm(x, z) * 16 + 2;
@@ -309,13 +329,16 @@ export class Terrain {
     const road = this.road;
     let best = -1;
     let bestD = Infinity;
-    road.forEachNear(x, z, radius, (i) => {
+    const see = (i) => {
       const d = (x - road.x[i]) ** 2 + (z - road.z[i]) ** 2;
       if (d < bestD) {
         bestD = d;
         best = i;
       }
-    });
+    };
+    // Look close by first: anything found within 24 m is the nearest there is.
+    if (radius > 24) road.forEachNear(x, z, 24, see);
+    if (bestD > 24 * 24) road.forEachNear(x, z, radius, see);
     if (best < 0) return { d: Infinity, i: -1, h: 0 };
     const h = road.heading[best];
     const lat = (x - road.x[best]) * Math.cos(h) - (z - road.z[best]) * Math.sin(h);
@@ -338,8 +361,9 @@ export class Terrain {
       const across = Math.abs((x - v.x) * v.oz - (z - v.z) * v.ox);
       const half = 45 + out * 0.55;
       const w = smoothstep(half * 1.5, half, across) * smoothstep(4, 22, out) * smoothstep(5200, 3400, out);
+      if (!(w > 0)) continue;
       const target = v.y - 4 - 235 * (1 - Math.exp(-out / 260)) + fbm(x, z) * 10;
-      if (w > 0 && target < h) h += (target - h) * w;
+      if (target < h) h += (target - h) * w;
     }
     return h;
   }

@@ -496,7 +496,7 @@ export class VhsRenderer {
     this.css = [width, height];
     this.filmed = this.strength > 0.001;
     let h = Math.max(1, Math.ceil(height / this.pixelSize));
-    if (this.filmed) h = Math.min(h * Math.min(2, window.devicePixelRatio || 1), DV_LINES / (this.pixelSize > 1 ? 1.4 : 1));
+    if (this.filmed) h = Math.min(h * Math.min(2, window.devicePixelRatio || 1), (this.maxLines ?? DV_LINES) / (this.pixelSize > 1 ? 1.4 : 1));
     h = Math.max(1, Math.round(h));
     const w = Math.max(1, Math.round((h * width) / height));
     for (const f of [...this.frames, ...this.persist]) f.setSize(w, h);

@@ -60,6 +60,9 @@ import { Recorder, Director, FreeCam, HZ, lensFor, drivingLens, placeOther } fro
 import { medalTimes, medalFor } from './game/medals.js';
 import { withWeather } from './world/timeOfDay.js';
 import { loadSettings, saveSettings, loadTuning, saveTuning, CAM_DEFAULTS } from './settings.js';
+import { Smoother } from './render/smooth.js';
+import { reflections } from './render/carModel.js';
+import { loadLand, keepLand } from './world/landCache.js';
 import { MenuAudio, DRIVE_MUSIC } from './audio/menuAudio.js';
 
 const DT = 1 / 60; // fixed physics step
@@ -2640,6 +2643,7 @@ function frame(now) {
   if (dronePause) return;
   let dt = (now - last) / 1000;
   last = now;
+  if (running && !paused && !document.hidden && !shop.isOpen && !rp.active) smoother?.frame(dt * 1000);
   if (!(dt > 0)) dt = 0;
   dt = Math.min(dt, 0.1);
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
@@ -2786,6 +2790,7 @@ function frame(now) {
   carModel.root.position.lerpVectors(prevPos, curPos, alpha);
   carModel.root.quaternion.slerpQuaternions(prevQuat, curQuat, alpha);
   carModel.syncWheels(vehicle);
+  carModel.updateRoll(active ? dt : 0, vehicle.body.linvel(), !!tune.coilovers);
   race.render(dt, alpha, timePreset.lights);
   if (run.phase === 'running' && !race.active) soloGhost?.render(run.time);
   debris?.update(dt);
@@ -2817,7 +2822,7 @@ function frame(now) {
   else if (!running) titleCamera(dt);
   else rig.update(dt, carModel.root, vehicle.body.linvel());
   sky.update(camera);
-  mountain.update(camera.position, timePreset.detailRange, timePreset.groundRange, dt);
+  mountain.update(camera.position, timePreset.detailRange * pace.range, timePreset.groundRange, dt);
   // Dust streaks in the air from 50 mph.
   // (Speed-line motes are off: the motion blur gives the sense of speed, with no white specks.)
   // Driving: the field of view setting bends the lens like the replay dial does (the same amount
@@ -2870,6 +2875,8 @@ function frame(now) {
 }
 
 // ---------- Start-up ----------
+let smoother = null;
+let pace = { range: 1 }; // (how far things are drawn: see render/smooth.js)
 async function boot() {
   await RAPIER.init();
   world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -2877,7 +2884,29 @@ async function boot() {
   $('loading').textContent = 'Building the mountain…';
   await new Promise((r) => setTimeout(r, 30));
   const place = TRACKS[settings.map];
-  mountain = place?.circuit ? new Circuit(world, scene, settings.map, place) : new Mountain(world, scene, settings.map, settings.stage ?? -1);
+  const land = place?.circuit ? null : await loadLand(settings.map);
+  mountain = place?.circuit ? new Circuit(world, scene, settings.map, place) : new Mountain(world, scene, settings.map, settings.stage ?? -1, { land, onLand: (t) => keepLand(settings.map, t) });
+  // Keep it smooth on this phone (it remembers what suited it last time; phones start a step down).
+  let step = matchMedia('(pointer: coarse)').matches ? 1 : 0;
+  try {
+    step = +(localStorage.getItem('touge.smooth.v1') ?? step) || 0;
+  } catch {
+    // (no storage)
+  }
+  smoother = new Smoother(step, (s, k) => {
+    pace = s;
+    mountain.treeDetail = s.trees;
+    reflections.every = s.mirror;
+    if (vhs.maxLines !== s.lines) {
+      vhs.maxLines = s.lines;
+      vhs.setSize(window.innerWidth, window.innerHeight);
+    }
+    try {
+      localStorage.setItem('touge.smooth.v1', k);
+    } catch {
+      // (no storage)
+    }
+  });
   vehicle = new Vehicle(world, CAR, tune, settings.mode);
   vehicle.surfaceOf = mountain.layout.surfaceOf;
   vehicle.steerFeel = settings.steerFeel ?? 1;

@@ -714,7 +714,7 @@ export function updateReflections(renderer, scene) {
   let done = 0;
   for (const m of REFLECTORS) {
     if (done >= 2) break;
-    if ((reflectTick + m.reflectPhase) % REFLECT_EVERY !== 0 || !inScene(m.root, scene)) continue;
+    if ((reflectTick + m.reflectPhase) % reflections.every !== 0 || !inScene(m.root, scene)) continue;
     done++;
     const cam = m.cubeCam;
     if (cam.coordinateSystem !== renderer.coordinateSystem) {
@@ -730,12 +730,16 @@ export function updateReflections(renderer, scene) {
     const prevFace = renderer.getActiveCubeFace();
     const prevMip = renderer.getActiveMipmapLevel();
     renderer.setRenderTarget(m.cubeRT, face);
+    // (64 pixels across: the simple stand-in trees will do)
+    scene.userData.plainTrees?.(true);
     renderer.render(scene, cam.children[face]);
+    scene.userData.plainTrees?.(false);
     renderer.setRenderTarget(prev, prevFace, prevMip);
     m.root.visible = true;
   }
 }
-const REFLECT_EVERY = 3; // (one face every 3 frames: the whole cube about 3 times a second)
+// (One face every 3 frames: the whole cube about 3 times a second. Less often on a slow phone.)
+export const reflections = { every: 3 };
 
 const frontTex = {};
 function frontTexture(name, repeat) {
@@ -1578,6 +1582,37 @@ export class CarModel {
   }
 
   // Place the wheels from the simulation: suspension travel, steering and spin.
+  // Body roll: the body leans out of corners, squats under power and dives under braking, on
+  // springs (a little overshoot as it settles). Coilovers hold it flatter. Looks only: the
+  // physics chassis underneath is unchanged.
+  updateRoll(dt, vel, coilovers = false) {
+    if (!(dt > 0)) return;
+    const r = (this.rollState ||= { prev: null, ax: 0, az: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0 });
+    const v = new THREE.Vector3(vel.x, vel.y, vel.z);
+    if (r.prev) {
+      // Acceleration in the car's frame (x left, z forward), in g, smoothed a little.
+      const a = v.clone().sub(r.prev).divideScalar(dt).applyQuaternion(this.root.quaternion.clone().invert());
+      const k = 1 - Math.exp(-dt * 12);
+      r.ax += (Math.max(-2, Math.min(2, a.x / 9.81)) - r.ax) * k;
+      r.az += (Math.max(-2, Math.min(2, a.z / 9.81)) - r.az) * k;
+    }
+    r.prev = v;
+    const stiff = coilovers ? 0.55 : 1;
+    const rollTo = r.ax * 0.06 * stiff; // about 3.4 degrees at 1 g on road springs
+    const pitchTo = -r.az * 0.03 * stiff; // nose down under braking, up under power
+    const w = 2 * Math.PI * (coilovers ? 2.6 : 2.0); // body frequency
+    const z = coilovers ? 0.7 : 0.45; // damping (road springs float a little)
+    const h = Math.min(dt, 1 / 30);
+    r.rollV += (w * w * (rollTo - r.roll) - 2 * z * w * r.rollV) * h;
+    r.roll += r.rollV * h;
+    r.pitchV += (w * w * (pitchTo - r.pitch) - 2 * z * w * r.pitchV) * h;
+    r.pitch += r.pitchV * h;
+    r.roll = Math.max(-0.12, Math.min(0.12, r.roll));
+    r.pitch = Math.max(-0.06, Math.min(0.06, r.pitch));
+    this.body.rotation.z = r.roll;
+    this.body.rotation.x = r.pitch;
+  }
+
   syncWheels(vehicle) {
     const s = this.spec;
     for (let i = 0; i < 4; i++) {

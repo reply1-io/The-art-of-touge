@@ -25,6 +25,8 @@ const hash = (a, b) => {
 export class Circuit {
   constructor(world, scene, trackId, track) {
     this.scene = scene;
+    this.treeDetail = 1;
+    scene.userData.plainTrees = (on) => this.#lod(on ? true : null);
     this.track = track;
     this.circuit = CIRCUITS[trackId];
     const def = this.circuit;
@@ -405,7 +407,7 @@ export class Circuit {
     addPhotoDetail(concrete, 'concrete_photo.jpg', { size: 1.3 });
     const steel = new THREE.MeshLambertMaterial({ color: 0xb9bdc0, side: THREE.DoubleSide, flatShading: true });
     const post = new THREE.BoxGeometry(0.1, 1, 0.1).translate(0, 0.5, 0);
-    const tyre = new THREE.TorusGeometry(0.24, 0.11, 5, 9).rotateX(Math.PI / 2);
+    const tyre = new THREE.TorusGeometry(0.24, 0.11, 4, 7).rotateX(Math.PI / 2);
     const fc = document.createElement('canvas');
     fc.width = fc.height = 32;
     const g = fc.getContext('2d');
@@ -420,7 +422,7 @@ export class Circuit {
     const ft = new THREE.CanvasTexture(fc);
     ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
     const mesh = new THREE.MeshLambertMaterial({ map: ft, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide });
-    const inst = (geo, mat, list, colour) => {
+    const inst = (geo, mat, list, colour, shadow = true) => {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
       const M = new THREE.Matrix4();
       const q = new THREE.Quaternion();
@@ -429,7 +431,7 @@ export class Circuit {
         m.setMatrixAt(k, M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, sy, 1)));
         if (colour) m.setColorAt(k, c.setHex(colour(k)));
       });
-      m.castShadow = true;
+      m.castShadow = shadow;
       return m;
     };
     const rubber = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -484,7 +486,7 @@ export class Circuit {
             const n = Math.max(1, Math.round(Math.hypot(b[0] - p[0], b[2] - p[2]) / 0.68));
             for (let q = 0; q < n; q++) for (let y = 0; y < 4; y++) list.push([p[0] + ((b[0] - p[0]) * q) / n, p[1] + 0.05 + y * 0.22, p[2] + ((b[2] - p[2]) * q) / n]);
           }
-          grp.add(inst(tyre, rubber, list, (k) => ((Math.floor(k / 4 / 6) + a) % 4 === 0 ? 0xd8d6cc : (Math.floor(k / 4 / 6) + a) % 4 === 2 ? 0x8f2a22 : 0x1b1b1d)));
+          grp.add(inst(tyre, rubber, list, (k) => ((Math.floor(k / 4 / 6) + a) % 4 === 0 ? 0xd8d6cc : (Math.floor(k / 4 / 6) + a) % 4 === 2 ? 0x8f2a22 : 0x1b1b1d), false));
         }
         if (run.fence) {
           strip([[run.h, -0.05], [run.h + 2.2, -0.05]], null, mesh, 6);
@@ -727,6 +729,16 @@ export class Circuit {
       mesh.castShadow = !!tint;
       return mesh;
     };
+    const cone = new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0);
+    const blob = new THREE.IcosahedronGeometry(1, 0).translate(0, 0.9, 0);
+    const plain = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    // The near trees get simple stand-ins too, shown when they're a way off (see #lod).
+    const both = (g, simple) => {
+      simple.visible = simple.castShadow = false;
+      g.userData.lod = [g.children.slice(), simple];
+      g.add(simple);
+      return g;
+    };
     const trunk = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x8a6f55 });
     const needle = foliageMaterial(needleTexture());
     const leaf = foliageMaterial(leafTexture());
@@ -737,7 +749,7 @@ export class Circuit {
       const g = new THREE.Group();
       g.add(set(new THREE.InstancedMesh(st, trunk, l.length), l, (h) => [1, h * 0.5, 1]));
       g.add(set(new THREE.InstancedMesh(sc, needle, l.length), l.map(([x, y, z, h]) => [x, y + h * 0.16, z, h]), (h) => [h * 0.2, h * 0.84, h * 0.2], green(0.1, 0.2, 0.11)));
-      return g;
+      return both(g, set(new THREE.InstancedMesh(cone, plain, l.length), l, (h) => [h * 0.21, h, h * 0.21], green(0.075, 0.15, 0.085)));
     });
     const bt = broadTrunk(5);
     const bc = broadCrown(5);
@@ -745,11 +757,8 @@ export class Circuit {
       const g = new THREE.Group();
       g.add(set(new THREE.InstancedMesh(bt, trunk, l.length), l, (h) => [h, h, h]));
       g.add(set(new THREE.InstancedMesh(bc, leaf, l.length), l, (h) => [h, h, h], green(0.17, 0.3, 0.1)));
-      return g;
+      return both(g, set(new THREE.InstancedMesh(blob, plain, l.length), l, (h) => [h * 0.36, h * 0.5, h * 0.36], green(0.13, 0.23, 0.08)));
     });
-    const cone = new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0);
-    const blob = new THREE.IcosahedronGeometry(1, 0).translate(0, 0.9, 0);
-    const plain = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     squares(far.filter((p) => p[4] === 'spruce'), 130, (l) => set(new THREE.InstancedMesh(cone, plain, l.length), l, (h) => [h * 0.21, h, h * 0.21], green(0.075, 0.15, 0.085)));
     squares(far.filter((p) => p[4] !== 'spruce'), 130, (l) => set(new THREE.InstancedMesh(blob, plain, l.length), l, (h) => [h * 0.36, h * 0.5, h * 0.36], green(0.13, 0.23, 0.08)));
   }
@@ -804,6 +813,7 @@ export class Circuit {
   update(cam, detailRange, groundRange = detailRange) {
     const near = this.lampSpots.map((p) => [p, (p.pos[0] - cam.x) ** 2 + (p.pos[2] - cam.z) ** 2]).sort((a, b) => a[1] - b[1]);
     this.lampLights.forEach((l, k) => {
+      l.visible = !!this.lampsOn; // (even a dark light costs every pixel)
       const hit = near[k];
       if (!hit || !this.lampsOn) {
         l.intensity = 0;
@@ -815,7 +825,22 @@ export class Circuit {
     });
     for (const c of this.chunks) {
       const lim = (c.ground ? groundRange : detailRange) + c.r;
-      c.group.visible = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2 < lim * lim;
+      const d2 = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2;
+      c.group.visible = d2 < lim * lim;
+      if (c.group.userData.lod) c.near = d2 < (95 * this.treeDetail + c.r * 0.5) ** 2;
+    }
+    this.#lod(null);
+  }
+
+  // Full trees near by, stand-ins further off (or, for the tiny reflections, everywhere).
+  #lod(simple) {
+    for (const c of this.chunks) {
+      const lod = c.group.userData.lod;
+      if (!lod || !c.group.visible) continue;
+      const near = !simple && c.near;
+      if (lod[1].visible === !near) continue;
+      for (const o of lod[0]) o.visible = near;
+      lod[1].visible = !near;
     }
   }
 }
