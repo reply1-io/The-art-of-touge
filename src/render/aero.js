@@ -367,7 +367,7 @@ export function buildAero(shape, t, paintMat, axles, roof = null, headMat = null
       const s = shape.section((za + zb) / 2);
       for (const side of [1, -1]) add(box(0.07, 0.01, zb - za + 0.002), aeroMat, side * (s.hw - 0.025), s.bottom - 0.005, (za + zb) / 2);
     }
-  } else if (t.sideSkirts && !['custom', 'track', 'gtr', 'bm'].includes(t.sideSkirts)) {
+  } else if (t.sideSkirts && !['custom', 'track', 'gtr', 'bm', 'sport'].includes(t.sideSkirts)) {
     const z0 = ra + 0.42;
     const z1 = fa - 0.42;
     const n = 6;
