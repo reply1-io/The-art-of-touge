@@ -1321,7 +1321,7 @@ export class CarModel {
     this.lastLook = tune;
     // Aero and bolt-ons (rebuilt only when they change).
     if (this.factoryWing) this.factoryWing.visible = !tune.wing || tune.wing === 'none';
-    const aeroKey = [tune.frontLip, tune.chinLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor, tune.roofWing, tune.popups, tune.roofColor].join('|');
+    const aeroKey = [tune.roofRack, tune.lowSpoiler, tune.lowSpoilerColor, tune.frontLip, tune.chinLip, tune.sideSkirts, tune.diffuser, tune.wing, tune.towHook, tune.towColor, tune.hoodPins, tune.hood, tune.mirrors, tune.widebody, tune.flareColor, tune.frontColor, tune.sideColor, tune.rearColor, tune.hoodColor, tune.wingColor, tune.mirrorColor, tune.roofWing, tune.popups, tune.roofColor].join('|');
     if (aeroKey !== this.aeroKey) {
       this.aeroKey = aeroKey;
       if (this.aeroGroup) {
@@ -1443,7 +1443,8 @@ export class CarModel {
   setLights(on, braking) {
     this.popTarget = on ? 1 : 0;
     // Hinged pop-ups follow the headlights when they come on or go off.
-    if (on !== this.lightsWereOn) this.popUp = on;
+    // (The E30 wagon's sunroof is on the same button, but has nothing to do with the lights.)
+    if (on !== this.lightsWereOn && !this.popHinge?.sunroof) this.popUp = on;
     this.lightsWereOn = on;
     const head = (HEADLIGHTS[this.headColor] || HEADLIGHTS.white)[1];
     this.headMat.emissive.setHex(on ? head : 0x000000);

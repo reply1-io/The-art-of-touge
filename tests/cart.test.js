@@ -77,8 +77,10 @@ test('every part for sale has a name on the list', () => {
     }
 });
 
-test('the 3 Series: three trims, each with a price', () => {
-  const t = Object.values(CARS).filter((c) => c.family);
-  assert.deepEqual(t.map((c) => c.id), ['e36', 'e36it', 'e36m3']);
-  for (const c of t) assert.ok(c.trim && CAR_PRICES[c.id] > 0 && c.family === '1995 BMW 3 Series');
+test('the two 3 Series: three trims each, all with a price', () => {
+  const t = (family) => Object.values(CARS).filter((c) => c.family === family);
+  assert.deepEqual(t('1995 BMW 3 Series').map((c) => c.id), ['e36', 'e36it', 'e36m3']);
+  assert.deepEqual(t('1989 BMW 3 Series').map((c) => c.id), ['e30', 'e30it', 'e30m3']);
+  for (const c of Object.values(CARS)) if (c.family) assert.ok(c.trim && CAR_PRICES[c.id] > 0);
+  assert.equal(CAR_PRICES.e30it, 15000);
 });

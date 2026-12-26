@@ -7,6 +7,7 @@ import { NSX_BODY } from './builder/nsxPopups.js';
 import { MY_E36M3 } from './builder/myE36M3.js';
 import { MY_E30 } from './builder/myE30.js';
 import { MY_E36 } from './builder/myE36.js';
+import { MY_E30_TOURING } from './builder/myE30Touring.js';
 import { MY_E36_TOURING } from './builder/myE36Touring.js';
 import { MY_CIVIC } from './builder/myCivic.js';
 // BMW E30 325i (1988, M20B25 2.5 straight-six). Numbers follow the real car where known.
@@ -17,7 +18,7 @@ const E30 = {
   // The E30 body you built in the Car Builder ("325i refresh").
   shape: MY_E30.id,
   design: MY_E30,
-  name: '1987 BMW 325i',
+  name: '1989 BMW 325i',
   blurb: 'A classy, 2,700 lb, two-door, five-speed, rear-wheel-drive brick of a car. Its 2.5 L M20 six-cylinder makes 170 hp and 164 lb-ft of torque and revs to 6,500 rpm.',
   mass: 1230, // kg with driver and fuel (the six is heavier than the 318is four)
   // Body box used for the collider (half extents, metres): width, height, length.
@@ -230,7 +231,7 @@ const E30M3 = {
   // The body you built in the Car Builder.
   shape: MY_M3.id,
   design: MY_M3,
-  name: 'E30 M3',
+  name: '1989 BMW M3',
   noWidebody: true, // it has its own box flares
   blurb: 'Box flares, bench spoiler, twin tips. 2.3 S14 four, 200 hp, 7,250 rpm, LSD as standard: high-revving and balanced.',
   tuneDefaults: { diff: 'lsd', rim: 16, profile: 45, tireWidthFront: 10, tireWidthRear: 10 }, // 225/45 R16
@@ -591,7 +592,24 @@ const NSX = {
   sound: 'c30a',
 };
 
-export const CARS = { e30: E30, e30m3: E30M3, civic: CIVIC, e36: E36, e36it: E36IT, e36m3: E36M3, s13: S13, rx7: RX7, nsx: NSX, f355: F355 };
+// BMW 325i Touring (E30 wagon): the 325i under a longer roof, about 175 lb more, most of it over
+// the rear wheels.
+const E30IT = {
+  ...E30,
+  id: 'e30it',
+  shape: MY_E30_TOURING.id,
+  design: MY_E30_TOURING,
+  name: '1989 BMW 325i Touring',
+  blurb: 'The wagon: the same 170 hp 2.5 L M20 straight-six as the 325i coupe, with a long roof and about 175 lb more, most of it over the rear wheels.',
+  mass: 1310, // with driver and fuel
+  centerOfMass: { x: 0, y: -0.16, z: 0.06 }, // a little higher and further back than the coupe
+  inertia: { x: 1760, y: 2080, z: 505 },
+  dragArea: 0.69,
+};
+export const CARS = { e30: E30, e30it: E30IT, e30m3: E30M3, civic: CIVIC, e36: E36, e36it: E36IT, e36m3: E36M3, s13: S13, rx7: RX7, nsx: NSX, f355: F355 };
+// The E30s are one car in the shop, with trims to pick from. (Set here, not in E30: the other cars
+// are written as changes to the E30, and would all come out as trims of it.)
+for (const [id, trim, trimNote] of [['e30', '325i coupe', '170 hp · 2.5 L six'], ['e30it', '325i Touring wagon', '170 hp · 2.5 L six'], ['e30m3', 'M3 coupe', '200 hp · 2.3 L four']]) Object.assign(CARS[id], { family: '1989 BMW 3 Series', trim, trimNote });
 
 // Wheels you moved in the Car Builder: the car drives on them where you put them.
 function movedWheels(spec, w) {
@@ -1041,6 +1059,9 @@ export const TUNABLE_DEFAULTS = {
   diffuser: false,
   wing: 'none', // 'none' | 'ducktail' | 'gt' | 'huge'
   towHook: 'none', // 'none' | 'front' | 'both'
+  roofRack: false, // the E30 Touring's roof rack
+  lowSpoiler: false, // its lower spoiler, under the tailgate glass (the upper one is roofWing)
+  lowSpoilerColor: '',
   chinLip: false, // the E30's front lip (under its late-model or Euro bumper)
   towColor: '#38d13a',
   flareColor: '', // widebody fenders: '' = same as the body
@@ -1322,7 +1343,7 @@ const WHEEL_NAMES = {
   s13: { teardrop: { name: "Silvia K's alloys", blurb: "The S13 Silvia K's own 15-inch alloys: eight teardrop holes round a flat silver face." } },
 };
 export const isE36 = (carId) => carId === 'e36' || carId === 'e36it' || carId === 'e36m3';
-export const isE30 = (carId) => carId === 'e30' || carId === 'e30m3';
+export const isE30 = (carId) => carId === 'e30' || carId === 'e30it' || carId === 'e30m3';
 // The wheels a car can fit, with the names they go by on it.
 export function wheelsFor(carId) {
   const out = {};

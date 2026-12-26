@@ -120,12 +120,12 @@ export function loadTuning() {
   delete out.frontBumper;
   delete out.rearBumper;
   // Style 5s and bottle caps are the E30s' own: any other car on them goes onto its own wheels.
-  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && ((out.wheel === 'bbs' && BASE_CAR.id !== 'e36' && BASE_CAR.id !== 'e36it') || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30it' && BASE_CAR.id !== 'e30m3' && ((out.wheel === 'bbs' && BASE_CAR.id !== 'e36' && BASE_CAR.id !== 'e36it') || out.wheel === 'bottlecap')) out.wheel = BASE_CAR.tuneDefaults?.wheel || 'teardrop';
   // The track wing is for the E30s only.
-  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
+  if (BASE_CAR.id !== 'e30' && BASE_CAR.id !== 'e30it' && BASE_CAR.id !== 'e30m3' && out.wing === 'gt') out.wing = 'none';
   // Custom kit parts only on the cars that have one (the E30's bumpers and skirts; the S13's
   // bumpers, skirts, hood and wing).
-  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear', 'late', 'euro', 'sport', 'mtech2', 'sportSide', 'chinLip'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36it' ? ['splitter', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
+  const kit = BASE_CAR.id === 'e30' ? ['front', 'side', 'rear', 'late', 'euro', 'sport', 'mtech2', 'sportSide', 'chinLip'] : BASE_CAR.id === 'e30it' ? ['front', 'side', 'rear', 'late', 'euro', 'sportSide', 'chinLip', 'roof', 'lowSpoiler', 'roofRack'] : BASE_CAR.id === 's13' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'civic' ? ['front', 'side', 'rear', 'wing', 'mirrors', 'hood', 'fenders', 'track'] : BASE_CAR.id === 'rx7' ? ['front', 'side', 'rear', 'wing', 'track', 'roof', 'lights'] : BASE_CAR.id === 'f355' ? ['track', 'roof'] : BASE_CAR.id === 'nsx' ? ['front', 'side', 'rear', 'hood', 'wing'] : BASE_CAR.id === 'e36m3' ? ['splitter', 'wing', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36it' ? ['splitter', 'touring', 'gtr', 'bm'] : BASE_CAR.id === 'e36' ? ['touring'] : [];
   // (the NSX's street lip and skirts are its own)
   // The street lip, street skirts and ducktail are gone from every car.
   if (out.frontLip === 'street') out.frontLip = 'none';
@@ -162,7 +162,9 @@ export function loadTuning() {
     if (out.frontLip === 'touring') out.frontLip = 'none';
     if (out.wing === 'touring') out.wing = 'none';
   }
-  if (BASE_CAR.id === 'e36it') out.wing = 'none'; // (no boot lid to put one on)
+  if (!kit.includes('lowSpoiler')) out.lowSpoiler = false;
+  if (!kit.includes('roofRack')) out.roofRack = false;
+  if (BASE_CAR.id === 'e36it' || BASE_CAR.id === 'e30it') out.wing = 'none'; // (no boot lid to put one on)
   // The EF Civic's track kit (bumper, skirts, wing, racing mirrors) and over fenders.
   if (!kit.includes('track')) {
     if (out.frontLip === 'track' && !kit.includes('splitter')) out.frontLip = 'none';

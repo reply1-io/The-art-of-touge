@@ -3,7 +3,7 @@ import { TIRES, DIFFS, DIFFS_FWD, WHEELS, wheelName, EXHAUSTS, GEARBOXES, INTAKE
 
 const TABLES = { tire: TIRES, exhaust: EXHAUSTS, gearbox: GEARBOXES, intake: INTAKES, cams: CAMS, turbo: TURBOS, brakes: BRAKES, handbrake: HANDBRAKES, angleKit: ANGLE_KITS, internals: INTERNALS, ecu: ECUS };
 const KINDS = {
-  tire: 'Tyres', frontLip: 'Front bumper', sideSkirts: 'Side skirts', diffuser: 'Rear bumper', roofWing: 'Roof', popups: 'Headlights', wing: 'Wing', hood: 'Hood',
+  tire: 'Tyres', frontLip: 'Front bumper', sideSkirts: 'Side skirts', diffuser: 'Rear bumper', roofWing: 'Roof', roofRack: 'Roof', lowSpoiler: 'Tailgate', popups: 'Headlights', wing: 'Wing', hood: 'Hood',
   mirrors: 'Mirrors', towHook: 'Tow hook', chinLip: 'Front lip', hoodPins: 'Bonnet pins', widebody: 'Widebody', diff: 'Differential', wheel: 'Rims', rim: 'Rim size', stretch: 'Tyre fit',
   exhaust: 'Exhaust', intake: 'Intake', internals: 'Internals', ecu: 'ECU', turbo: 'Turbo & supercharger', bore: 'Bore', cams: 'Cams', bov: 'Lift-off', clutch: 'Clutch',
   gearbox: 'Gearbox', finalDrive: 'Final drive', coilovers: 'Suspension', antiRollFront: 'Front sway bar', antiRollRear: 'Rear sway bar', strutFront: 'Front strut brace',

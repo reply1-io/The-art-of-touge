@@ -2824,7 +2824,7 @@ function frame(now) {
   const lightsOn = timePreset.lights || inTunnel > 0.2;
   carModel.setLights(lightsOn, controls.brake > 0);
   // (no beam with hinged pop-ups folded down)
-  const beamOn = lightsOn && (!carModel.popHinge || carModel.popLift > 0.8);
+  const beamOn = lightsOn && (!carModel.popHinge || carModel.popHinge.sunroof || carModel.popLift > 0.8);
   headlight.visible = beamOn;
   $('btn-popups').classList.toggle('off', !!carModel.popHinge && !carModel.popUp);
   // Headlight beams in the air, and bugs in them on warm nights.

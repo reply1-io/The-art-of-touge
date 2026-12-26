@@ -191,3 +191,16 @@ test("the E30 325i is the body built in the Car Builder, with its late bumper, E
   assert.notEqual(CARS.e36.shape, MY_E30.id);
   assert.equal(CARS.e36.rearAxleZ, CARS.e36.design.wheels?.rz ?? CARS.e36.rearAxleZ);
 });
+
+test('the 325i Touring: factory bumpers, every coupe kit but the wings, its rack and spoilers, and a sunroof', async () => {
+  const { MY_E30_TOURING } = await import('../src/builder/myE30Touring.js');
+  const { MY_E30 } = await import('../src/builder/myE30.js');
+  const { kitParts, wingsFor } = await import('../src/render/aero.js');
+  const { CARS } = await import('../src/config.js');
+  assert.equal(CARS.e30it.shape, MY_E30_TOURING.id);
+  for (const tag of ['front', 'side', 'rear']) assert.deepEqual(MY_E30_TOURING.parts.filter((p) => p.tag === tag), MY_E30.parts.filter((p) => p.tag === tag));
+  const kit = kitParts('e30it');
+  for (const p of kitParts('e30')) assert.equal(kit.includes(p), p !== 'sport' && p !== 'mtech2', p);
+  for (const p of ['roofRack', 'roof', 'lowSpoiler']) assert.ok(kit.includes(p), p);
+  assert.equal(wingsFor('e30it').length, 1);
+});
