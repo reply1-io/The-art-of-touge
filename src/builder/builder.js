@@ -7,6 +7,7 @@ import { MY_NSX } from './myNSX.js';
 import { MY_E36M3 } from './myE36M3.js';
 import { MY_E36 } from './myE36.js';
 import { MY_E36_TOURING } from './myE36Touring.js';
+import { MY_E30 } from './myE30.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
@@ -38,6 +39,9 @@ function blank(start = 'e30') {
   if (start === 'mys13') return { ...structuredClone(MY_S13), parts: structuredClone([...MY_S13.parts, ...S13_KIT.stockFront, ...S13_KIT.stockRear]), id: newId(), name: 'S13 kit' };
   // The game's own FC RX-7 body, as it ships.
   if (start === 'nsx') return { ...structuredClone(MY_NSX), id: newId(), name: 'NSX' };
+  // The game's E30 325i coupe as it ships (its stock bumpers and skirts are tagged 'front', 'rear'
+  // and 'side', so kit parts made on it can take their place).
+  if (start === 'mye30') return { ...structuredClone(MY_E30), id: newId(), name: '325i kit' };
   if (start === 'e36m3') return { ...structuredClone(MY_E36M3), id: newId(), name: 'E36 M3 kit' };
   if (start === 'e36it') return { ...structuredClone(MY_E36_TOURING), id: newId(), name: '328i Touring kit' };
   if (start === 'e36') return { ...structuredClone(MY_E36), id: newId(), name: '328i kit' };
@@ -2304,7 +2308,7 @@ $('b-cars').onclick = () => {
   };
   $('m-new').onclick = () => {
     modal(`<div class="row"><strong style="flex:1">START A NEW CAR FROM</strong></div>
-      <div class="row"><button type="button" data-start="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-trims="e36">1995 BMW 3 SERIES</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="nsx">1991 HONDA NSX</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
+      <div class="row"><button type="button" data-trims="e30">1987 BMW 325i</button><button type="button" data-start="mym3">E30 M3</button><button type="button" data-start="civic">1989 HONDA CIVIC SiR</button><button type="button" data-trims="e36">1995 BMW 3 SERIES</button><button type="button" data-start="mys13">1991 NISSAN S13</button><button type="button" data-start="rx7">1989 MAZDA RX-7</button><button type="button" data-start="f355">1995 FERRARI F355</button><button type="button" data-start="nsx">1991 HONDA NSX</button><button type="button" data-start="plain">PLAIN BODY</button></div>`);
     const wire = () => {
       for (const s of $('modal-box').querySelectorAll('[data-start]'))
         s.onclick = () => {
@@ -2312,8 +2316,13 @@ $('b-cars').onclick = () => {
         };
     };
     wire();
+    // The E30: pick a trim.
+    $('modal-box').querySelector('[data-trims="e30"]').onclick = () => {
+      modal('<div class="row"><strong style="flex:1">1987 BMW 325i: PICK A TRIM</strong></div><div class="row"><button type="button" data-start="mye30">325i COUPE</button><button type="button" data-start="e30">ORIGINAL 325i BODY</button></div>');
+      wire();
+    };
     // The 3 Series: pick a trim.
-    $('modal-box').querySelector('[data-trims]').onclick = () => {
+    $('modal-box').querySelector('[data-trims="e36"]').onclick = () => {
       modal('<div class="row"><strong style="flex:1">1995 BMW 3 SERIES: PICK A TRIM</strong></div><div class="row"><button type="button" data-start="e36">328i COUPE</button><button type="button" data-start="e36it">328i TOURING WAGON</button><button type="button" data-start="e36m3">M3 COUPE</button></div>');
       wire();
     };
