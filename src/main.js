@@ -47,7 +47,7 @@ import { Online } from './net/online.js';
 import { makeCode, cleanCode } from './net/p2p.js';
 import { HEADLIGHTS } from './config.js';
 import { TuningPanel } from './ui/tuning.js';
-import { HANDLINGS, handlingSetup } from './physics/handling.js';
+import { HANDLINGS, countering, handlingSetup } from './physics/handling.js';
 import { Shop } from './ui/shop.js';
 import { MapView } from './ui/mapView.js';
 import { MiniMap } from './ui/miniMap.js';
@@ -426,6 +426,8 @@ function applySettings() {
   const handling = handlingSetup(settings.handling);
   if (vehicle) vehicle.handling = handling;
   input.steerQuick = handling?.steerRate ?? 1;
+  // Countersteering into a slide goes on faster than ordinary steering.
+  input.steerCounter = handling ? (steer) => (vehicle && countering(steer, vehicle.slideAngle) ? handling.counterRate : 1) : null;
   shifter?.setMode(settings.shifter);
   if (vehicle && vehicle.mode !== settings.mode) {
     vehicle.setMode(settings.mode);

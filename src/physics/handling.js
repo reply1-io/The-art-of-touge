@@ -27,6 +27,14 @@ const MIDNIGHT = {
   steerRate: 27 / 23, // a 23:1 rack for the standard 27:1
   lowTorque: 0.08, // extra pull low in the revs, gone by the power peak
   firstGear: 0.92, // a longer first gear to go with it
+  // Slides you can catch. Past its peak a tyre keeps more of its grip and loses it more gently...
+  slideGrip: 0.92, // share of peak grip left (at least)
+  falloff: 0.5, // (at most)
+  // ...the countersteer goes on fast, as a drifter lets the wheel spin through the hands...
+  counterRate: 2.5, // times the usual steering speed
+  // ...and the car's swing is damped once the tail is out (per second; not on the handbrake).
+  swing: 4,
+  spinFade: 0.4, // a spinning tyre pulls this much less, so the revs climb freely
 };
 
 export const handlingSetup = (id) => (id === 'midnight' ? MIDNIGHT : null);
@@ -43,6 +51,9 @@ export function midnightSpring(h, front, mass, stock, base) {
   const settle = load / stock + h.lower;
   return { k, c: h.damper[e] * m, settle, pre: load - k * settle };
 }
+
+// Is this steering (+ = right) into the slide (slideAngle, radians)?
+export const countering = (steer, slide) => Math.abs(slide) > 0.09 && steer * slide < 0;
 
 // Torque multiplier at a share of the redline.
 export function lowEnd(h, share) {

@@ -52,3 +52,25 @@ test('the extra low-down torque is gone by the power peak', () => {
   assert.ok(lowEnd(midnight, 0.3) > 1.07);
   assert.equal(lowEnd(midnight, 0.9), 1);
 });
+
+test('Midnight on semi-slicks: a countersteer catches the slide, and holding the turn does not', async () => {
+  for (const catching of [true, false]) {
+    const { car, run } = await settled(midnight, { tire: 'semi' });
+    car.trans.setMode('auto');
+    run(9, () => ({ throttle: car.forwardSpeed < 18 ? 1 : 0 }));
+    let loose = false;
+    let worst = 0;
+    let since = 0;
+    run(5, () => {
+      const a = car.slideAngle;
+      if (Math.abs(a) > 0.23) loose = true;
+      if (!loose) return { steer: 1, throttle: 1, handbrake: 1 };
+      since += 1 / 60;
+      if (since < 2.5) worst = Math.max(worst, Math.abs(a));
+      return since < 0.2 || !catching ? { steer: 1, throttle: 1 } : { steer: Math.abs(a) > 0.09 ? -Math.sign(a) : 0, throttle: 0 };
+    });
+    assert.ok(loose, 'never slid');
+    if (catching) assert.ok(worst < 0.9, `slid to ${worst}`);
+    else assert.ok(worst > 0.9, `held at ${worst}`);
+  }
+});

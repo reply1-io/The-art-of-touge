@@ -13,7 +13,7 @@ import { Engine, RAD_TO_RPM } from './engine.js';
 import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
 import { aeroOf } from '../render/aero.js';
 import { Transmission } from './transmission.js';
-import { midnightSpring } from './handling.js';
+import { countering, midnightSpring } from './handling.js';
 
 const G = 9.81;
 const SUBSTEPS = 8; // wheel / drivetrain integration steps per physics step
@@ -230,7 +230,7 @@ export class Vehicle {
     // The wheel turns 20% slower while the car is sliding (from about 2 degrees, fully by 4), so a
     // press doesn't throw it back the other way. (Not for the computer drivers: expert.)
     const slow = this.expert ? 0 : 0.2 * clamp((Math.abs(this.slideAngle) - 0.035) / 0.035, 0, 1);
-    const rate = 5 * feel * (mrt ? mrt.steerRate : 1) * (1 - slow) * dt;
+    const rate = 5 * feel * (mrt ? mrt.steerRate : 1) * (mrt && countering(wheelInput, this.slideAngle) ? mrt.counterRate : 1 - slow) * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
     for (const w of this.wheels) {
@@ -414,7 +414,7 @@ export class Vehicle {
     const [WL, WR] = fwd ? [this.wheels[0], this.wheels[1]] : [this.wheels[2], this.wheels[3]];
     const drivenOmega = (WL.omega + WR.omega) / 2;
     const roadOmega = (WL.vx + WR.vx) / 2 / ws.radius; // (the driven wheels' speed over the road)
-    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM, roadRpm: roadOmega * ratio * RAD_TO_RPM });
+    tr.update(dt, input, { engineRpm: this.engine.rpm, inputRpm: drivenOmega * ratio * RAD_TO_RPM, roadRpm: roadOmega * ratio * RAD_TO_RPM, holdGear: !!mrt && Math.abs(this.slideAngle) > 0.14 && speed > 6 });
     this.engine.torqueScale = t.torque;
     this.engine.updateBoost(dt, tr.throttleCut ? 0 : this.throttlePedal);
     const h = dt / SUBSTEPS;
@@ -458,10 +458,12 @@ export class Vehicle {
         let fy = 0;
         if (sMag > 1e-6) {
           // Wet, a tyre lets go more suddenly once it slides.
-          const slide = tyre.slide * (1 - 0.18 * (this.wetness ?? 0));
-          const f = w.mu * loadSens * w.load * tyreCurve(sMag, slide, tyre.falloff);
+          const slide = (mrt ? Math.max(tyre.slide, mrt.slideGrip) : tyre.slide) * (1 - 0.18 * (this.wetness ?? 0));
+          const f = w.mu * loadSens * w.load * tyreCurve(sMag, slide, mrt ? Math.min(tyre.falloff, mrt.falloff) : tyre.falloff);
           fx = (f * sx * w.lonGrip) / sMag;
           fy = (-f * sy * w.latGrip) / sMag;
+          // Spinning up (metres a second faster than the road): less pull, more revs.
+          if (mrt && fx * w.vx > 0) fx *= 1 - mrt.spinFade * clamp((Math.abs(w.omega * r - w.vx) - 2) / 8, 0, 1);
         }
         // A tyre cannot push harder than it takes to remove its own slip in this step.
         const fxMax = (Math.abs(w.omega * r - w.vx) * Iw) / (r * r * h);
@@ -578,6 +580,20 @@ export class Vehicle {
         b.addForceAtPoint({ x: f[0], y: f[1], z: f[2] }, { x: pt[0], y: pt[1], z: pt[2] }, true);
       }
     }
+    // Midnight: damp how fast the tail swings out or back, against the way the car is travelling.
+    const course = Math.atan2(linvel[0], linvel[2]);
+    if (mrt && speed > 4 && hand < 0.5 && this.course !== undefined && this.wheels.some((w) => w.grounded)) {
+      let turn = course - this.course;
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      const out = clamp((Math.abs(this.slideAngle) - 0.09) / 0.15, 0, 1);
+      // Full help for a countersteer or a loose wheel, little while still steering into the turn.
+      const into = 1 - 0.75 * clamp(wheelInput * Math.sign(this.slideAngle), 0, 1);
+      const swing = dot(angvel, axisY) - clamp(turn / dt, -3, 3);
+      const ty = -swing * this.spec.inertia.y * mrt.swing * out * into;
+      b.addTorque({ x: axisY[0] * ty, y: axisY[1] * ty, z: axisY[2] * ty }, true);
+    }
+    this.course = speed > 4 ? course : undefined;
     // Body pitch and roll settle (bushes, tyre sidewalls and dampers between them soak it up):
     // after a knock the car rocks once or twice and is still, instead of hopping on. Yaw is
     // left alone so slides are untouched.
