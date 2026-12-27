@@ -47,6 +47,7 @@ import { Online } from './net/online.js';
 import { makeCode, cleanCode } from './net/p2p.js';
 import { HEADLIGHTS } from './config.js';
 import { TuningPanel } from './ui/tuning.js';
+import { HANDLINGS, handlingSetup } from './physics/handling.js';
 import { Shop } from './ui/shop.js';
 import { MapView } from './ui/mapView.js';
 import { MiniMap } from './ui/miniMap.js';
@@ -349,6 +350,8 @@ function renderChoices() {
             ? [['buttons', 'Buttons'], ['slider', 'Slider']]
             : key === 'steerFeel'
             ? [[0.6, 'Gentle'], [1, 'Normal'], [1.35, 'Sharp'], [1.7, 'Very sharp']]
+            : key === 'handling'
+            ? Object.entries(HANDLINGS)
             : key === 'stage'
             ? [[-1, 'Full route'], ...(TRACKS[settings.map]?.stages || []).map((st, k) => [k, `${k + 1}. ${st.name}`])]
             : key === 'money'
@@ -419,6 +422,10 @@ function applySettings() {
   // How aggressive the steering is: how far and how fast the front wheels turn.
   if (vehicle) vehicle.steerFeel = settings.steerFeel ?? 1;
   input.steerFeel = settings.steerFeel ?? 1;
+  // The player's car only: rivals keep the original handling.
+  const handling = handlingSetup(settings.handling);
+  if (vehicle) vehicle.handling = handling;
+  input.steerQuick = handling?.steerRate ?? 1;
   shifter?.setMode(settings.shifter);
   if (vehicle && vehicle.mode !== settings.mode) {
     vehicle.setMode(settings.mode);

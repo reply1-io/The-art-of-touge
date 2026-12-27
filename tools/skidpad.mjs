@@ -1,17 +1,20 @@
 // Measure how a car behaves: roll in a steady corner, dive under braking, squat on launch,
-// max lateral g, and slip angles. node skidpad.mjs [carId]
+// max lateral g, and slip angles. node skidpad.mjs [carId] [tyre] [handling]
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Vehicle } from '../src/physics/vehicle.js';
+import { handlingSetup } from '../src/physics/handling.js';
 import { CARS, TUNABLE_DEFAULTS } from '../src/config.js';
 await RAPIER.init();
 const id = process.argv[2] || 'f355';
 const tire = process.argv[3];
+const handling = handlingSetup(process.argv[4]);
 const DT = 1 / 60;
 function world() {
   const w = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); w.timestep = DT;
   w.createCollider(RAPIER.ColliderDesc.cuboid(3000, 0.5, 3000).setTranslation(0, -0.5, 0).setFriction(0.9));
   const spec = CARS[id];
   const car = new Vehicle(w, spec, { ...TUNABLE_DEFAULTS, ...(spec.tuneDefaults || {}), ...(tire ? { tire } : {}) }, 'auto');
+  car.handling = handling;
   car.reset([0, 0.8, 0], 0);
   return { w, car };
 }

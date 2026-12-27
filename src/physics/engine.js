@@ -2,6 +2,7 @@
 // Pure JavaScript (no Rapier), so it can be tested on its own.
 
 import { boostAt } from '../config.js';
+import { lowEnd } from './handling.js';
 
 export const RAD_TO_RPM = 60 / (2 * Math.PI);
 
@@ -55,6 +56,7 @@ export class Engine {
   // Full-throttle torque at an rpm with the fitted parts (boost given as 0..1).
   fullTorque(rpm, boost = this.boost) {
     let tq = interpolate(this.spec.torqueCurve, rpm) * this.torqueScale;
+    if (this.handling) tq *= lowEnd(this.handling, rpm / this.spec.redline);
     if (this.breath) tq *= this.breath(rpm);
     if (this.intake) tq += this.intake(rpm) * this.torqueScale;
     if (this.turbo) tq *= 1 + this.turbo.gain * boost;

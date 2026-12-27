@@ -13,6 +13,7 @@ import { Engine, RAD_TO_RPM } from './engine.js';
 import { TIRES, wheelSetup, partsSetup, rideHeights } from '../config.js';
 import { aeroOf } from '../render/aero.js';
 import { Transmission } from './transmission.js';
+import { midnightSpring } from './handling.js';
 
 const G = 9.81;
 const SUBSTEPS = 8; // wheel / drivetrain integration steps per physics step
@@ -179,6 +180,9 @@ export class Vehicle {
   step(dt, input) {
     const t = this.tune;
     const s = this.#applyParts(t);
+    const mrt = this.handling; // the Midnight setup, or null / undefined for the original handling
+    this.engine.handling = mrt;
+    this.trans.firstGear = mrt ? mrt.firstGear : 1;
     const b = this.body;
     const q = b.rotation();
     const pos = v3(b.translation());
@@ -226,7 +230,7 @@ export class Vehicle {
     // The wheel turns 20% slower while the car is sliding (from about 2 degrees, fully by 4), so a
     // press doesn't throw it back the other way. (Not for the computer drivers: expert.)
     const slow = this.expert ? 0 : 0.2 * clamp((Math.abs(this.slideAngle) - 0.035) / 0.035, 0, 1);
-    const rate = 5 * feel * (1 - slow) * dt;
+    const rate = 5 * feel * (mrt ? mrt.steerRate : 1) * (1 - slow) * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
     // Ackermann: the inside wheel turns more.
     for (const w of this.wheels) {
@@ -240,7 +244,7 @@ export class Vehicle {
 
     // ---- Suspension raycasts ----
     // Ride height moves the suspension mounts relative to the body: raise it and the body sits higher.
-    const ws = wheelSetup(t);
+    const ws = wheelSetup(mrt ? { ...t, camberFront: Math.max(t.camberFront ?? 1, mrt.camber[0]), camberRear: Math.max(t.camberRear ?? 0.5, mrt.camber[1]) } : t);
     this.wheelSetup = ws;
     // Wheel offset moves each wheel in or out, changing the track width.
     for (const w of this.wheels) {
@@ -310,19 +314,21 @@ export class Vehicle {
     // Spring, damper, bump stop and anti-roll bars.
     const springOf = (w) => (t.coilovers ? (w.front ? t.springFront : t.springRear) : w.front ? 32000 : 30000);
     const cornerMass = s.mass / 4;
+    const firm = mrt && [true, false].map((front) => midnightSpring(mrt, front, s.mass, springOf({ front }), front ? 32000 : 30000));
     for (const w of this.wheels) {
       if (!w.grounded) {
         w.load = 0;
         continue;
       }
-      const k = springOf(w);
+      const own = firm && firm[w.front ? 0 : 1];
+      const k = own ? own.k : springOf(w);
       const vel = (w.compression - w.prevCompression) / dt;
       // Coilovers have separate bump (compressing) and rebound (extending) damping.
       const ratio = t.damping;
-      const c = 2 * ratio * Math.sqrt(k * cornerMass);
+      const c = own ? own.c : 2 * ratio * Math.sqrt(k * cornerMass);
       // The damper rate is capped (real dampers blow off on sharp hits) and the bump stop is
       // progressive, so a big kerb or rut cannot fire the car into the air.
-      let f = k * w.compression + c * clamp(vel, -2.5, 2.5);
+      let f = (own ? own.pre : 0) + k * w.compression + c * clamp(vel, -2.5, 2.5);
       if (w.compression > w.travel) {
         const into = w.compression - w.travel;
         // A rubber bump stop soaks up a hit rather than handing it back: it's heavily damped
@@ -342,14 +348,13 @@ export class Vehicle {
         w.scrape = 0;
         continue;
       }
-      const k = springOf(w);
-      const settle = (s.mass * G) / 4 / k;
+      const settle = firm ? firm[w.front ? 0 : 1].settle : (s.mass * G) / 4 / springOf(w);
       const sill = 0.21 + w.rh - (w.compression - settle);
       w.scrape = Math.max(0, w.compression - w.travel - 0.025, -sill);
     }
     for (const [l, r, kArb] of [
-      [this.wheels[0], this.wheels[1], t.antiRollFront],
-      [this.wheels[2], this.wheels[3], t.antiRollRear],
+      [this.wheels[0], this.wheels[1], t.antiRollFront * (mrt ? mrt.bars[0] : 1)],
+      [this.wheels[2], this.wheels[3], t.antiRollRear * (mrt ? mrt.bars[1] : 1)],
     ]) {
       const d = kArb * (l.compression - r.compression);
       if (l.grounded) l.load = Math.max(0, l.load + d);

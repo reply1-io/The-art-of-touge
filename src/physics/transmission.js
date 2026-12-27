@@ -60,7 +60,7 @@ export class Transmission {
     const s = this.spec;
     if (gear === 0) return 0;
     if (gear === -1) return -s.reverse * this.finalDrive;
-    return this.gears[gear - 1] * this.finalDrive;
+    return this.gears[gear - 1] * this.finalDrive * (gear === 1 ? this.firstGear ?? 1 : 1);
   }
 
   get label() {
