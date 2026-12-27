@@ -204,3 +204,13 @@ test('the 325i Touring: factory bumpers, every coupe kit but the wings, its rack
   for (const p of ['roofRack', 'roof', 'lowSpoiler']) assert.ok(kit.includes(p), p);
   assert.equal(wingsFor('e30it').length, 1);
 });
+
+test('the E30 M3 takes its DTM bumper and wing, and no other car does', async () => {
+  const { CARS } = await import('../src/config.js');
+  const { kitParts, wingsFor, aeroOf } = await import('../src/render/aero.js');
+  for (const id of Object.keys(CARS)) {
+    assert.equal(kitParts(id).includes('dtm'), id === 'e30m3', id);
+    assert.equal(wingsFor(id).some(([w]) => w === 'dtm'), id === 'e30m3', id);
+  }
+  assert.ok(aeroOf({ wing: 'dtm', frontLip: 'dtm' }).lb === 320);
+});

@@ -11,7 +11,7 @@ const KINDS = {
 };
 const WORDS = {
   street: 'Street', custom: 'Custom', track: 'Track', touring: 'Super Touring', gtr: 'M3 GTR', bm: 'BM Sports', splitter: 'Splitter', ducktail: 'Ducktail', late: 'Late-model', euro: 'Euro', mtech2: 'M Tech 2 wing', gt: 'Track wing', huge: 'Big wing',
-  racing: 'Racing', sleepy: 'Sleepy', front: 'Front', both: 'Front and rear', true: 'Fitted', bov: 'Blow-off valve', flutter: 'Flutter', big: 'Big bore', sport: 'Sport', race: 'Race',
+  dtm: 'DTM', racing: 'Racing', sleepy: 'Sleepy', front: 'Front', both: 'Front and rear', true: 'Fitted', bov: 'Blow-off valve', flutter: 'Flutter', big: 'Big bore', sport: 'Sport', race: 'Race',
   light: 'Lightened', stripped: 'Stripped', bucket: 'Bucket seats',
 };
 // The shop's own wording for a chip, if you tapped one ("M3 GTR bumper +150 lb"), reads best.
