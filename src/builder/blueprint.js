@@ -453,48 +453,84 @@ export function setupBlueprint(app) {
     const o = draft.map((q) => own(solid(...q)));
     app.remember();
     const twin = view === 'side' ? !wide : app.shapeOpts.sym && Math.min(...o.map((q) => q[0] + p[0])) * Math.max(...o.map((q) => q[0] + p[0])) >= -1e-4;
-    design().parts.push({ type: 'sketch', bp: kind, view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...(app.reverse() ? { cut: true } : {}) });
+    design().parts.push({ type: 'sketch', bp: view, view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...(app.reverse() ? { cut: true } : {}) });
     draft = [];
     flip = false;
     setTool('move');
     app.rebuild();
     app.select(design().parts.length - 1);
-    const { side, front } = outlines();
-    toast(side && front ? 'Shape made. MAKE CAR joins your side and front into one body' : 'Shape made: drag its corners to fit. Draw the whole car from SIDE and FRONT, then tap MAKE CAR');
+    const got = outlines();
+    const left = SIDES.filter((v) => !got[v]);
+    toast(!got[view] ? 'Shape made: drag its corners to fit' : left.length ? `Got the ${V().name}. Still to draw: ${left.join(', ')}` : 'You have all four sides: tap MAKE CAR');
   }
 
-  // ---------- MAKE CAR: the side and front outlines into one solid body ----------
-  // The biggest shape drawn from the side, and the biggest drawn from the front or back.
+  // ---------- MAKE CAR: the outlines from all four views into one solid body ----------
+  const SIDES = ['side', 'front', 'back', 'top'];
+  // How each view's outline is handed to makeBody.
+  const SEEN = {
+    side: [(v) => [-v[2], v[1]], ([h, v]) => [-h, v]],
+    front: [(v) => [v[0], v[1]], (q) => q],
+    back: [(v) => [-v[0], v[1]], (q) => q],
+    top: [(v) => [-v[2], -v[0]], ([h, v]) => [-h, v]],
+  };
+  // The biggest shape drawn from each view. One that is only a panel (a bonnet, a bumper) doesn't count.
   function outlines() {
     const best = {};
-    design().parts.forEach((q, i) => {
-      if (q.cut || (q.type !== 'sketch' && q.type !== 'mesh') || q.name === 'Body') return;
+    const old = design().made?.shapes || {};
+    const look = (q, i, kept) => {
+      if (q.cut || (q.type !== 'sketch' && q.type !== 'mesh') || (q.name && !q.bp)) return;
       const mesh = partMesh(q);
       const size = [0, 1, 2].map((k) => Math.max(...mesh.verts.map((v) => v[k])) - Math.min(...mesh.verts.map((v) => v[k])));
-      // (one with corners added has forgotten which view it came from: go by which way it is flat)
-      const flatWay = q.bp || q.view || (size[2] < 0.35 && size[0] > 0.6 ? 'front' : size[2] > 1.5 && size[1] > 0.5 ? 'side' : null);
-      if (flatWay !== 'side' && flatWay !== 'front') return;
-      const pts = flatWay === 'side' ? outlineOf(mesh, (v) => [-v[2], v[1]]).map(([h, v]) => [-h, v]) : outlineOf(mesh, (v) => [v[0], v[1]]);
+      // (one with corners added may have forgotten its view: go by which way it is flat)
+      let way = q.bp || q.view || (size[2] < 0.35 && size[0] > 0.6 ? 'front' : size[1] < 0.35 && size[2] > 1.5 ? 'top' : size[2] > 1.5 && size[1] > 0.5 ? 'side' : null);
+      if (way === 'front' && q.p[2] < 0) way = 'back';
+      if (!SEEN[way]) return;
+      const pts = outlineOf(mesh, SEEN[way][0]).map(SEEN[way][1]);
       if (pts.length < 3) return;
-      const drawn = q.bp || q.type === 'sketch' ? 1 : 0;
       const big = Math.abs(pts.reduce((s, a, k) => s + a[0] * pts[(k + 1) % pts.length][1] - pts[(k + 1) % pts.length][0] * a[1], 0) / 2);
-      const was = best[flatWay];
-      if (!was || drawn > was.drawn || (drawn === was.drawn && big > was.big)) best[flatWay] = { i, pts, big, drawn };
-    });
+      const rank = kept ? 0 : q.bp || q.type === 'sketch' ? 2 : 1;
+      const was = best[way];
+      if (!was || rank > was.rank || (rank === was.rank && big > was.big)) best[way] = { i, q, pts, big, rank };
+    };
+    // Drawn on the car now, or else the ones the last MAKE CAR used.
+    design().parts.forEach((q, i) => look(q, i, false));
+    const long = (l, k) => Math.max(...l.map((p) => p[k])) - Math.min(...l.map((p) => p[k]));
+    const whole = () => {
+      if (!best.side) return;
+      for (const v of ['front', 'back']) if (best[v] && (long(best[v].pts, 1) < long(best.side.pts, 1) * 0.6 || long(best[v].pts, 0) < 0.5)) delete best[v];
+      if (best.top && long(best.top.pts, 0) < long(best.side.pts, 0) * 0.6) delete best.top;
+    };
+    if (!best.side && old.side) look(old.side, -1, true);
+    whole();
+    for (const v of ['front', 'back', 'top']) if (!best[v] && old[v]) look(old[v], -1, true);
+    // A car made before the drawings were kept: read them back off its body.
+    const body = design().parts.find((q) => q.name === 'Body');
+    if (body && !design().made) for (const v of ['side', 'front']) if (!best[v]) {
+      const pts = outlineOf(partMesh(body), SEEN[v][0]).map(SEEN[v][1]);
+      if (pts.length > 2) best[v] = { i: -1, pts, body: true };
+    }
     return best;
   }
+  const MADE = ['Body', 'Side window', 'Windscreen', 'Rear window', 'Headlight', 'Taillight', 'Wheel well'];
   function makeCar() {
     if (tool === 'shape' && draft.length) return toast('Finish the shape you are drawing first');
-    const { side, front } = outlines();
-    if (!side) return toast('Draw the whole car from the SIDE first, with SHAPE');
-    if (!front) return toast('Now draw the whole car from the FRONT, with SHAPE');
-    const rest = design().parts.filter((_, i) => i !== side.i && i !== front.i);
-    if (!rest.length) return build([]);
-    app.ask(`You have ${rest.length} other ${rest.length === 1 ? 'shape' : 'shapes'} on this car besides your side and front.`, [['JUST THE NEW CAR', () => build([])], ['KEEP THE OTHERS TOO', () => build(rest)]]);
+    const got = outlines();
+    if (!got.side) return toast('Draw the whole car from the SIDE first, with SHAPE');
+    if (!got.front && !got.back) return toast('Now draw the whole car from the FRONT, with SHAPE');
+    const used = new Set(Object.values(got).map((o) => o.i));
+    const again = design().parts.some((q) => q.name === 'Body');
+    const rest = design().parts.filter((q, i) => !used.has(i) && !(again && MADE.includes(q.name)));
+    const left = SIDES.filter((v) => !got[v]);
+    const say = [];
+    if (left.length) say.push(`Not drawn yet: <strong>${left.join(' and ').toUpperCase()}</strong>. You can make the car now and add ${left.length > 1 ? 'them' : 'it'} later: draw ${left.length > 1 ? 'them' : 'it'}, then tap MAKE CAR again.`);
+    if (again) say.push('This makes the body, windows and lights again, so changes you made to those are replaced.');
+    if (rest.length) say.push(`There ${rest.length === 1 ? 'is 1 other shape' : `are ${rest.length} other shapes`} on this car.`);
+    if (!say.length) return build([]);
+    app.ask(say.join('</p><p>'), rest.length ? [['JUST THE NEW CAR', () => build([])], ['KEEP THE OTHERS TOO', () => build(rest)]] : [['MAKE IT', () => build([])]]);
     function build(keep) {
       const W = app.axles();
-      const body = makeBody({ side: side.pts, front: front.pts, wheels: [{ z: W.fz, r: W.r }, { z: W.rz, r: W.r }] });
-      if (!body?.faces.length) return toast('Those two shapes don’t line up into a car');
+      const body = makeBody({ side: got.side.pts, front: got.front?.pts, back: got.back?.pts, top: got.top?.pts, wheels: [{ z: W.fz, r: W.r }, { z: W.rz, r: W.r }] });
+      if (!body?.faces.length) return toast('Those shapes don’t line up into a car');
       app.remember();
       const solidPart = (name, verts, faces, more) => {
         const [lo, hi] = [0, 1, 2].map((k) => verts.map((v) => v[k])).reduce(([a, b], c) => [[...a, Math.min(...c)], [...b, Math.max(...c)]], [[], []]);
@@ -508,11 +544,17 @@ export function setupBlueprint(app) {
       for (const { name, mat, mirror, quads } of sheets) parts.push(solidPart(name, quads.flat(), quads.flatMap((_, k) => [[k * 4, k * 4 + 1, k * 4 + 2], [k * 4, k * 4 + 2, k * 4 + 3]]), { mat, ...(mirror ? { mirror: true } : { nosym: true }) }));
       for (const b of boxes) parts.push({ type: 'box', d: 1, r: [0, 0, 0], ...b, p: b.p.map(mm) });
       // The wheels sit just inside the body, with something dark behind them.
-      const track = mm(clamp(2 * (body.doors - 0.125), 1, 2));
-      design().wheels = { ft: track, rt: track, ...(design().wheels || {}) };
-      if (body.arches) for (const z of [W.fz, W.rz]) {
-        const [y0, y1] = [Math.max(body.bottom + 0.01, 0.12), W.r * 2 + 0.05];
-        parts.push({ type: 'box', d: 1, name: 'Wheel well', mat: 'black', nosym: true, p: [0, mm((y0 + y1) / 2), z], s: [mm(track - 0.28), mm(y1 - y0), mm(W.r * 2 + 0.1)], r: [0, 0, 0] });
+      // (unless you set how wide apart they are yourself)
+      const track = (z) => mm(clamp(2 * (Math.min(body.half(W.r * 1.9, z - 0.2), body.half(W.r * 1.9, z + 0.2)) - 0.125), 1, 2));
+      const auto = { ft: track(W.fz), rt: track(W.rz) };
+      const own = { ...(design().wheels || {}) };
+      for (const k of ['ft', 'rt']) if (again || own[k] === design().made?.[k]) delete own[k];
+      design().wheels = { ...auto, ...own };
+      design().made = { ...auto, shapes: Object.fromEntries(Object.entries(got).filter(([, o]) => o.q).map(([v, o]) => [v, structuredClone({ ...o.q, bp: v })])) };
+      for (const { z0, z1, y0, y1 } of body.wells) {
+        const z = (z0 + z1) / 2;
+        const wide = Math.min(z > (body.nose + body.tail) / 2 ? design().wheels.ft : design().wheels.rt, 2 * body.half(0.3, z)) - 0.28;
+        if (y1 - y0 > 0.05) parts.push({ type: 'box', d: 1, name: 'Wheel well', mat: 'black', nosym: true, p: [0, mm((y0 + y1) / 2), mm(z)], s: [mm(wide), mm(y1 - y0), mm(z1 - z0)], r: [0, 0, 0] });
       }
       design().parts = [...keep, ...parts];
       app.wheelsMoved();
@@ -520,7 +562,7 @@ export function setupBlueprint(app) {
       app.rebuild();
       open(false);
       app.show3d();
-      toast('That’s your car. UNDO goes back to the two shapes');
+      toast('That’s your car. UNDO goes back to your drawings');
     }
   }
 
