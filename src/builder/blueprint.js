@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { baseMesh, localCorners, partMatrix, partMesh, copies, EXTRUDED } from '../render/shapes/custom.js';
 import { lines, addCorner, removeCorner, crosses } from './cornerMesh.js';
+import { makeBody, dressBody, outlineOf } from './carBody.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -452,13 +453,75 @@ export function setupBlueprint(app) {
     const o = draft.map((q) => own(solid(...q)));
     app.remember();
     const twin = view === 'side' ? !wide : app.shapeOpts.sym && Math.min(...o.map((q) => q[0] + p[0])) * Math.max(...o.map((q) => q[0] + p[0])) >= -1e-4;
-    design().parts.push({ type: 'sketch', view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...(app.reverse() ? { cut: true } : {}) });
+    design().parts.push({ type: 'sketch', bp: kind, view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...(app.reverse() ? { cut: true } : {}) });
     draft = [];
     flip = false;
     setTool('move');
     app.rebuild();
     app.select(design().parts.length - 1);
-    toast(wide ? 'Shape made, right across the car: set its width from FRONT' : 'Shape made: drag its corners, or set how thick it is from another view');
+    const { side, front } = outlines();
+    toast(side && front ? 'Shape made. MAKE CAR joins your side and front into one body' : 'Shape made: drag its corners to fit. Draw the whole car from SIDE and FRONT, then tap MAKE CAR');
+  }
+
+  // ---------- MAKE CAR: the side and front outlines into one solid body ----------
+  // The biggest shape drawn from the side, and the biggest drawn from the front or back.
+  function outlines() {
+    const best = {};
+    design().parts.forEach((q, i) => {
+      if (q.cut || (q.type !== 'sketch' && q.type !== 'mesh') || q.name === 'Body') return;
+      const mesh = partMesh(q);
+      const size = [0, 1, 2].map((k) => Math.max(...mesh.verts.map((v) => v[k])) - Math.min(...mesh.verts.map((v) => v[k])));
+      // (one with corners added has forgotten which view it came from: go by which way it is flat)
+      const flatWay = q.bp || q.view || (size[2] < 0.35 && size[0] > 0.6 ? 'front' : size[2] > 1.5 && size[1] > 0.5 ? 'side' : null);
+      if (flatWay !== 'side' && flatWay !== 'front') return;
+      const pts = flatWay === 'side' ? outlineOf(mesh, (v) => [-v[2], v[1]]).map(([h, v]) => [-h, v]) : outlineOf(mesh, (v) => [v[0], v[1]]);
+      if (pts.length < 3) return;
+      const drawn = q.bp || q.type === 'sketch' ? 1 : 0;
+      const big = Math.abs(pts.reduce((s, a, k) => s + a[0] * pts[(k + 1) % pts.length][1] - pts[(k + 1) % pts.length][0] * a[1], 0) / 2);
+      const was = best[flatWay];
+      if (!was || drawn > was.drawn || (drawn === was.drawn && big > was.big)) best[flatWay] = { i, pts, big, drawn };
+    });
+    return best;
+  }
+  function makeCar() {
+    if (tool === 'shape' && draft.length) return toast('Finish the shape you are drawing first');
+    const { side, front } = outlines();
+    if (!side) return toast('Draw the whole car from the SIDE first, with SHAPE');
+    if (!front) return toast('Now draw the whole car from the FRONT, with SHAPE');
+    const rest = design().parts.filter((_, i) => i !== side.i && i !== front.i);
+    if (!rest.length) return build([]);
+    app.ask(`You have ${rest.length} other ${rest.length === 1 ? 'shape' : 'shapes'} on this car besides your side and front.`, [['JUST THE NEW CAR', () => build([])], ['KEEP THE OTHERS TOO', () => build(rest)]]);
+    function build(keep) {
+      const W = app.axles();
+      const body = makeBody({ side: side.pts, front: front.pts, wheels: [{ z: W.fz, r: W.r }, { z: W.rz, r: W.r }] });
+      if (!body?.faces.length) return toast('Those two shapes don’t line up into a car');
+      app.remember();
+      const solidPart = (name, verts, faces, more) => {
+        const [lo, hi] = [0, 1, 2].map((k) => verts.map((v) => v[k])).reduce(([a, b], c) => [[...a, Math.min(...c)], [...b, Math.max(...c)]], [[], []]);
+        const p = lo.map((v, k) => mm((v + hi[k]) / 2));
+        const q = { p, s: [1, 1, 1], r: [0, 0, 0], ...more, name };
+        putMesh(q, { verts: verts.map((v) => v.map((n, k) => n - p[k])), faces, meta: [] });
+        return q;
+      };
+      const parts = [solidPart('Body', body.verts, body.faces, { mat: 'paint', nosym: true })];
+      const { sheets, boxes } = dressBody(body);
+      for (const { name, mat, mirror, quads } of sheets) parts.push(solidPart(name, quads.flat(), quads.flatMap((_, k) => [[k * 4, k * 4 + 1, k * 4 + 2], [k * 4, k * 4 + 2, k * 4 + 3]]), { mat, ...(mirror ? { mirror: true } : { nosym: true }) }));
+      for (const b of boxes) parts.push({ type: 'box', d: 1, r: [0, 0, 0], ...b, p: b.p.map(mm) });
+      // The wheels sit just inside the body, with something dark behind them.
+      const track = mm(clamp(2 * (body.doors - 0.125), 1, 2));
+      design().wheels = { ft: track, rt: track, ...(design().wheels || {}) };
+      if (body.arches) for (const z of [W.fz, W.rz]) {
+        const [y0, y1] = [Math.max(body.bottom + 0.01, 0.12), W.r * 2 + 0.05];
+        parts.push({ type: 'box', d: 1, name: 'Wheel well', mat: 'black', nosym: true, p: [0, mm((y0 + y1) / 2), z], s: [mm(track - 0.28), mm(y1 - y0), mm(W.r * 2 + 0.1)], r: [0, 0, 0] });
+      }
+      design().parts = [...keep, ...parts];
+      app.wheelsMoved();
+      app.select(-1);
+      app.rebuild();
+      open(false);
+      app.show3d();
+      toast('That’s your car. UNDO goes back to the two shapes');
+    }
   }
 
   // ---------- Fingers: one moves a corner (or the view), two always zoom ----------
@@ -937,6 +1000,7 @@ export function setupBlueprint(app) {
     controls();
   };
   $('bp-close').onclick = finishShape;
+  $('bp-car').onclick = makeCar;
   $('bp-pick').onclick = () => $('bp-file').click();
   $('bp-flip').onclick = () => {
     photos[view].flip = !photos[view].flip;

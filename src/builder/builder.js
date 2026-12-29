@@ -2440,6 +2440,20 @@ blueprint = setupBlueprint({
   },
   shapes: () => partsGroup,
   snapOn: () => snapOn,
+  wheelsMoved: buildWheels,
+  show3d: () => {
+    controls.target.set(0, 0.6, 0);
+    camera.position.set(...VIEWS[0]).sub(controls.target).setLength(fitDist()).add(controls.target);
+  },
+  ask: (text, choices) => {
+    modal(`<p>${text}</p><div class="row">${choices.map(([t], i) => `<button type="button" class="go" data-ask="${i}">${t}</button>`).join('')}<button type="button" id="m-close">CANCEL</button></div>`);
+    for (const b of $('modal-box').querySelectorAll('[data-ask]'))
+      b.onclick = () => {
+        $('modal').classList.remove('open');
+        choices[+b.dataset.ask][1]();
+      };
+    $('m-close').onclick = () => $('modal').classList.remove('open');
+  },
   reverse: () => reverseOn,
   wheelsShown: () => wheelGroup.visible,
   setWheel: (k, v) => {
