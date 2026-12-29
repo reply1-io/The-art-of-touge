@@ -23,6 +23,7 @@ import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, l
 import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft, dropDraftCar, loadVersions, onSaveState } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
+import { setupBlueprint } from './blueprint.js';
 import { place, snapshot, turnAbout, stretchFrom } from './solidGroup.js';
 
 const $ = (id) => document.getElementById(id);
@@ -198,6 +199,7 @@ function matFor(part) {
 
 // Each part's meshes (itself and its mirror copy), rebuilt when it changes.
 let meshes = [];
+let blueprint = null; // BLUEPRINT's straight-on views (set up at the end)
 const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
 // (in a frame that leans with a tilted group)
 const selFrame = new THREE.Group();
@@ -305,6 +307,7 @@ function showSelection(light = false) {
   $('hint').style.display = selected >= 0 ? 'none' : '';
   showHandles();
   if (selected >= 0 && !light) renderPanel();
+  blueprint?.changed();
 }
 
 // Where the wheels go: the car it is built on, unless you've moved them (design.wheels).
@@ -2402,6 +2405,7 @@ function resize() {
   controls.maxDistance = Math.max(14, fitDist() * 1.6);
   const off = camera.position.clone().sub(controls.target);
   camera.position.copy(controls.target).add(off.setLength(fitDist()));
+  blueprint?.resize();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -2414,12 +2418,52 @@ $('b-light').onclick = () => {
   toast(lightMode === 'soft' ? 'Soft light all round' : lightMode === 'harsh' ? 'Harsh light: one strong light, deep shadows' : 'Raking light: low across the car from your side, so seams and steps throw shadows');
 };
 renderer.setAnimationLoop(() => {
+  if (blueprint?.on) return blueprint.draw();
   controls.update();
   aimRake();
   renderer.render(scene, camera);
 });
+// ---------- BLUEPRINT: straight-on views to line the corners up with your photos ----------
+blueprint = setupBlueprint({
+  renderer,
+  scene,
+  toast,
+  remember,
+  rebuild,
+  shapeOpts,
+  axles,
+  design: () => design,
+  selected: () => selected,
+  select: (i) => {
+    selected = i;
+    showSelection();
+  },
+  shapes: () => partsGroup,
+  snapOn: () => snapOn,
+  reverse: () => reverseOn,
+  wheelsShown: () => wheelGroup.visible,
+  setWheel: (k, v) => {
+    const W = axles();
+    const [lo, hi] = k === 'fz' ? [W.rz + 1.6, 2.2] : k === 'rz' ? [-2.2, W.fz - 1.6] : [1, 2];
+    (design.wheels ||= {})[k] = Math.round(Math.max(lo, Math.min(hi, v)) * 1000) / 1000;
+    buildWheels();
+    saveDraft();
+  },
+  // Coming in or going out: put the other tools down, and hide what only the 3D view needs.
+  opened: (on) => {
+    if (on) {
+      if (wheelEdit) closeWheels();
+      if (boxOn) setBox(false);
+      grouping = false;
+    }
+    for (const o of [grid, arrow, handles, selFrame, shadowFloor]) o.visible = !on;
+    if (!on) setLight(lightMode); // (its floor shadow only shows in some lights)
+    showSelection();
+  },
+});
 // For testing: the design, picking a part, and where a roof corner is on screen.
 window.__builder = {
+  blueprint,
   look: (x, y, z) => {
     controls.target.set(0, 0.6, 0);
     camera.position.set(x, y, z);

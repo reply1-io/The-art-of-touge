@@ -58,6 +58,19 @@
       body.sketching #sketchp { display: block; }
       body.sketching #add, body.sketching #side, body.sketching #panel, body.sketching #hint { display: none !important; }
       body.drawing #add, body.drawing #side, body.drawing #panel, body.drawing #hint { display: none !important; }
+      /* BLUEPRINT: straight-on views with a photo and corners */
+      #bp-over { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: none; }
+      body.blueprint #bp-over { display: block; }
+      body.blueprint #add, body.blueprint #side, body.blueprint #panel, body.blueprint #wpanel, body.blueprint #hint, body.blueprint #name, body.blueprint #base, body.blueprint #paint { display: none !important; }
+      #bpp { position: fixed; left: 0; right: 0; bottom: 0; background: #15181df5; border-top: 1px solid #2c3139; padding: 6px 8px max(8px, env(safe-area-inset-bottom)); display: none; }
+      body.blueprint #bpp { display: block; }
+      #bpp .even button { flex: 1 1 0; padding: 9px 2px; min-width: 0; font-size: 12px; }
+      #bpp .chips button { padding: 7px 9px; min-height: 40px; font-size: 12px; flex: 1 1 auto; }
+      #bp-help { margin: 6px 2px; line-height: 1.35; min-height: 2.7em; color: #c3c9d2; font-size: 13px; }
+      @media (orientation: landscape) {
+        #bpp { left: auto; top: 0; width: 272px; overflow-y: auto; border-top: 0; border-left: 1px solid #2c3139; padding-top: max(6px, env(safe-area-inset-top)); padding-right: max(8px, env(safe-area-inset-right)); touch-action: pan-y; }
+        body.blueprint #top { right: 272px; }
+      }
       #wheel { width: 120px; height: 120px; border-radius: 50%; touch-action: none; }
       #dark { width: 100%; }
       #swatch { width: 44px; height: 30px; border-radius: 8px; border: 1px solid #3a404a; }
@@ -102,6 +115,7 @@
       <button type="button" data-add="s13">S13 BODY</button>
     </div>
     <div id="side">
+      <button type="button" id="b-blueprint">BLUEPRINT</button>
       <button type="button" id="b-sketch">SKETCH</button>
       <button type="button" id="b-draw">DRAW</button>
       <button type="button" id="b-ghost">GHOST</button>
@@ -187,6 +201,47 @@
           <button type="button" id="b-mirror">MIRROR L/R</button>
           <span class="lbl" id="taper-lbl">TOP</span>
           <input type="range" id="taper" min="0.2" max="1" step="0.05" aria-label="Taper" />
+        </div>
+      </div>
+    </div>
+    <div id="bpp">
+      <div class="row even">
+        <button type="button" data-bpv="side" class="on">SIDE</button>
+        <button type="button" data-bpv="front">FRONT</button>
+        <button type="button" data-bpv="back">BACK</button>
+        <button type="button" data-bpv="top">TOP</button>
+        <button type="button" id="bp-done" class="go">DONE</button>
+      </div>
+      <div class="row even">
+        <button type="button" data-bpt="photo">PHOTO</button>
+        <button type="button" data-bpt="move" class="on">MOVE</button>
+        <button type="button" data-bpt="add">ADD</button>
+        <button type="button" data-bpt="erase">ERASE</button>
+        <button type="button" data-bpt="shape">SHAPE</button>
+      </div>
+      <p id="bp-help"></p>
+      <div class="row chips" id="bp-corner">
+        <button type="button" id="bp-through">TOGETHER</button>
+        <button type="button" id="bp-join">JOINED</button>
+        <button type="button" id="bp-sym">MIRROR</button>
+        <button type="button" id="bp-soft">SOFT OFF</button>
+        <button type="button" id="bp-fit">FIT</button>
+      </div>
+      <div class="row chips" id="bp-new">
+        <button type="button" id="bp-across">BOTH SIDES</button>
+        <button type="button" id="bp-back">LAST CORNER OFF</button>
+        <button type="button" id="bp-close" class="go">MAKE SHAPE</button>
+      </div>
+      <div id="bp-photo">
+        <div class="row chips">
+          <button type="button" id="bp-pick">ADD PHOTO</button>
+          <button type="button" id="bp-flip">FLIP</button>
+          <button type="button" id="bp-remove">REMOVE</button>
+          <input type="file" id="bp-file" accept="image/*" hidden />
+        </div>
+        <div id="bp-tune">
+          <div class="row"><span class="lbl" style="width: 4.5em">SEE PHOTO</span><input type="range" id="bp-alpha" min="0" max="1" step="0.05" aria-label="How strongly the photo shows" style="flex: 1; min-width: 70px; height: 32px" /></div>
+          <div class="row"><span class="lbl" style="width: 4.5em">TILT</span><input type="range" id="bp-tilt" min="-12" max="12" step="0.1" aria-label="Tilt the photo" style="flex: 1; min-width: 70px; height: 32px" /><span class="lbl" id="bp-tilt-v" style="width: 3.4em; text-align: right">0.0°</span></div>
         </div>
       </div>
     </div>
