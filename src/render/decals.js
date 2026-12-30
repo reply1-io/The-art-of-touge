@@ -3,6 +3,7 @@
 // (the five views of the car from paintLayer.js) over any drawing it was built with.
 import * as THREE from 'three';
 import { VIEWS, RANGE, PX_PER_M as S, ATLAS_W, ATLAS_H, pixel, drawStroke, addPaintLayer } from './shapes/paintLayer.js';
+import { whenStampsLoad } from './shapes/stampPaint.js';
 
 // View indices: 0 left side, 1 right side, 2 top, 3 front, 4 back.
 const LEFT = 0;
@@ -130,6 +131,11 @@ export class Decals {
     this.glass = model.glassEdge();
     this.look = null;
     this.damage = null;
+    // Photos stamped on the car take a moment to open.
+    whenStampsLoad(model.designStrokes, () => {
+      this.bannerKey = null;
+      this.draw();
+    });
   }
 
   // Redraw everything: the car's own drawing, the livery, then the damage on top.
@@ -146,6 +152,8 @@ export class Decals {
     if (bannerKey !== this.bannerKey) {
       this.bannerKey = bannerKey;
       this.glassCtx.clearRect(0, 0, this.glassCanvas.width, this.glassCanvas.height);
+      // (a built car's drawing goes over its windows too, as it does in the builder)
+      for (const s of this.model.designStrokes || []) drawStroke(this.glassCtx, s);
       if (look) drawBanner(this.glassCtx, look, this.glass);
       this.glassTex.needsUpdate = true;
     }

@@ -9,6 +9,7 @@
 // A stroke: { c: '#rrggbb', r: radius (m), h: 1 hard | 0 soft, e: 1 to erase,
 //   d: [[x, y, z, nx, ny, nz], ...] points along it on the body, with which way the body faces }
 import * as THREE from 'three';
+import { drawStamp, whenStampsLoad } from './stampPaint.js';
 
 const S = 200; // pixels per metre (5 mm a pixel)
 const GAP = 8;
@@ -83,6 +84,7 @@ export function dab(ctx, p, n, stroke) {
 
 // A whole stroke: dabs every third of the brush's width between the points along it.
 export function drawStroke(ctx, stroke) {
+  if (stroke.pic) return drawStamp(ctx, stroke); // (a photo: see stampPaint.js)
   const pts = stroke.d;
   if (!pts.length) return;
   const gap = Math.max(0.003, stroke.r * (stroke.h ? 0.3 : 0.25));
@@ -106,14 +108,21 @@ export function paintTexture(strokes, canvas = null) {
   c.width = ATLAS_W;
   c.height = ATLAS_H;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
-  for (const s of strokes || []) drawStroke(ctx, s);
+  const all = () => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const s of strokes || []) drawStroke(ctx, s);
+  };
+  all();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = false;
   tex.premultiplyAlpha = true; // so blending the views and dividing by coverage gives back the colour
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
+  whenStampsLoad(strokes, () => {
+    all();
+    tex.needsUpdate = true;
+  });
   return { canvas: c, ctx, tex };
 }
 

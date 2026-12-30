@@ -1069,6 +1069,11 @@ export function setupBlueprint(app) {
       return on;
     },
     draw,
+    // This car's photos, where you lined them up (for STAMP).
+    async photosNow() {
+      await syncPhotos();
+      return photos;
+    },
     // The car changed: a drag, UNDO, another car opened.
     changed() {
       if (!on) return;

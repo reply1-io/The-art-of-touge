@@ -24,6 +24,8 @@ import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as k
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
 import * as sketchPad from './sketchPad.js';
 import { setupBlueprint } from './blueprint.js';
+import { setupStamp } from './stamp.js';
+import { whenStampsLoad } from '../render/shapes/stampPaint.js';
 import { place, snapshot, turnAbout, stretchFrom } from './solidGroup.js';
 
 const $ = (id) => document.getElementById(id);
@@ -91,10 +93,21 @@ const redoStack = []; // what UNDO took back, for REDO
 let changed = false; // by you, since it was opened: only then is it kept in MY CARS as you go
 function remember() {
   changed = true;
-  undoStack.push(JSON.stringify(design));
+  undoStack.push(packed(design));
   if (undoStack.length > 80) undoStack.shift();
   redoStack.length = 0; // a new change: what was undone can't be redone any more
 }
+// Steps to undo, as text. Photos (STAMP) are big and don't change, so each is kept once.
+const photoIds = new Map();
+const photoList = [];
+function packed(d) {
+  return JSON.stringify(d, (k, v) => {
+    if (k !== 'pic' || typeof v !== 'string') return v;
+    if (!photoIds.has(v)) photoIds.set(v, photoList.push(v) - 1);
+    return photoIds.get(v);
+  });
+}
+const unpacked = (t) => JSON.parse(t, (k, v) => (k === 'pic' && typeof v === 'number' ? photoList[v] : v));
 function saveDraft() {
   keepDraft(design, changed);
 }
@@ -200,6 +213,7 @@ function matFor(part) {
 // Each part's meshes (itself and its mirror copy), rebuilt when it changes.
 let meshes = [];
 let blueprint = null; // BLUEPRINT's straight-on views (set up at the end)
+let stamp = null; // STAMP's photos (the same)
 const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
 // (in a frame that leans with a tilted group)
 const selFrame = new THREE.Group();
@@ -220,6 +234,7 @@ function repaint() {
   art.ctx.clearRect(0, 0, art.canvas.width, art.canvas.height);
   for (const st of design.paintLayer || []) drawStroke(art.ctx, st);
   art.tex.needsUpdate = true;
+  whenStampsLoad(design.paintLayer, repaint);
 }
 
 // A part's meshes: one per kind of surface (paint, trim, glass, lamps), for itself and its copy.
@@ -308,6 +323,7 @@ function showSelection(light = false) {
   showHandles();
   if (selected >= 0 && !light) renderPanel();
   blueprint?.changed();
+  stamp?.changed();
 }
 
 // Where the wheels go: the car it is built on, unless you've moved them (design.wheels).
@@ -2060,8 +2076,8 @@ $('paint').oninput = (e) => {
 };
 $('b-undo').onclick = () => {
   if (!undoStack.length) return toast('Nothing to undo');
-  redoStack.push(JSON.stringify(design));
-  design = JSON.parse(undoStack.pop());
+  redoStack.push(packed(design));
+  design = unpacked(undoStack.pop());
   if (selected >= design.parts.length) selected = -1;
   syncTop();
   buildWheels();
@@ -2069,8 +2085,8 @@ $('b-undo').onclick = () => {
 };
 $('b-redo').onclick = () => {
   if (!redoStack.length) return toast('Nothing to redo');
-  undoStack.push(JSON.stringify(design));
-  design = JSON.parse(redoStack.pop());
+  undoStack.push(packed(design));
+  design = unpacked(redoStack.pop());
   if (selected >= design.parts.length) selected = -1;
   syncTop();
   buildWheels();
@@ -2432,6 +2448,7 @@ function resize() {
   const off = camera.position.clone().sub(controls.target);
   camera.position.copy(controls.target).add(off.setLength(fitDist()));
   blueprint?.resize();
+  stamp?.resize();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -2445,6 +2462,7 @@ $('b-light').onclick = () => {
 };
 renderer.setAnimationLoop(() => {
   if (blueprint?.on) return blueprint.draw();
+  if (stamp?.on) return stamp.draw();
   controls.update();
   aimRake();
   renderer.render(scene, camera);
@@ -2501,9 +2519,41 @@ blueprint = setupBlueprint({
     showSelection();
   },
 });
+// ---------- STAMP: photos from your gallery as the car's paint ----------
+stamp = setupStamp({
+  renderer,
+  scene,
+  camera,
+  controls,
+  art,
+  grid,
+  arrow,
+  toast,
+  remember,
+  design: () => design,
+  shapes: () => partsGroup,
+  snapOn: () => snapOn,
+  blueprintPhotos: () => blueprint.photosNow(),
+  changed: () => {
+    repaint();
+    saveDraft();
+  },
+  opened: (on) => {
+    if (on) {
+      if (wheelEdit) closeWheels();
+      if (boxOn) setBox(false);
+      grouping = false;
+      selected = -1;
+    }
+    for (const o of [handles, selFrame]) o.visible = !on;
+    grid.visible = arrow.visible = true;
+    showSelection();
+  },
+});
 // For testing: the design, picking a part, and where a roof corner is on screen.
 window.__builder = {
   blueprint,
+  stamp,
   look: (x, y, z) => {
     controls.target.set(0, 0.6, 0);
     camera.position.set(x, y, z);
