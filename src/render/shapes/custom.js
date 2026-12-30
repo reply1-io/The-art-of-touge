@@ -595,7 +595,10 @@ function bevelConvex(verts, faces, b, which) {
 
 // ---------- REVERSE BUILD: shapes that cut holes ----------
 // A part with cut: true is not part of the car: it is taken away from every shape it overlaps
-// (a cylinder through a box makes a tunnel). cutters(design) lists them, once per design.
+// (a cylinder through a box makes a tunnel). With inv: true as well (INVERT) it is the other way
+// round: a shape it overlaps keeps only what is inside it. Several inverted ones (or one and its
+// mirror copy) on the same shape each keep their own bit. Shapes it doesn't touch are left alone.
+// cutters(design) lists them, once per design.
 function meshBox(mesh) {
   const b = new THREE.Box3();
   for (const v of mesh.verts) b.expandByPoint(new THREE.Vector3(...v));
@@ -607,7 +610,7 @@ export function cutters(design) {
     if (q.cut)
       for (const m of copies(q)) {
         const mesh = shownMesh(q, m);
-        out.push({ key: JSON.stringify([q.type, q.m?.id, q.p, q.s, q.r, q.k, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m]), mesh, box: meshBox(mesh) });
+        out.push({ key: JSON.stringify([q.type, q.m?.id, q.p, q.s, q.r, q.k, q.edits, q.bevel, q.bevelEdges, q.d, q.t, q.o, q.h, m, ...(q.inv ? ['inv'] : [])]), inv: !!q.inv, mesh, box: meshBox(mesh) });
       }
   return out;
 }
@@ -642,14 +645,37 @@ export function finalMesh(part, mirrored, cuts) {
   for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   const grow = 0.0006 + (hash % 8) * 0.0002;
   let cutAny = false;
+  const trisOf = (c) => cutterTris(c.mesh.faces.map((f) => f.map((i) => c.mesh.verts[i])), grow);
+  // INVERT first: what is inside any of them stays.
+  const kept = []; // the inverted shapes that took hold, and what each keeps
+  let all = false;
   for (const c of hit) {
-    const r = carve(tris, tags, cutterTris(c.mesh.faces.map((f) => f.map((i) => c.mesh.verts[i])), grow));
+    if (!c.inv || all) continue;
+    const hole = trisOf(c);
+    const r = carve(tris, tags, hole, true);
+    if (r === 'miss') continue;
+    if (!r) all = true; // (the whole part is inside this one)
+    else kept.push({ c, hole, r });
+  }
+  if (kept.length && !all) {
+    let out = { tris: [], tags: [] };
+    kept.forEach(({ r }, i) => {
+      // (where two overlap, only the first keeps it)
+      for (const before of kept.slice(0, i)) if (r.tris.length) r = carve(r.tris, r.tags, before.hole) || r;
+      out = { tris: out.tris.concat(r.tris), tags: out.tags.concat(r.tags) };
+    });
+    ({ tris, tags } = out);
+    cutAny = true;
+  }
+  for (const c of hit) {
+    if (c.inv) continue;
+    const r = carve(tris, tags, trisOf(c));
     if (!r) continue;
     ({ tris, tags } = r);
     cutAny = true;
   }
   // Only near it: the part stays the shape it was.
-  const lost = (c3) => hit.some((c) => c.box.containsPoint(c3));
+  const lost = (c3) => hit.some((c) => !c.inv && c.box.containsPoint(c3)) || (!all && kept.length > 0 && !kept.some(({ c }) => c.box.containsPoint(c3)));
   if (!cutAny && !mesh.faces.some((f, k) => isDecal(k) && lost(new THREE.Vector3(...[0, 1, 2].map((a) => (mesh.verts[f[0]][a] + mesh.verts[f[1]][a] + mesh.verts[f[2]][a]) / 3))))) {
     cutCache.set(key, mesh);
     return mesh;

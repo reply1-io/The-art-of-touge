@@ -395,6 +395,8 @@ function renderPanel() {
   $('b-hole').textContent = part.cut ? 'MAKE SOLID' : 'MAKE HOLE';
   $('b-cutnow').style.display = part.cut ? '' : 'none';
   $('b-hole').classList.toggle('on', !!part.cut);
+  $('b-inv').style.display = part.cut ? '' : 'none';
+  $('b-inv').classList.toggle('on', !!part.inv);
   for (const b of document.querySelectorAll('#modes [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
   const styling = mode === 'style';
   const shaping = mode === 'shape';
@@ -623,7 +625,7 @@ function freeTwins() {
   const add = [];
   for (const { part } of groupRig().members) {
     if (part.type === 'stock') continue;
-    if (hasTwin(part)) add.push({ ...bakeCut(part, true, [], true), ...(part.cut ? { cut: true } : {}), nosym: true });
+    if (hasTwin(part)) add.push({ ...bakeCut(part, true, [], true), ...(part.cut ? { cut: true } : {}), ...(part.inv ? { inv: true } : {}), nosym: true });
     delete part.mirror;
     part.nosym = true;
   }
@@ -728,22 +730,45 @@ for (const b of document.querySelectorAll('[data-add]')) {
       toast(`${STOCK_NAMES[type]} added in ${pieces.length} pieces: tap any piece to move, reshape or delete it`);
       return;
     }
-    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}), ...(reverseOn ? { cut: true } : {}) });
+    design.parts.push({ type, p: [0, 1.5, 0], s: [...NEW[type].s], r: [0, 0, 0], mat: 'paint', ...(NEW[type].t ? { t: NEW[type].t } : {}), ...cutKind() });
     selected = design.parts.length - 1;
     mode = 'move';
     rebuild();
-    toast(reverseOn ? 'New hole shape (invisible: its outline shows while picked): move it into a shape to cut it out' : 'New shape above the car: move it into place');
+    toast(reverseOn && invertOn ? 'New inverted shape (invisible: its outline shows while picked): move it into a shape to keep only what is inside it' : reverseOn ? 'New hole shape (invisible: its outline shows while picked): move it into a shape to cut it out' : 'New shape above the car: move it into place');
   };
 }
 
 // ---------- REVERSE BUILD: new shapes cut holes instead of adding ----------
 let reverseOn = false;
+// INVERT: the hole is everything round the shape, and what is inside it stays.
+let invertOn = false;
+const cutKind = () => (reverseOn ? { cut: true, ...(invertOn ? { inv: true } : {}) } : {});
 function setReverse(on) {
   reverseOn = on;
   $('b-reverse').classList.toggle('on', on);
   $('b-reverse').textContent = on ? 'REVERSE: ON' : 'REVERSE BUILD';
   document.body.classList.toggle('reverse', on);
+  $('b-invert').style.display = on ? '' : 'none';
 }
+function setInvert(on) {
+  invertOn = on;
+  $('b-invert').classList.toggle('on', on);
+  $('b-invert').textContent = on ? 'INVERT: ON' : 'INVERT';
+}
+$('b-invert').onclick = () => {
+  setInvert(!invertOn);
+  toast(invertOn ? 'Invert: shapes you add now cut away everything around them. What is inside stays' : 'Invert off: shapes you add cut out what is inside them');
+};
+// The same for the hole shape you have picked.
+$('b-inv').onclick = () => {
+  const part = design.parts[selected];
+  if (!part?.cut) return;
+  remember();
+  if (part.inv) delete part.inv;
+  else part.inv = true;
+  rebuild();
+  toast(part.inv ? 'Inverted: the shapes it touches keep only what is inside it' : 'Back to a normal hole');
+};
 $('b-reverse').onclick = () => {
   setReverse(!reverseOn);
   toast(reverseOn ? 'Reverse build: shapes you add now cut holes through whatever they overlap' : 'Reverse build off: shapes you add are solid again');
@@ -791,6 +816,7 @@ $('b-hole').onclick = () => {
   const part = design.parts[selected];
   if (!part || part.type === 'stock') return toast('Body pieces can be cut, but not turned into holes');
   remember();
+  delete part.inv;
   if (part.cut) delete part.cut;
   else part.cut = true;
   rebuild();
@@ -1997,7 +2023,7 @@ $('sk-save').onclick = () => {
     const cb = (Math.min(...ys) + Math.max(...ys)) / 2;
     const rel = (loop) => loop.map(([a, bb]) => [Math.round((a - ca) * 1000) / 1000, Math.round((bb - cb) * 1000) / 1000]);
     const holes = b.holes.map(toM).filter((h) => h.length >= 3).map(rel);
-    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}), ...(reverseOn ? { cut: true } : {}) });
+    design.parts.push({ type: 'sketch', view: sketchView, o: rel(outer), ...(holes.length ? { h: holes } : {}), p: fromSheet([ca, cb]), s, r: [0, 0, 0], mat: 'paint', d: 1, ...(sketchOpts.bev ? { bev: true } : {}), ...cutKind() });
   }
   padCtx.clearRect(0, 0, pad.width, pad.height);
   setSketching(false);
@@ -2454,7 +2480,7 @@ blueprint = setupBlueprint({
       };
     $('m-close').onclick = () => $('modal').classList.remove('open');
   },
-  reverse: () => reverseOn,
+  cutKind,
   wheelsShown: () => wheelGroup.visible,
   setWheel: (k, v) => {
     const W = axles();

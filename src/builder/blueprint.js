@@ -453,7 +453,7 @@ export function setupBlueprint(app) {
     const o = draft.map((q) => own(solid(...q)));
     app.remember();
     const twin = view === 'side' ? !wide : app.shapeOpts.sym && Math.min(...o.map((q) => q[0] + p[0])) * Math.max(...o.map((q) => q[0] + p[0])) >= -1e-4;
-    design().parts.push({ type: 'sketch', bp: view, view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...(app.reverse() ? { cut: true } : {}) });
+    design().parts.push({ type: 'sketch', bp: view, view: kind, o, p: p.map(mm), s: [0, 1, 2].map((i) => (i === a ? mm(deep) : 1)), r: [0, 0, 0], mat: 'paint', d: 1, ...(twin ? { mirror: true } : { nosym: true }), ...app.cutKind() });
     draft = [];
     flip = false;
     setTool('move');

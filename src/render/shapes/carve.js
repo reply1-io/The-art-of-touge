@@ -249,7 +249,11 @@ function seal(keep) {
 }
 
 // Take the hole (closed, from cutterTris) out of the part. null if it doesn't touch it.
-export function carve(tris, tags, hole) {
+// invert: the other way round, everything outside the shape goes and what is inside it stays. null
+// if the part is all inside it (nothing to cut), 'miss' if none of it is.
+export function carve(tris, tags, hole, invert = false) {
+  // (inside out, the shape is a solid that fills everything round it)
+  if (invert) hole = hole.map(([a, b, c]) => [a, c, b]);
   const holeBox = boxOf(hole.flat());
   const outside = clipOutside(solid(hole));
   const keep = []; // { pts, tag }
@@ -258,7 +262,11 @@ export function carve(tris, tags, hole) {
   tris.forEach((t, i) => {
     for (let k = 0; k < 3; k++) {
       const a = t[0][k], b = t[1][k], c = t[2][k];
-      if ((a > holeBox.hi[k] && b > holeBox.hi[k] && c > holeBox.hi[k]) || (a < holeBox.lo[k] && b < holeBox.lo[k] && c < holeBox.lo[k])) return void keep.push({ pts: t, tag: tags[i] });
+      if ((a > holeBox.hi[k] && b > holeBox.hi[k] && c > holeBox.hi[k]) || (a < holeBox.lo[k] && b < holeBox.lo[k] && c < holeBox.lo[k])) {
+        if (invert) touched = true;
+        else keep.push({ pts: t, tag: tags[i] });
+        return;
+      }
     }
     near.push(t);
     const whole = areaOf(t);
@@ -311,6 +319,7 @@ export function carve(tris, tags, hole) {
   const unsure = bits.reduce((s, b) => s + (Math.abs(b.w) > 0.2 && Math.abs(b.w) < 0.8 ? b.a : 0), 0);
   const walls = unsure > total * 0.3 ? [] : bits.filter((b) => Math.abs(b.w) > 0.5);
   if (!touched && !walls.length) return null;
+  if (invert && !keep.length && !walls.length) return 'miss';
   const outTris = [];
   const outTags = [];
   const emit = (pts, tag) => {
