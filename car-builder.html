@@ -58,6 +58,13 @@
       body.sketching #sketchp { display: block; }
       body.sketching #add, body.sketching #side, body.sketching #panel, body.sketching #hint { display: none !important; }
       body.drawing #add, body.drawing #side, body.drawing #panel, body.drawing #hint { display: none !important; }
+      /* SMOOTH: a brush that rounds edges off */
+      #smoothp { position: fixed; left: 0; right: 0; bottom: 0; background: #15181dee; border-top: 1px solid #2c3139; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); display: none; }
+      body.smoothing #smoothp { display: block; }
+      body.smoothing #add, body.smoothing #side, body.smoothing #panel, body.smoothing #wpanel, body.smoothing #hint { display: none !important; }
+      #smoothp .sl { display: grid; grid-template-columns: 76px minmax(0, 1fr) 50px; gap: 6px; align-items: center; }
+      #smoothp .sl input { width: 100%; height: 32px; }
+      #smoothp .sl .lbl:last-child { text-align: right; }
       /* STAMP: photos as paint */
       #st-over { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: none; }
       body.stamping #st-over { display: block; }
@@ -136,6 +143,7 @@
       <button type="button" id="b-blueprint">BLUEPRINT</button>
       <button type="button" id="b-sketch">SKETCH</button>
       <button type="button" id="b-draw">DRAW</button>
+      <button type="button" id="b-smooth">SMOOTH</button>
       <button type="button" id="b-stamp">STAMP</button>
       <button type="button" id="b-ghost">GHOST</button>
       <button type="button" id="b-wheels" class="on">WHEELS</button>
@@ -347,6 +355,15 @@
           <div class="row" style="margin: 0"><div id="swatch"></div><span class="lbl" id="swatch-hex">#E8A33A</span></div>
           <span class="lbl">Drag on the car to draw. Drag off it to turn the view.</span>
         </div>
+      </div>
+    </div>
+    <div id="smoothp">
+      <div class="sl"><span class="lbl">INTENSITY</span><input type="range" id="sm-power" min="5" max="100" step="5" value="40" aria-label="Intensity" /><span class="lbl" id="sm-power-v"></span></div>
+      <div class="sl"><span class="lbl">SIZE</span><input type="range" id="sm-size" min="6" max="60" step="2" value="24" aria-label="Brush size" /><span class="lbl" id="sm-size-v"></span></div>
+      <div class="row chips">
+        <button type="button" id="sm-both" class="on">BOTH SIDES</button>
+        <span class="lbl" style="flex: 1">Rub an edge to round it. Rub again for rounder. Drag off the car to turn the view.</span>
+        <button type="button" id="sm-done">DONE</button>
       </div>
     </div>
     <div id="modal"><div class="box" id="modal-box"></div></div>

@@ -4,6 +4,7 @@
 import { GTR_PANELS } from '../kitE36Gtr.js';
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { softNormals } from './soft.js';
 import { carve, cutterTris } from './carve.js';
 import { GLASS, BLACK, TRIM, CHROME } from './poly.js';
 
@@ -314,6 +315,13 @@ function baseFor(part, key) {
   const mesh = weld(tris);
   baseCache.set(key, mesh);
   return mesh;
+}
+
+// A sculpted shape was changed (SMOOTH does it many times a second): let go of the old one.
+export function forgetMesh(id) {
+  if (!id) return;
+  baseCache.delete(`mesh:${id}`);
+  for (const cache of [cutCache, triLists]) for (const k of cache.keys()) if (k.includes(`"${id}"`)) cache.delete(k);
 }
 
 // A stock body as triangles, each wound to face out, with what it is (paint, trim, glass, lamps).
@@ -725,7 +733,7 @@ export function bakeCut(part, mirrored, holes, force = false) {
   // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
   const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
   const keep = {};
-  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'cornerGlow', 'tag', 'g']) if (part[k] != null) keep[k] = part[k];
+  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'cornerGlow', 'tag', 'g', 'soft']) if (part[k] != null) keep[k] = part[k];
   return { type: 'mesh', m: { id: Math.random().toString(36).slice(2, 10), v, f, meta }, p: c.map((x) => +x.toFixed(4)), s: [1, 1, 1], r: [0, 0, 0], ...keep, mat: part.mat || 'paint' };
 }
 
@@ -802,7 +810,9 @@ export function designPolys(design) {
   for (const part of design.parts) {
     if (part.cut) continue;
     for (const mirrored of copies(part)) {
-      const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
+      const mesh = finalMesh(part, mirrored, cuts);
+      const { verts, faces, meta } = mesh;
+      const soft = part.soft ? softNormals(mesh) : null; // (rounded off with SMOOTH)
       faces.forEach((f, k) => {
         const pts = f.map((i) => verts[i]);
         const n = normal(pts);
@@ -878,10 +888,10 @@ export function designPolys(design) {
         }
         // A factory wing (parts tagged 'wing'): its own mesh, taken off when a wing is fitted.
         if (part.tag === 'wing' && bucket === 'paint') {
-          out.wing.push({ pts, color, out: n });
+          out.wing.push({ pts, color, out: n, ...(soft ? { soft: soft[k] } : {}) });
           return;
         }
-        out[bucket].push({ pts, color, out: n, ...(tex === 'molding' ? { molding: true } : {}) });
+        out[bucket].push({ pts, color, out: n, ...(soft ? { soft: soft[k] } : {}), ...(tex === 'molding' ? { molding: true } : {}) });
       });
     }
   }

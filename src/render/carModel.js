@@ -17,6 +17,7 @@ import { S13_SHAPE } from './shapes/s13.js';
 import { customShape, registerStockShapes } from './shapes/custom.js';
 import { loadDesigns } from '../builder/customStore.js';
 import { paintTexture, addPaintLayer } from './shapes/paintLayer.js';
+import { addSoft } from './shapes/soft.js';
 import { PLATES, WHEELS, wheelColorOf, EXHAUSTS, HEADLIGHTS, TAILLIGHTS, wheelSetup, TUNABLE_DEFAULTS } from '../config.js';
 
 const GROUND = -0.62; // ground level in body space at static ride height
@@ -822,6 +823,7 @@ export class CarModel {
     // A car built from shapes: the insides of the shapes draw too, so a hairline crack where two
     // shapes don't quite meet shows the paint behind it instead of the dark sky.
     if (design) for (const m of [this.paintMat, flat]) m.side = THREE.DoubleSide;
+    if (design?.parts?.some((p) => p.soft)) for (const m of [this.paintMat, flat, glassMat]) addSoft(m);
     this.paintMesh = new THREE.Mesh(polyGeometry(white([...shell.paint, ...cabin.paint, ...(detail.paint || [])])), this.paintMat);
     body.add(this.paintMesh);
     // Panels with a widebody twin (the E36 M3's): which set each corner of the mesh belongs to.

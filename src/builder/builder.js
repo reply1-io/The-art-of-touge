@@ -10,6 +10,7 @@ import { MY_E30_TOURING } from './myE30Touring.js';
 import { E30_TOURING } from '../render/kitE30Touring.js';
 import { MY_E36_TOURING } from './myE36Touring.js';
 import { MY_E30 } from './myE30.js';
+import { MY_E30_LOW } from './myE30Low.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
@@ -22,9 +23,11 @@ import { CarModel } from '../render/carModel.js';
 import { copies, MATS, starterParts, STOCK_NAMES, partMesh, triLook, baseMesh, localCorners, partMatrix, splitStock, pieceName, stockPieces, shownMesh, EXTRUDED, cutters, finalMesh, bakeCut } from '../render/shapes/custom.js';
 import { loadDesigns, saveDesign, deleteDesign, newId, loadDraft, saveDraft as keepDraft, flushDraft, dropDraftCar, loadVersions, onSaveState } from './customStore.js';
 import { paintTexture, addPaintLayer, drawStroke, strokePoint } from '../render/shapes/paintLayer.js';
+import { addSoft, softNormals } from '../render/shapes/soft.js';
 import * as sketchPad from './sketchPad.js';
 import { setupBlueprint } from './blueprint.js';
 import { setupStamp } from './stamp.js';
+import { setupSmooth } from './smoothBrush.js';
 import { whenStampsLoad } from '../render/shapes/stampPaint.js';
 import { place, snapshot, turnAbout, stretchFrom } from './solidGroup.js';
 
@@ -49,6 +52,8 @@ function blank(start = 'e30') {
   // The game's E30 325i coupe as it ships (its stock bumpers and skirts are tagged 'front', 'rear'
   // and 'side', so kit parts made on it can take their place).
   if (start === 'mye30') return { ...structuredClone(MY_E30), id: newId(), name: '325i kit' };
+  // His own low-poly E30, in pieces and with its photos on, to build kits on.
+  if (start === 'e30low') return { ...structuredClone(MY_E30_LOW), id: newId(), name: 'E30 low poly kit' };
   if (start === 'e36m3') return { ...structuredClone(MY_E36M3), id: newId(), name: 'E36 M3 kit' };
   if (start === 'e36it') return { ...structuredClone(MY_E36_TOURING), id: newId(), name: '328i Touring kit' };
   if (start === 'e36') return { ...structuredClone(MY_E36), id: newId(), name: '328i kit' };
@@ -214,6 +219,7 @@ function matFor(part) {
 let meshes = [];
 let blueprint = null; // BLUEPRINT's straight-on views (set up at the end)
 let stamp = null; // STAMP's photos (the same)
+let smooth = null; // SMOOTH's brush (the same)
 const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd23f);
 // (in a frame that leans with a tilted group)
 const selFrame = new THREE.Group();
@@ -229,7 +235,7 @@ let cuts = [];
 const BUCKET_MAT = { paint: paintMat, glass: glassMat, head: headMat, tail: tailMat, trim: trimMat };
 // The drawing on the car (DRAW): one texture over every surface.
 const art = paintTexture(design.paintLayer);
-for (const m of Object.values(BUCKET_MAT)) addPaintLayer(m, art.tex);
+for (const m of Object.values(BUCKET_MAT)) addPaintLayer(addSoft(m), art.tex);
 function repaint() {
   art.ctx.clearRect(0, 0, art.canvas.width, art.canvas.height);
   for (const st of design.paintLayer || []) drawStroke(art.ctx, st);
@@ -238,7 +244,8 @@ function repaint() {
 }
 
 // A part's meshes: one per kind of surface (paint, trim, glass, lamps), for itself and its copy.
-function partMeshes(part, i) {
+// (live: its shape while SMOOTH is rubbing it, not put into the part yet)
+function partMeshes(part, i, live = null) {
   const list = [];
   for (const mirrored of copies(part)) {
     if (part.cut) {
@@ -254,20 +261,24 @@ function partMeshes(part, i) {
       list.push(m);
       continue;
     }
-    const { verts, faces, meta } = finalMesh(part, mirrored, cuts);
+    const mesh = live ? (mirrored ? { ...live, verts: live.verts.map(([x, y, z]) => [-x, y, z]), faces: live.faces.map(([a, b, c]) => [a, c, b]) } : live) : finalMesh(part, mirrored, cuts);
+    const { verts, faces, meta } = mesh;
+    const soft = part.soft || live ? softNormals(mesh) : null;
     const by = {};
     faces.forEach((f, k) => {
       const look = triLook(part, meta[k]);
-      const b = (by[look.bucket] ??= { pos: [], col: [] });
+      const b = (by[look.bucket] ??= { pos: [], col: [], nrm: [] });
+      if (soft) for (const n of soft[k]) b.nrm.push(...n);
       for (const v of f) {
         b.pos.push(...verts[v]);
         b.col.push(...look.color);
       }
     });
-    for (const [bucket, { pos, col }] of Object.entries(by)) {
+    for (const [bucket, { pos, col, nrm }] of Object.entries(by)) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      if (soft) g.setAttribute('softN', new THREE.Float32BufferAttribute(nrm, 3));
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, BUCKET_MAT[bucket]);
       m.userData = { part: i, mirrored };
@@ -1264,12 +1275,37 @@ function moveDrag(e) {
   if (drag.kind === 'move') showHandles(); // the arrows go with it
 }
 
+// Two fingers that began on the car while SMOOTH was on: zoom.
+let pinch = null;
+const spreadOf = (pts) => {
+  const [a, b] = [...pts.values()];
+  return Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1]));
+};
 // Grab before the view controls do, so dragging a shape doesn't also spin the view.
 document.addEventListener(
   'pointerdown',
   (e) => {
     if (sketching) {
       if (e.target === renderer.domElement && e.isPrimary && sketchDown(e)) {
+        e.stopPropagation();
+        e.preventDefault();
+        controls.enabled = false;
+      }
+      return;
+    }
+    if (smooth?.on) {
+      // A second finger ends the brush stroke, so it can't scrape along while you try to zoom.
+      if (smooth.busy) {
+        const first = smooth.finger();
+        smooth.end(true);
+        const pts = new Map([first, [e.pointerId, [e.clientX, e.clientY]]]);
+        pinch = { pts, d: spreadOf(pts), far: camera.position.distanceTo(controls.target) };
+        e.stopPropagation();
+        e.preventDefault();
+      } else if (pinch) {
+        e.stopPropagation();
+        e.preventDefault();
+      } else if (e.target === renderer.domElement && smooth.start(e)) {
         e.stopPropagation();
         e.preventDefault();
         controls.enabled = false;
@@ -1301,12 +1337,32 @@ document.addEventListener(
   true,
 );
 window.addEventListener('pointermove', (e) => {
-  if (sketchPen && e.isPrimary) sketchMove(e);
+  if (pinch) {
+    if (!pinch.pts.has(e.pointerId)) return;
+    pinch.pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const far = Math.max(controls.minDistance, Math.min(controls.maxDistance, (pinch.far * pinch.d) / spreadOf(pinch.pts)));
+    camera.position.sub(controls.target).setLength(far).add(controls.target);
+    return;
+  }
+  if (smooth?.busy) {
+    if (e.isPrimary) smooth.move(e);
+  } else if (sketchPen && e.isPrimary) sketchMove(e);
   else if (stroke && e.isPrimary) moveStroke(e);
   else if (boxStart && e.isPrimary) drawBox(e);
   else if (drag && e.isPrimary) moveDrag(e);
 });
 const endDrag = (e) => {
+  if (pinch) {
+    if (pinch.pts.has(e.pointerId)) pinch = null;
+    controls.enabled = true;
+    return;
+  }
+  if (smooth?.busy) {
+    if (!e.isPrimary) return;
+    smooth.end();
+    controls.enabled = true;
+    return;
+  }
   if (boxStart) {
     finishBox(e);
     return;
@@ -1627,6 +1683,7 @@ $('b-box').onclick = () => {
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (smooth?.on) return;
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
   aim(e);
   const hit = ray.intersectObjects(partsGroup.children)[0];
@@ -2367,7 +2424,7 @@ $('b-cars').onclick = () => {
     wire();
     // The 3 Series: pick a trim.
     const TRIMS = {
-      e30: ['1989 BMW 3 SERIES', [['mye30', '325i COUPE'], ['e30it', '325i TOURING WAGON'], ['mym3', 'M3 COUPE'], ['e30', 'ORIGINAL 325i BODY']]],
+      e30: ['1989 BMW 3 SERIES', [['mye30', '325i COUPE'], ['e30low', 'LOW POLY 325i'], ['e30it', '325i TOURING WAGON'], ['mym3', 'M3 COUPE'], ['e30', 'ORIGINAL 325i BODY']]],
       e36: ['1995 BMW 3 SERIES', [['e36', '328i COUPE'], ['e36it', '328i TOURING WAGON'], ['e36m3', 'M3 COUPE']]],
     };
     for (const b of $('modal-box').querySelectorAll('[data-trims]'))
@@ -2547,6 +2604,55 @@ stamp = setupStamp({
     }
     for (const o of [handles, selFrame]) o.visible = !on;
     grid.visible = arrow.visible = true;
+    showSelection();
+  },
+});
+// ---------- SMOOTH: a brush that rounds edges and corners off ----------
+smooth = setupSmooth({
+  scene,
+  toast,
+  remember,
+  // (a stroke that did nothing)
+  forget: () => undoStack.pop(),
+  // (a stroke that wasn't meant: as if it never was)
+  undo: () => {
+    design = unpacked(undoStack.pop());
+    rebuild();
+  },
+  rebuild,
+  partnerOf,
+  design: () => design,
+  hits: (e) => {
+    aim(e);
+    return ray.intersectObjects(partsGroup.children);
+  },
+  // (a hole reaches it, so it can't be drawn as it is)
+  holed: (i) => {
+    const box = new THREE.Box3();
+    for (const m of meshes[i] || []) box.expandByObject(m);
+    return cuts.some((c) => c.box.intersectsBox(box));
+  },
+  // Just this part drawn again.
+  redo: (i, live) => {
+    if (i < 0) return;
+    for (const m of meshes[i] || []) {
+      m.geometry.dispose();
+      partsGroup.remove(m);
+    }
+    meshes[i] = partMeshes(design.parts[i], i, live);
+    for (const m of meshes[i]) {
+      m.castShadow = !m.material?.transparent;
+      m.receiveShadow = true;
+    }
+  },
+  opened: (on) => {
+    if (on) {
+      if (wheelEdit) closeWheels();
+      if (boxOn) setBox(false);
+      grouping = false;
+      selected = -1;
+      toast('Rub along an edge to round it off');
+    }
     showSelection();
   },
 });

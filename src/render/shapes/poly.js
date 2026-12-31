@@ -15,8 +15,10 @@ export const AMBER = [0.95, 0.55, 0.12];
 export function polyGeometry(polys, center = [0, 0.1, 0]) {
   const pos = [];
   const col = [];
+  const soft = polys.some((p) => p.soft) ? [] : null; // (see soft.js)
   for (const p of polys) {
     let pts = p.pts;
+    let facing = p.soft?.length === pts.length ? p.soft : null;
     const [a, b, c] = pts;
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -26,18 +28,23 @@ export function polyGeometry(polys, center = [0, 0.1, 0]) {
       const m = pts.reduce((s, q) => [s[0] + q[0] / pts.length, s[1] + q[1] / pts.length, s[2] + q[2] / pts.length], [0, 0, 0]);
       out = [m[0] - center[0], m[1] - center[1], m[2] - center[2]];
     }
-    if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) pts = [...pts].reverse();
+    if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) {
+      pts = [...pts].reverse();
+      facing &&= [...facing].reverse();
+    }
     const color = p.color || WHITE;
     for (let k = 1; k < pts.length - 1; k++) {
       for (const v of [pts[0], pts[k], pts[k + 1]]) {
         pos.push(v[0], v[1], v[2]);
         col.push(color[0], color[1], color[2]);
       }
+      if (soft) for (const i of [0, k, k + 1]) soft.push(...(facing ? facing[i] : [0, 0, 0]));
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (soft) g.setAttribute('softN', new THREE.Float32BufferAttribute(soft, 3));
   g.computeVertexNormals();
   return g;
 }
