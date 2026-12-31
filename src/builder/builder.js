@@ -11,6 +11,7 @@ import { E30_TOURING } from '../render/kitE30Touring.js';
 import { MY_E36_TOURING } from './myE36Touring.js';
 import { MY_E30 } from './myE30.js';
 import { MY_E30_LOW } from './myE30Low.js';
+import { E30_LOW_KIT } from './e30LowKit.js';
 import { CIVIC_KIT } from '../render/kitCivic.js';
 import { S13_KIT } from '../render/kitS13.js';
 // The Car Builder: put shapes together into a car body around the wheels, then save it to your
@@ -54,6 +55,7 @@ function blank(start = 'e30') {
   if (start === 'mye30') return { ...structuredClone(MY_E30), id: newId(), name: '325i kit' };
   // His own low-poly E30, in pieces and with its photos on, to build kits on.
   if (start === 'e30low') return { ...structuredClone(MY_E30_LOW), id: newId(), name: 'E30 low poly kit' };
+  if (start === 'e30lowkit') return { ...structuredClone(MY_E30_LOW), parts: structuredClone([...MY_E30_LOW.parts, ...Object.values(E30_LOW_KIT).flat()]), id: newId(), name: 'E30 sport kit' };
   if (start === 'e36m3') return { ...structuredClone(MY_E36M3), id: newId(), name: 'E36 M3 kit' };
   if (start === 'e36it') return { ...structuredClone(MY_E36_TOURING), id: newId(), name: '328i Touring kit' };
   if (start === 'e36') return { ...structuredClone(MY_E36), id: newId(), name: '328i kit' };
@@ -278,6 +280,7 @@ function partMeshes(part, i, live = null) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      if (part.plain) g.setAttribute('bare', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(1), 1));
       if (soft) g.setAttribute('softN', new THREE.Float32BufferAttribute(nrm, 3));
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, BUCKET_MAT[bucket]);
@@ -2424,7 +2427,7 @@ $('b-cars').onclick = () => {
     wire();
     // The 3 Series: pick a trim.
     const TRIMS = {
-      e30: ['1989 BMW 3 SERIES', [['mye30', '325i COUPE'], ['e30low', 'LOW POLY 325i'], ['e30it', '325i TOURING WAGON'], ['mym3', 'M3 COUPE'], ['e30', 'ORIGINAL 325i BODY']]],
+      e30: ['1989 BMW 3 SERIES', [['mye30', '325i COUPE'], ['e30low', 'LOW POLY 325i'], ['e30lowkit', 'LOW POLY 325i + SPORT KIT'], ['e30it', '325i TOURING WAGON'], ['mym3', 'M3 COUPE'], ['e30', 'ORIGINAL 325i BODY']]],
       e36: ['1995 BMW 3 SERIES', [['e36', '328i COUPE'], ['e36it', '328i TOURING WAGON'], ['e36m3', 'M3 COUPE']]],
     };
     for (const b of $('modal-box').querySelectorAll('[data-trims]'))

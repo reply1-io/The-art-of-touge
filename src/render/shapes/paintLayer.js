@@ -102,6 +102,8 @@ export function drawStroke(ctx, stroke) {
   }
 }
 
+// (A part with plain: true gets none of it: its triangles carry bare = 1. Without that attribute it is 0.)
+
 // The drawing's texture, drawn from its strokes (null if there are none and none is wanted).
 export function paintTexture(strokes, canvas = null) {
   const c = canvas || document.createElement('canvas');
@@ -138,8 +140,8 @@ export function addPaintLayer(material, tex) {
     if (typeof prev === 'function' && prev !== THREE.Material.prototype.onBeforeCompile) prev.call(material, sh, r);
     sh.uniforms.paintAtlas = { value: tex };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPaintPos;\nvarying vec3 vPaintNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaintPos = position;\nvPaintNrm = normal;');
+      .replace('#include <common>', '#include <common>\nattribute float bare;\nvarying float vBare;\nvarying vec3 vPaintPos;\nvarying vec3 vPaintNrm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBare = bare;\nvPaintPos = position;\nvPaintNrm = normal;');
     const view = (vw) => {
       const ax = ['x', 'y', 'z'];
       const u = `(${vw.x0.toFixed(1)} + (p.${ax[vw.u]} - (${RANGE[vw.u][0].toFixed(3)})) * ${S.toFixed(1)}) / ${ATLAS_W.toFixed(1)}`;
@@ -149,7 +151,7 @@ export function addPaintLayer(material, tex) {
     const sum = VIEWS.map((vw, i) => `w${i} * texture2D(paintAtlas, ${view(vw)})`).join(' + ');
     const weights = VIEWS.map((vw, i) => `float w${i} = pow(max(0.0, dot(n, vec3(${vw.n.map((x) => x.toFixed(1)).join(', ')}))), 3.0);`).join('\n');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D paintAtlas;\nvarying vec3 vPaintPos;\nvarying vec3 vPaintNrm;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D paintAtlas;\nvarying float vBare;\nvarying vec3 vPaintPos;\nvarying vec3 vPaintNrm;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -158,7 +160,7 @@ export function addPaintLayer(material, tex) {
           vec3 n = normalize(vPaintNrm);
           ${weights}
           float ws = w0 + w1 + w2 + w3 + w4;
-          if (ws > 1e-4) {
+          if (ws > 1e-4 && vBare < 0.5) {
             w0 /= ws; w1 /= ws; w2 /= ws; w3 /= ws; w4 /= ws;
             vec4 paint = ${sum};
             if (paint.a > 0.002) {

@@ -733,7 +733,7 @@ export function bakeCut(part, mirrored, holes, force = false) {
   // What each face is (a stock body's lamps, grille and so on); plain shapes need none.
   const meta = part.type === 'stock' || part.type === 'mesh' ? out.meta.map((m) => (m ? { bucket: m.bucket, color: m.color } : {})) : [];
   const keep = {};
-  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'cornerGlow', 'tag', 'g', 'soft']) if (part[k] != null) keep[k] = part[k];
+  for (const k of ['mat', 'color', 'tex', 'texFace', 'texWhole', 'texFlip', 'texEach', 'carbon', 'texY', 'glow', 'lamp', 'cornerTex', 'cornerGlow', 'tag', 'g', 'soft', 'plain']) if (part[k] != null) keep[k] = part[k];
   return { type: 'mesh', m: { id: Math.random().toString(36).slice(2, 10), v, f, meta }, p: c.map((x) => +x.toFixed(4)), s: [1, 1, 1], r: [0, 0, 0], ...keep, mat: part.mat || 'paint' };
 }
 
@@ -891,7 +891,7 @@ export function designPolys(design) {
           out.wing.push({ pts, color, out: n, ...(soft ? { soft: soft[k] } : {}) });
           return;
         }
-        out[bucket].push({ pts, color, out: n, ...(soft ? { soft: soft[k] } : {}), ...(tex === 'molding' ? { molding: true } : {}) });
+        out[bucket].push({ pts, color, out: n, ...(part.plain ? { bare: 1 } : {}), ...(soft ? { soft: soft[k] } : {}), ...(tex === 'molding' ? { molding: true } : {}) });
       });
     }
   }

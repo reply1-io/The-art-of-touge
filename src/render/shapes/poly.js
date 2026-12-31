@@ -16,6 +16,7 @@ export function polyGeometry(polys, center = [0, 0.1, 0]) {
   const pos = [];
   const col = [];
   const soft = polys.some((p) => p.soft) ? [] : null; // (see soft.js)
+  const bare = polys.some((p) => p.bare) ? [] : null; // (see paintLayer.js)
   for (const p of polys) {
     let pts = p.pts;
     let facing = p.soft?.length === pts.length ? p.soft : null;
@@ -38,12 +39,14 @@ export function polyGeometry(polys, center = [0, 0.1, 0]) {
         pos.push(v[0], v[1], v[2]);
         col.push(color[0], color[1], color[2]);
       }
+      if (bare) for (let i = 0; i < 3; i++) bare.push(p.bare ? 1 : 0);
       if (soft) for (const i of [0, k, k + 1]) soft.push(...(facing ? facing[i] : [0, 0, 0]));
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (bare) g.setAttribute('bare', new THREE.Float32BufferAttribute(bare, 1));
   if (soft) g.setAttribute('softN', new THREE.Float32BufferAttribute(soft, 3));
   g.computeVertexNormals();
   return g;

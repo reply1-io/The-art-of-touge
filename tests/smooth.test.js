@@ -96,3 +96,16 @@ test('the low-poly E30 is in pieces, sits on its middle line, and draws in the g
   const s = customShape({ ...MY_E30_LOW, parts: MY_E30_LOW.parts.map((p) => ({ ...p, soft: true })) });
   assert.ok(s.nose > 1.7 && s.tail < -2.1 && s.build().shell.paint[0].soft.length === 3);
 });
+test('the low-poly E30 sport kit is three plain parts, and the pictures on the car skip them', async () => {
+  const { E30_LOW_KIT } = await import('../src/builder/e30LowKit.js');
+  const { designPolys } = await import('../src/render/shapes/custom.js');
+  const { polyGeometry } = await import('../src/render/shapes/poly.js');
+  assert.deepEqual(Object.keys(E30_LOW_KIT), ['lip', 'skirts', 'spoiler']);
+  const body = { type: 'box', p: [0, 1, 0], s: [1, 1, 1], r: [0, 0, 0], mat: 'paint', d: 1 };
+  const polys = designPolys({ parts: [body, ...Object.values(E30_LOW_KIT).flat()] }).paint;
+  assert.ok(polys.length > 40 && polys.filter((p) => !p.bare).length === 12);
+  const bare = polyGeometry(polys).getAttribute('bare');
+  assert.equal(bare.count, polys.length * 3);
+  assert.equal([...bare.array].filter((v) => !v).length, 36);
+  assert.equal(polyGeometry(designPolys({ parts: [body] }).paint).getAttribute('bare'), undefined);
+});
