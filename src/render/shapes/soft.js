@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 
 // Which way each corner of each triangle faces: evened out over the triangles meeting there, unless
-// they meet at a real angle. Three normals per face.
+// they meet at a real angle. A big flat panel keeps its own facing all over (and what is rounded beside
+// it runs into that), or the shine would streak across it. Three normals per face.
 export function softNormals({ verts, faces, cut }) {
   const n = faces.map(([a, b, c]) => {
     const [p, q, r] = [verts[a], verts[b], verts[c]];
@@ -12,6 +13,12 @@ export function softNormals({ verts, faces, cut }) {
     return [y * w - z * v, z * u - x * w, x * v - y * u];
   });
   const l = n.map((v) => Math.hypot(...v) || 1e-12);
+  // Big: more than 10 cm across at its narrowest (5 cm for a long one).
+  const big = faces.map(([a, b, c], k) => {
+    const d = (i, j) => Math.hypot(verts[i][0] - verts[j][0], verts[i][1] - verts[j][1], verts[i][2] - verts[j][2]);
+    const long = Math.max(d(a, b), d(b, c), d(c, a), 1e-9);
+    return l[k] / long > (long > 0.3 ? 0.05 : 0.1);
+  });
   // (a shape with a hole cut in it has its corners listed once per triangle)
   const at = cut ? (i) => verts[i].map((v) => Math.round(v * 5000)).join() : (i) => i;
   const by = new Map();
@@ -24,6 +31,7 @@ export function softNormals({ verts, faces, cut }) {
   });
   return faces.map((f, k) =>
     f.map((i) => {
+      if (big[k]) return n[k].map((v) => v / l[k]);
       const s = [0, 0, 0];
       for (const j of by.get(at(i))) {
         if ((n[j][0] * n[k][0] + n[j][1] * n[k][1] + n[j][2] * n[k][2]) / l[j] / l[k] < 0.8) continue;

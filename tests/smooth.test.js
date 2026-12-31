@@ -92,7 +92,7 @@ test('the low-poly E30 is in pieces, sits on its middle line, and draws in the g
   const { designPolys, customShape } = await import('../src/render/shapes/custom.js');
   assert.deepEqual(MY_E30_LOW.parts.map((p) => p.name), ['Body', 'Front arch', 'Rear arch', 'Front bumper', 'Side trim', 'Rear bumper', 'Rear corner']);
   for (const p of MY_E30_LOW.parts) for (let i = 0; i < p.m.v.length; i += 3) assert.ok(p.m.v[i] + p.p[0] > -0.0005);
-  assert.ok(designPolys(MY_E30_LOW).paint.length > 2500);
+  assert.ok(designPolys(MY_E30_LOW).paint.length > 2500 && MY_E30_LOW.paintLayer.length === 4);
   const s = customShape({ ...MY_E30_LOW, parts: MY_E30_LOW.parts.map((p) => ({ ...p, soft: true })) });
   assert.ok(s.nose > 1.7 && s.tail < -2.1 && s.build().shell.paint[0].soft.length === 3);
 });
