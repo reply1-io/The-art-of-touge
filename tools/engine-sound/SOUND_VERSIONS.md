@@ -61,3 +61,11 @@ were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other soun
   which the K24 base does), firing note, 3x and 4x held under it; idle peaks moved with the pitch.
 - Coast level up 7.5 dB (`coastDb: 5`): a lift drops ~13 dB, as before, not ~20.
 - v2 = commit 5eb9f12.
+
+## K24 B v4 (dev)
+
+- ITBs: the full trumpet voice (the K24 base keeps only a trace of it: note at 4%, roar at 18%),
+  as loud against the exhaust as the S50's. No octave-down note, lighter ducking (2), the 520/850 Hz
+  drone left alone so its bark stays under it, low cut 40 Hz.
+- Output trim 0.5 -> 0.44 so race + ITBs stays clear of the limiter.
+- v3 = commit 625152b.

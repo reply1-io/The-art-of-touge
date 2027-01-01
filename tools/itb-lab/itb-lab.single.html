@@ -312,9 +312,13 @@ const K24_VERSIONS = {
     // pitch the muffler, nearly shut off the throttle, smothered the raised harmonics on a coast-down
     // and left only the low once-a-turn rumble (a hollow, thin fall)
     muff: [570, 750, 0.07, 1500, 600], muffRpm: 0.225, body: [96, 5], drone: [660, 8], mid: [690, 3],
+    // ITBs: the full trumpet voice (the other K24s keep only a trace of it), as loud against the
+    // exhaust as the S50's; no octave-down note, lighter ducking and the drone left alone so its own
+    // bark stays under it, and a lower low cut so the idle note keeps its body
+    itb: { octave: 0, duck: 2, lowCut: 40, drone: [[520, 1.4, 0], [850, 1.4, 0]] },
     pitch: 1.5, // half as high again as true-to-rpm (a fifth up): the whole note, the revs stay the same
     exhaustLoud: true, // a louder exhaust only turns it up and opens the muffler: no extra rasp, lope or bite
-    post: 0.5 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
+    post: 0.44 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
   // C: stock RSX Type-S exhaust (matched to the RSX free-rev clip): deep, boomy, dark; 1x and 3x
   // carry it, little 2x, little above 1 kHz; VTEC on top
   k24c: { label: 'K24 C: stock RSX exhaust (matched to the RSX clip)',
