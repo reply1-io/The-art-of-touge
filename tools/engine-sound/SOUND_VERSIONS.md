@@ -52,3 +52,12 @@ were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other soun
 - `post: 0.5`: output trim so the race exhaust's +3.5 dB has headroom. Before, race pinned it
   against the limiter, and that squashing was most of its aggression.
 - "Go back to K24 B v1" restores its profile from v1 (commit 10aa7f9).
+
+## K24 B v3 (dev)
+
+- Street and race now also open the muffler (less muffled), still with no extra rasp, lope or bite.
+- Muffler and pipe resonances pitched up 1.5x with the note (muff, body, drone, mid).
+- Its own coast-down: 2x leads the whole way onto the idle note (no octave jump at ~2,000 rpm,
+  which the K24 base does), firing note, 3x and 4x held under it; idle peaks moved with the pitch.
+- Coast level up 7.5 dB (`coastDb: 5`): a lift drops ~13 dB, as before, not ~20.
+- v2 = commit 5eb9f12.

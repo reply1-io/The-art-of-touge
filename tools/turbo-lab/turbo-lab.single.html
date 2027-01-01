@@ -318,12 +318,30 @@ const K24_VERSIONS = {
   // B: A with an edge: some of the extra rasp, zing, sharpness and pitch (about halfway to D)
   k24b: { label: 'K24 B: your car with more edge',
     width: [30, 5], jitter: 0.06, rasp: [1200, 0.05, 12.5], rumble: [300, 0.06, 0.6], intakeRoar: 0.9, diffuse: 0.8,
-    stateEq: { ...ENGINES.k24.stateEq, rev: [[40, 0.9, 10], [100, 1.4, -3], [290, 1.0, 3.3], [650, 1.1, 0.9], [1500, 0.9, 9.5], [3800, 0.9, 11.2], [9000, 0.6, -14]] },
-    orderEq: [[2, -3, 2.2, 1500, 3000, 0, 0, 'load'], [2, -7, 2.2, 1500, 3000, 4500, 6000, 'load'], ...K24_COAST,
+    // its idle voice's fixed peaks moved with the pitch (1.5x): the real K24's 4x (102 Hz) and 3x (76 Hz)
+    // are now at 153 and 115 Hz, so the coast-down lands on the note the idle holds
+    stateEq: { ...ENGINES.k24.stateEq,
+      idle: ENGINES.k24.stateEq.idle.map(([hz, q, db]) => [hz === 102 ? 153 : hz === 76 ? 115 : hz, q, db]),
+      rev: [[40, 0.9, 10], [100, 1.4, -3], [290, 1.0, 3.3], [650, 1.1, 0.9], [1500, 0.9, 9.5], [3800, 0.9, 11.2], [9000, 0.6, -14]],
+      // coasting down (away from idle) ~7.5 dB up: with the headroom below, on the gas is no longer
+      // squashed, so without it a lift dropped ~20 dB into a thin, hollow fall (it dropped ~13 before)
+      coastDb: 5 },
+    // coasting down: one line from the top onto the idle note. 2x leads all the way (at 1.5x pitch the
+    // idle itself rests on 2x), the firing note held down (the fixed 105 Hz body would grab it on the
+    // way past) and 3x and 4x kept under it, so the note never jumps an octave
+    orderEq: [[2, -3, 2.2, 1500, 3000, 0, 0, 'load'], [2, -7, 2.2, 1500, 3000, 4500, 6000, 'load'],
+      [1, -18, 1.2, 0, 0, 0, 0, 'coast', 900, 765],
+      [2, 8, 1.8, 0, 0, 0, 0, 'coast', 900, 765],
+      [3, -6, 2.0, 0, 0, 0, 0, 'coast', 900, 765],
+      [4, -4, 2.2, 0, 0, 0, 0, 'coast', 900, 765],
       [3, 5.5, 1.8, 1500, 3000, 0, 0, 'load'], [1, -2.5, 1.4, 1500, 3000, 0, 0, 'load']],
     zing: { harmonics: [[3, 1], [4, 0.72], [6, 0.48], [8, 0.2]], level: 0.3, from: 3000, to: 5500, vtec: true, base: 0.3 },
+    // the muffler and pipe moved up with the pitch (1.5x), as if the whole car were pitched: at true
+    // pitch the muffler, nearly shut off the throttle, smothered the raised harmonics on a coast-down
+    // and left only the low once-a-turn rumble (a hollow, thin fall)
+    muff: [570, 750, 0.07, 1500, 600], muffRpm: 0.225, body: [96, 5], drone: [660, 8], mid: [690, 3],
     pitch: 1.5, // half as high again as true-to-rpm (a fifth up): the whole note, the revs stay the same
-    exhaustLoud: true, // a louder exhaust only turns it up: same voice, no extra rasp, lope or bite
+    exhaustLoud: true, // a louder exhaust only turns it up and opens the muffler: no extra rasp, lope or bite
     post: 0.5 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
   // C: stock RSX Type-S exhaust (matched to the RSX free-rev clip): deep, boomy, dark; 1x and 3x
   // carry it, little 2x, little above 1 kHz; VTEC on top
@@ -915,8 +933,9 @@ class M20Dsp {
       if (c.throttle > 0.6 && this.rpmS > 3500) this.popArmed = true;
     }
     const P = EXHAUSTS[exhaustName(t.exhaust)], loudOnly = this.E.exhaustLoud;
-    // (an engine with exhaustLoud keeps the stock voicing and takes only the louder pipe's level)
-    for (const k in P) this.X[k] += ((loudOnly && k !== 'level' ? EXHAUSTS.stock[k] : P[k]) - this.X[k]) * 0.03; // ~0.1 s glide when you swap pipes
+    // (an engine with exhaustLoud keeps the stock voicing and takes only the louder pipe's level and
+    // its more open muffler)
+    for (const k in P) this.X[k] += ((loudOnly && k !== 'level' && k !== 'open' ? EXHAUSTS.stock[k] : P[k]) - this.X[k]) * 0.03; // ~0.1 s glide when you swap pipes
     c.idleRpm = t.idleRpm;
     if (this.mode === 'crank') {
       c.rpm = crankRpm(dt, t.idleRpm, this.E.crankFlare); c.throttle = 0;
