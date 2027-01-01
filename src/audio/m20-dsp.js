@@ -392,11 +392,15 @@ ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
 
 // Honda B16A 1.6 DOHC VTEC (EF9 Civic SiR): the K20's voice, a little smaller and raspier. The
 // high cam comes in at 5,500 and it howls on to 8,200.
-ENGINES.b16 = { ...K20_V1, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
-  rpmEq: [[680, 1.15, 1.8, 4300, 7600], [230, 1.0, -5, 4300, 7600]],
-  vtec: { ...K20_V1.vtec, on: 5500, off: 5200 },
-  zing: { ...K20_V1.zing, from: 3200, to: 6600, base: 0.45 },
-  rasp: [1500, 0.04, 15] };
+// B16 v2: the K24 B's sound (its voice, race exhaust, coast-down and M20 ITBs kept on the limiter),
+// pitched a further 25% up (1.875x true-to-rpm), on the B16's own rev range and VTEC point. Its
+// muffler, pipe and idle peaks move up with the pitch, as the K24 B's do. (v1 was built on K20 v1.)
+ENGINES.b16 = { ...ENGINES.k24b, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
+  vtec: { ...ENGINES.k24b.vtec, on: 5500, off: 5200 },
+  muff: ENGINES.k24b.muff.map((v, k) => (k === 2 ? v : v * 1.25)), muffRpm: ENGINES.k24b.muffRpm * 1.25,
+  body: [ENGINES.k24b.body[0] * 1.25, ENGINES.k24b.body[1]], drone: [ENGINES.k24b.drone[0] * 1.25, ENGINES.k24b.drone[1]], mid: [ENGINES.k24b.mid[0] * 1.25, ENGINES.k24b.mid[1]],
+  stateEq: { ...ENGINES.k24b.stateEq, idle: ENGINES.k24.stateEq.idle.map(([hz, q, db]) => [hz === 102 ? 191 : hz === 76 ? 143 : hz, q, db]) },
+  pitch: ENGINES.k24b.pitch * 1.25 };
 
 // Mazda 13B two-rotor Wankel (FC RX-7): the brap.
 ENGINES.rotary13b = {

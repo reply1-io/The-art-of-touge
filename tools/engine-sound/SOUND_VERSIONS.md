@@ -83,3 +83,11 @@ were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other soun
 
 - `itbOnLimiter: true`: the ITB layer keeps going on the rev limiter (other engines still drop
   it there, so their limiter sounds the same with or without ITBs). Before: e9570dc.
+
+## B16 v2 (dev)
+
+- The K24 B's sound (voice, race exhaust that only turns up and opens the muffler, smooth
+  coast-down, M20 ITBs kept on the limiter), pitched a further 25% (1.875x true-to-rpm), on the
+  B16's own revs (idle 750, redline 8,000) and VTEC at 5,500. Muffler, pipe and idle peaks moved
+  up 25% with it. B16 v1 (built on K20 v1) = 16be6fd.
+- Added a B16 button to the sound page.

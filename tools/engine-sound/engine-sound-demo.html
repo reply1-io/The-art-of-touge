@@ -133,6 +133,7 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
             <button id="gF129" aria-pressed="false">F129 V8</button>
             <button id="gK20" aria-pressed="false">K20 four</button>
             <button id="gD16" aria-pressed="false">D16 four</button>
+            <button id="gB16" aria-pressed="false">B16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
           </div>
         </div>
@@ -313,6 +314,15 @@ const CARS = {
     noteH: 'Why it sounds like your car',
     noteP: 'A four fires every 180°, so the main pitch is rpm ÷ 30 (25 Hz at idle, 227 Hz at the limiter). Matched hold by hold to the recording: the loudness climb within about 1 dB, and its main 150-400 Hz band within about 1 dB at most revs.',
     peakNm: 135, peakRpm: 4500, spread: 5000, mass: 1050, freeRev: 11000,
+    decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
+  },
+  b16: {
+    eyebrow: 'Honda B16A · 1.6 inline-four, DOHC VTEC · 158 hp', title: 'B16 Engine Sound',
+    intro: 'No recordings are used. The K24 B\'s sound pitched a further 25% up, on the B16\'s own revs: it screams to 8,000 and VTEC comes in at 5,500 in gear. A louder exhaust turns it up and opens the muffler; ITBs bring the M20\'s trumpets and keep going on the limiter. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'How it is built',
+    noteP: 'A four fires every 180°, so the true pitch is rpm ÷ 30; this one sounds 1.875x higher (the K24 B\'s 1.5x, then 25% more), muffler and pipe moved up with it. Coasting down, one note falls all the way onto the idle.',
+    peakNm: 150, peakRpm: 7000, spread: 6000, mass: 1050, freeRev: 12000,
     decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
   },
 };
@@ -502,6 +512,7 @@ function setEngineChoice(name) {
   $('gF129').setAttribute('aria-pressed', String(name === 'f129'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
   $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
+  $('gB16').setAttribute('aria-pressed', String(name === 'b16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
   $('k24Row').hidden = !name.startsWith('k24');
   for (const v of 'abcde') $('v' + v.toUpperCase()).setAttribute('aria-pressed', String(name === 'k24' + v));
@@ -526,6 +537,7 @@ $('gM52').onclick = () => setEngineChoice('m52');
 $('gF129').onclick = () => setEngineChoice('f129');
 $('gJZ').onclick = () => setEngineChoice('jz1');
 $('gD16').onclick = () => setEngineChoice('d16');
+$('gB16').onclick = () => setEngineChoice('b16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);
 for (const v of 'abcde') $('v' + v.toUpperCase()).onclick = () => { k24Version = v; setEngineChoice('k24' + v); };
 

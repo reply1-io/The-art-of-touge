@@ -133,6 +133,7 @@ input[type=range] { width: 100%; accent-color: var(--needle); }
             <button id="gF129" aria-pressed="false">F129 V8</button>
             <button id="gK20" aria-pressed="false">K20 four</button>
             <button id="gD16" aria-pressed="false">D16 four</button>
+            <button id="gB16" aria-pressed="false">B16 four</button>
             <button id="gK24" aria-pressed="false">K24 four</button>
           </div>
         </div>
@@ -612,11 +613,15 @@ ENGINES.s14 = { ...ENGINES.m20, label: 'BMW S14B23 2.3 inline-four (E30 M3)',
 
 // Honda B16A 1.6 DOHC VTEC (EF9 Civic SiR): the K20's voice, a little smaller and raspier. The
 // high cam comes in at 5,500 and it howls on to 8,200.
-ENGINES.b16 = { ...K20_V1, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
-  rpmEq: [[680, 1.15, 1.8, 4300, 7600], [230, 1.0, -5, 4300, 7600]],
-  vtec: { ...K20_V1.vtec, on: 5500, off: 5200 },
-  zing: { ...K20_V1.zing, from: 3200, to: 6600, base: 0.45 },
-  rasp: [1500, 0.04, 15] };
+// B16 v2: the K24 B's sound (its voice, race exhaust, coast-down and M20 ITBs kept on the limiter),
+// pitched a further 25% up (1.875x true-to-rpm), on the B16's own rev range and VTEC point. Its
+// muffler, pipe and idle peaks move up with the pitch, as the K24 B's do. (v1 was built on K20 v1.)
+ENGINES.b16 = { ...ENGINES.k24b, label: 'Honda B16A 1.6 inline-four (DOHC VTEC)', idleRpm: 750, redline: 8000, crankFlare: 1650,
+  vtec: { ...ENGINES.k24b.vtec, on: 5500, off: 5200 },
+  muff: ENGINES.k24b.muff.map((v, k) => (k === 2 ? v : v * 1.25)), muffRpm: ENGINES.k24b.muffRpm * 1.25,
+  body: [ENGINES.k24b.body[0] * 1.25, ENGINES.k24b.body[1]], drone: [ENGINES.k24b.drone[0] * 1.25, ENGINES.k24b.drone[1]], mid: [ENGINES.k24b.mid[0] * 1.25, ENGINES.k24b.mid[1]],
+  stateEq: { ...ENGINES.k24b.stateEq, idle: ENGINES.k24.stateEq.idle.map(([hz, q, db]) => [hz === 102 ? 191 : hz === 76 ? 143 : hz, q, db]) },
+  pitch: ENGINES.k24b.pitch * 1.25 };
 
 // Mazda 13B two-rotor Wankel (FC RX-7): the brap.
 ENGINES.rotary13b = {
@@ -1973,6 +1978,15 @@ const CARS = {
     peakNm: 135, peakRpm: 4500, spread: 5000, mass: 1050, freeRev: 11000,
     decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
   },
+  b16: {
+    eyebrow: 'Honda B16A · 1.6 inline-four, DOHC VTEC · 158 hp', title: 'B16 Engine Sound',
+    intro: 'No recordings are used. The K24 B\'s sound pitched a further 25% up, on the B16\'s own revs: it screams to 8,000 and VTEC comes in at 5,500 in gear. A louder exhaust turns it up and opens the muffler; ITBs bring the M20\'s trumpets and keep going on the limiter. Press Start, then hold the gas.',
+    bankA: 'Cylinders 1 and 4', bankB: 'Cylinders 2 and 3',
+    noteH: 'How it is built',
+    noteP: 'A four fires every 180°, so the true pitch is rpm ÷ 30; this one sounds 1.875x higher (the K24 B\'s 1.5x, then 25% more), muffler and pipe moved up with it. Coasting down, one note falls all the way onto the idle.',
+    peakNm: 150, peakRpm: 7000, spread: 6000, mass: 1050, freeRev: 12000,
+    decay: 1.42, limiterCut: 0.018, dragOnGas: 0.4,
+  },
 };
 // five K24 versions to compare: same car model, each its own voice
 const K24_LABELS = {
@@ -2160,6 +2174,7 @@ function setEngineChoice(name) {
   $('gF129').setAttribute('aria-pressed', String(name === 'f129'));
   $('gJZ').setAttribute('aria-pressed', String(name === 'jz1'));
   $('gD16').setAttribute('aria-pressed', String(name === 'd16'));
+  $('gB16').setAttribute('aria-pressed', String(name === 'b16'));
   $('gK24').setAttribute('aria-pressed', String(name.startsWith('k24')));
   $('k24Row').hidden = !name.startsWith('k24');
   for (const v of 'abcde') $('v' + v.toUpperCase()).setAttribute('aria-pressed', String(name === 'k24' + v));
@@ -2184,6 +2199,7 @@ $('gM52').onclick = () => setEngineChoice('m52');
 $('gF129').onclick = () => setEngineChoice('f129');
 $('gJZ').onclick = () => setEngineChoice('jz1');
 $('gD16').onclick = () => setEngineChoice('d16');
+$('gB16').onclick = () => setEngineChoice('b16');
 $('gK24').onclick = () => setEngineChoice('k24' + k24Version);
 for (const v of 'abcde') $('v' + v.toUpperCase()).onclick = () => { k24Version = v; setEngineChoice('k24' + v); };
 
