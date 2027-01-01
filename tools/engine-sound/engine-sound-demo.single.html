@@ -419,7 +419,10 @@ const K24_VERSIONS = {
     stateEq: { ...ENGINES.k24.stateEq, rev: [[40, 0.9, 10], [100, 1.4, -3], [290, 1.0, 3.3], [650, 1.1, 0.9], [1500, 0.9, 9.5], [3800, 0.9, 11.2], [9000, 0.6, -14]] },
     orderEq: [[2, -3, 2.2, 1500, 3000, 0, 0, 'load'], [2, -7, 2.2, 1500, 3000, 4500, 6000, 'load'], ...K24_COAST,
       [3, 5.5, 1.8, 1500, 3000, 0, 0, 'load'], [1, -2.5, 1.4, 1500, 3000, 0, 0, 'load']],
-    zing: { harmonics: [[3, 1], [4, 0.72], [6, 0.48], [8, 0.2]], level: 0.3, from: 3000, to: 5500, vtec: true, base: 0.3 } },
+    zing: { harmonics: [[3, 1], [4, 0.72], [6, 0.48], [8, 0.2]], level: 0.3, from: 3000, to: 5500, vtec: true, base: 0.3 },
+    pitch: 1.5, // half as high again as true-to-rpm (a fifth up): the whole note, the revs stay the same
+    exhaustLoud: true, // a louder exhaust only turns it up: same voice, no extra rasp, lope or bite
+    post: 0.5 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
   // C: stock RSX Type-S exhaust (matched to the RSX free-rev clip): deep, boomy, dark; 1x and 3x
   // carry it, little 2x, little above 1 kHz; VTEC on top
   k24c: { label: 'K24 C: stock RSX exhaust (matched to the RSX clip)',
@@ -1009,8 +1012,9 @@ class M20Dsp {
       this.offT = 0;
       if (c.throttle > 0.6 && this.rpmS > 3500) this.popArmed = true;
     }
-    const P = EXHAUSTS[exhaustName(t.exhaust)];
-    for (const k in P) this.X[k] += (P[k] - this.X[k]) * 0.03; // ~0.1 s glide when you swap pipes
+    const P = EXHAUSTS[exhaustName(t.exhaust)], loudOnly = this.E.exhaustLoud;
+    // (an engine with exhaustLoud keeps the stock voicing and takes only the louder pipe's level)
+    for (const k in P) this.X[k] += ((loudOnly && k !== 'level' ? EXHAUSTS.stock[k] : P[k]) - this.X[k]) * 0.03; // ~0.1 s glide when you swap pipes
     c.idleRpm = t.idleRpm;
     if (this.mode === 'crank') {
       c.rpm = crankRpm(dt, t.idleRpm, this.E.crankFlare); c.throttle = 0;
@@ -1237,7 +1241,7 @@ class M20Dsp {
       // (the exhaust is ducked by mix squared: as much as the trumpets' power covers it)
       const itbMix = solo ? 1 : (I.mix ?? 1) * ITB_LEVEL * (1 - this.itbLim);
       // with a louder exhaust the trumpets get angrier too: 0 stock, 0.5 street, 1 race
-      const aggro = Math.min(1, Math.max(0, (X.level - 1) / 0.5));
+      const aggro = E.exhaustLoud ? 0 : Math.min(1, Math.max(0, (X.level - 1) / 0.5));
       for (let k = 0; k < ncyl; k++) {
         // new cycle for this cylinder is detected from crank position alone; the random
         // timing scatter only moves where its pulse lands (otherwise one cycle can trigger twice)
@@ -1271,7 +1275,7 @@ class M20Dsp {
           }
           this.tickEnv = 1;
           // every stack breathes a little differently (fixed), and no two strokes are alike
-          if (this.I) this.itbJ[k] = Math.max(0.15, (1 + this.I.uneven * (1 + 0.5 * Math.min(1, Math.max(0, (X.level - 1) / 0.5))) * ITB_UNEVEN[k % 8] + this.I.octave * (k % 2 ? -1 : 1)) * (1 + this.I.jitter * randn()));
+          if (this.I) this.itbJ[k] = Math.max(0.15, (1 + this.I.uneven * (1 + 0.5 * (E.exhaustLoud ? 0 : Math.min(1, Math.max(0, (X.level - 1) / 0.5)))) * ITB_UNEVEN[k % 8] + this.I.octave * (k % 2 ? -1 : 1)) * (1 + this.I.jitter * randn()));
         }
         this.lastX[k] = xc;
         let x = xc - this.tjit[k];
@@ -1581,13 +1585,14 @@ class M20Dsp {
         }
       }
       if (solo) y *= 0.6; // on their own: headroom, so the trumpets' peaks stay out of the limiter
-      const drive = 0.38 * E.level * X.level * (E.vtec ? 1 + (E.vtec.level - 1) * this.vtecS : 1);
+      // exhaustLoud: the pipe's level goes after the output stage (clean gain), not into it (more bite)
+      const drive = 0.38 * E.level * (E.exhaustLoud ? 1 : X.level) * (E.vtec ? 1 + (E.vtec.level - 1) * this.vtecS : 1);
       // the recorded flutter and the blow-off valve: the same loudness whatever the engine and
       // exhaust (they skip its EQ, room and level, which were set for the exhaust note)
       y *= camGain;
       if (this.turboOut) y += this.turboOut * 0.38 / (drive * (E.post || 1));
       if (scY) y += scY / (drive * (E.post || 1)); // (the same on every engine too)
-      let o = Math.tanh(y * drive) * 1.35 * (E.post || 1); // gentle: mostly linear, only peaks round off
+      let o = Math.tanh(y * drive) * 1.35 * (E.post || 1) * (E.exhaustLoud ? X.level : 1); // gentle: mostly linear, only peaks round off
       // soft knee above 0.9 so loud engines never clip the output
       if (o > 0.9) o = 0.9 + 0.1 * Math.tanh((o - 0.9) / 0.1);
       else if (o < -0.9) o = -0.9 - 0.1 * Math.tanh((-o - 0.9) / 0.1);
@@ -1942,7 +1947,7 @@ const CARS = {
 // five K24 versions to compare: same car model, each its own voice
 const K24_LABELS = {
   a: ['A: your car', 'Matched to your recording of a real K24: a clean, textured thrum at idle, and on the gas a broad growl with rasp on top, band for band against the real car.'],
-  b: ['B: your car, more edge', 'A with an edge: sharper pulses, more rasp, a higher voice and some zing whenever it revs.'],
+  b: ['B: your car, more edge', 'A with an edge: sharper pulses, more rasp and some zing whenever it revs, pitched half as high again (a fifth up). A louder exhaust only turns it up: the same voice, not more aggressive.'],
   c: ['C: stock RSX exhaust', 'Matched to a stock-exhaust RSX free-revving: deep and boomy, dark up top, carried by the firing note and its 3rd harmonic, with VTEC on top.'],
   d: ['D: header + straight pipe', 'Open, loud, raspy and metallic: short sharp pulses, the rasp and zing right up front.'],
   e: ["E: driver's seat", 'From inside the car: the exhaust muffled behind you, the intake honk and the high-harmonic howl in front.'],

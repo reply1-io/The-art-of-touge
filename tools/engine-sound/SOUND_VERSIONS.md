@@ -43,3 +43,12 @@ The overlays (ITBs, turbo spool and the recorded flutter) are at v1 too.
 16-valve four (Mercedes 190E-16V: "Mercedes Engine Start and Rev" and "Mercedes Engine Idle at
 Distance"; Soundza has no K20). True to the revs (v1 was pitched 2.52x higher). The D16 and B16
 were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other sound is still v1.
+
+## K24 B v2 (dev)
+
+- Pitched up 50% (`pitch: 1.5`, a fifth): the whole note moves, the revs stay the same.
+- `exhaustLoud: true`: street and race keep the stock voicing (no extra rasp, lope, idle hit,
+  crackle or pops) and take only the louder level, applied after the output stage.
+- `post: 0.5`: output trim so the race exhaust's +3.5 dB has headroom. Before, race pinned it
+  against the limiter, and that squashing was most of its aggression.
+- "Go back to K24 B v1" restores its profile from v1 (commit 10aa7f9).
