@@ -78,3 +78,8 @@ were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other soun
   `itbFollowRpm: true`: the trumpets follow the D16's climb with the revs (from its loudest point
   down), since the D16 is quiet low down and they drowned it there.
 - Before these: K24 B v4 = 220f5b8; K20 v2 and D16 v1 = 061c802.
+
+## ITBs kept on the limiter: K24 B v6, K20 v4, D16 v3 (dev)
+
+- `itbOnLimiter: true`: the ITB layer keeps going on the rev limiter (other engines still drop
+  it there, so their limiter sounds the same with or without ITBs). Before: e9570dc.

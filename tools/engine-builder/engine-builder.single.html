@@ -410,7 +410,7 @@ const K24_VERSIONS = {
     muff: [570, 750, 0.07, 1500, 600], muffRpm: 0.225, body: [96, 5], drone: [660, 8], mid: [690, 3],
     // ITBs: the M20's ITB sound, as it is (the full trumpet voice, octave-down note, exhaust ducked
     // under the trumpets, drone cut; the other K24s keep only a trace of it)
-    itb: ENGINES.m20.itb,
+    itb: ENGINES.m20.itb, itbOnLimiter: true, // the trumpets keep going on the rev limiter
     pitch: 1.5, // half as high again as true-to-rpm (a fifth up): the whole note, the revs stay the same
     exhaustLoud: true, // a louder exhaust only turns it up and opens the muffler: no extra rasp, lope or bite
     post: 0.44 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
@@ -477,7 +477,7 @@ ENGINES.k20 = { ...ENGINES.k24c, label: 'Honda K20A 2.0 inline-four (Type R i-VT
     rev: [[40, 0.9, 0], [100, 1.4, -2], [330, 1, -2], [650, 1.1, 0], [1500, 0.9, 5], [3800, 0.9, 9], [9000, 0.6, 16]],
     revDb: 0, idleDb: 4 },
   pitch: 1, level: 0.38,
-  itb: ENGINES.m20.itb }; // ITBs: the M20's ITB sound (the K24 it's built on keeps only a trace of it)
+  itb: ENGINES.m20.itb, itbOnLimiter: true }; // ITBs: the M20's ITB sound (the K24 it's built on keeps only a trace of it), kept on the limiter
 
 // Nissan SR20DET 2.0 turbo (S13 Silvia): an even-firing four like the Hondas, but a deeper,
 // rougher, more mechanical note with no VTEC, and the factory turbo on top: a light spool and the
@@ -492,7 +492,7 @@ ENGINES.d16 = { ...K20_V1, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)',
   vtec: null, zing: { ...K20_V1.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: K20_V1.level * 1.45,
   // ITBs: the M20's ITB sound (the K24 it's built on keeps only a trace of it), at half its trumpet
   // level and following the D16's climb with the revs: it is quiet low down and loud at the top
-  itb: { ...ENGINES.m20.itb, level: 0.2, roar: 0.6 }, itbFollowRpm: true };
+  itb: { ...ENGINES.m20.itb, level: 0.2, roar: 0.6 }, itbFollowRpm: true, itbOnLimiter: true }; // (kept on the limiter)
 
 
 // BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
@@ -1227,7 +1227,8 @@ class M20Dsp {
       // on the rev limiter the ITBs stay out of it: the redline sounds just as it does without them
       // (only when it is really on the limiter, cutting: not on the way up to it; in at once as it
       // cuts, held for 0.35 s after each cut so a bouncing limiter stays clean, back over 0.2 s)
-      const atLim = this.target.solo !== 'itb' && (this.target.limOn || this.target.cut);
+      // (itbOnLimiter: an engine whose ITBs keep going on the limiter, bouncing with it)
+      const atLim = !this.E.itbOnLimiter && this.target.solo !== 'itb' && (this.target.limOn || this.target.cut);
       this.itbLimHold = atLim ? 0.35 * fs : Math.max(0, this.itbLimHold - 1);
       const limT = this.itbLimHold > 0 ? 1 : 0;
       this.itbLim += (limT - this.itbLim) * (limT ? 1 / (0.01 * fs) : 1 / (0.2 * fs));
