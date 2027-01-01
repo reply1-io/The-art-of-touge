@@ -69,3 +69,12 @@ were built on K20 v1 and stay on it (`K20_V1` in `m20-dsp.js`). Every other soun
   drone left alone so its bark stays under it, low cut 40 Hz.
 - Output trim 0.5 -> 0.44 so race + ITBs stays clear of the limiter.
 - v3 = commit 625152b.
+
+## M20 ITB sound on the K24 B, K20 and D16 (dev)
+
+- K24 B v5: `itb: ENGINES.m20.itb`, the M20's ITB sound as it is (replaces v4's lighter ITB voice).
+- K20 v3: the same M20 ITB sound (it inherited the K24's trace of one).
+- D16 v2: the M20 ITB sound at half its trumpet level (`level: 0.2, roar: 0.6`), and
+  `itbFollowRpm: true`: the trumpets follow the D16's climb with the revs (from its loudest point
+  down), since the D16 is quiet low down and they drowned it there.
+- Before these: K24 B v4 = 220f5b8; K20 v2 and D16 v1 = 061c802.

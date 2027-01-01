@@ -218,10 +218,9 @@ const K24_VERSIONS = {
     // pitch the muffler, nearly shut off the throttle, smothered the raised harmonics on a coast-down
     // and left only the low once-a-turn rumble (a hollow, thin fall)
     muff: [570, 750, 0.07, 1500, 600], muffRpm: 0.225, body: [96, 5], drone: [660, 8], mid: [690, 3],
-    // ITBs: the full trumpet voice (the other K24s keep only a trace of it), as loud against the
-    // exhaust as the S50's; no octave-down note, lighter ducking and the drone left alone so its own
-    // bark stays under it, and a lower low cut so the idle note keeps its body
-    itb: { octave: 0, duck: 2, lowCut: 40, drone: [[520, 1.4, 0], [850, 1.4, 0]] },
+    // ITBs: the M20's ITB sound, as it is (the full trumpet voice, octave-down note, exhaust ducked
+    // under the trumpets, drone cut; the other K24s keep only a trace of it)
+    itb: ENGINES.m20.itb,
     pitch: 1.5, // half as high again as true-to-rpm (a fifth up): the whole note, the revs stay the same
     exhaustLoud: true, // a louder exhaust only turns it up and opens the muffler: no extra rasp, lope or bite
     post: 0.44 }, // output trim: headroom, so the race pipe's +3.5 dB stays clear of the limiter (squashing = bite)
@@ -287,7 +286,8 @@ ENGINES.k20 = { ...ENGINES.k24c, label: 'Honda K20A 2.0 inline-four (Type R i-VT
     idle: [[40, 1, -6], [105, 0.9, -10], [250, 0.9, -3], [650, 0.9, 3], [1500, 0.9, 10], [3800, 0.9, 14], [9000, 0.6, 22], [76, 4, 0]],
     rev: [[40, 0.9, 0], [100, 1.4, -2], [330, 1, -2], [650, 1.1, 0], [1500, 0.9, 5], [3800, 0.9, 9], [9000, 0.6, 16]],
     revDb: 0, idleDb: 4 },
-  pitch: 1, level: 0.38 };
+  pitch: 1, level: 0.38,
+  itb: ENGINES.m20.itb }; // ITBs: the M20's ITB sound (the K24 it's built on keeps only a trace of it)
 
 // Nissan SR20DET 2.0 turbo (S13 Silvia): an even-firing four like the Hondas, but a deeper,
 // rougher, more mechanical note with no VTEC, and the factory turbo on top: a light spool and the
@@ -299,7 +299,10 @@ ENGINES.sr20 = { ...ENGINES.k24, label: 'Nissan SR20DET 2.0 inline-four turbo', 
 // Honda D16A6 1.6 SOHC 16-valve (EF Civic Si): the same voice (fitted to the same recording), no
 // VTEC, a shorter rev range and a lazier idle at 750.
 ENGINES.d16 = { ...K20_V1, label: 'Honda D16A6 1.6 inline-four (SOHC, no VTEC)', idleRpm: 750, redline: 6800, crankFlare: 1500,
-  vtec: null, zing: { ...K20_V1.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: K20_V1.level * 1.45 };
+  vtec: null, zing: { ...K20_V1.zing, vtec: false, from: 3500, to: 7000, base: 0.5 }, level: K20_V1.level * 1.45,
+  // ITBs: the M20's ITB sound (the K24 it's built on keeps only a trace of it), at half its trumpet
+  // level and following the D16's climb with the revs: it is quiet low down and loud at the top
+  itb: { ...ENGINES.m20.itb, level: 0.2, roar: 0.6 }, itbFollowRpm: true };
 
 
 // BMW S50B32 3.2 straight-six (E36 M3 Evo): the M20's voice, made a race six. Short-stroke, double
@@ -1327,6 +1330,9 @@ export class M20Dsp {
         if (r >= P[P.length - 1][0]) db = P[P.length - 1][1];
         else for (let k = 1; k < P.length; k++) if (r < P[k][0]) { const u = Math.max(0, (r - P[k - 1][0]) / (P[k][0] - P[k - 1][0])); db = P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u; break; }
         y *= Math.pow(10, db / 20);
+        // itbFollowRpm: the trumpets follow the same climb, from its loudest point down (so an engine
+        // that is quiet low in the revs doesn't have them blaring over it there)
+        if (E.itbFollowRpm) { let top = -99; for (const q of P) top = Math.max(top, q[1]); this.itbRpmG = Math.pow(10, (db - top) / 20); }
       }
       y = this.dcHp.run(y);
       // outdoor room: a ground reflection (~3 ms) and nearby surfaces (7, 13 ms), plus a short,
@@ -1342,7 +1348,7 @@ export class M20Dsp {
       // the trumpets on their own (set({ solo: 'itb' })): no exhaust, starter, tick or turbo
       if (solo) y = 0;
       if (itbAct) {
-        y += this.itbOut * itbMix;
+        y += this.itbOut * itbMix * (E.itbFollowRpm && E.rpmDb ? this.itbRpmG ?? 1 : 1);
         // the whole car with ITBs on the throttle: low cut here, the rest after the output stage
         // (below). It comes in with the throttle, so the idle is left exactly as it was
         this.itbEqW = itbFull * Math.min(1, 3 * thr); // (a partial mix is already in the filters)
